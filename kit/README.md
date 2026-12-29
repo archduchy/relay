@@ -1,0 +1,109 @@
+# Suite kit
+
+The look, the motion and the window of the suite, taken from Keystone, for the small apps that are a pywebview window with
+one plain page (Overarch, Checkpoint, Foley, Airtime, Tether). Every value comes from `docs/keystone-reference.md`; when
+Keystone's code and this kit differ, Keystone's code wins.
+
+| File | Goes to | What it is |
+|---|---|---|
+| `suite.css` | `<package>/page/` | tokens (dark, light), bars, controls, cards, table, menu, dialog, toast, Settings, reduced motion |
+| `suite.js` | `<package>/page/` | one global, `Suite`: title bar, full screen, theme, Settings, menus, dialogs, toasts, motion |
+| `icons.js` | `<package>/page/` | `SuiteIcons`: 50 Lucide icons (made by `work/icons/make-lucide.mjs`; its first comment, the licence, stays in) |
+| `suitewin.py` | `<package>/` | the window: frame, colours, place, full screen, size switches, the page's messages |
+| `winmotion.py` | `<package>/` | the morph of maximize, restore and full screen |
+
+Stays here: `sync.py`, `test_winmotion.py`, `logo.py`, `check/` (`compare.mjs`: the comparison with Keystone; `parts.mjs <page.html>`: menu filter, held dialog and other parts Overarch itself does not use).
+
+**Change the kit only here**, then run `python sync.py <app folder>...` for every app. Never edit an app's copy:
+`python sync.py --check <app folder>...` fails when one differs (each app's tests should call it).
+
+## Taking it into an app
+
+1. `python sync.py "D:\claude\<app>"`. The app folder needs exactly one package with `window.py` and `page/`.
+2. `window.py`:
+   - `from . import suitewin`; `class Hub(suitewin.Window)`. It needs `self.data`, `self.hidden`, `self.win`, `self.hwnd`,
+     `self.log(text)`, `self._read(name)`, `self._write(name, dict)`. `LOOK = "..."` when the look is not kept in
+     `settings.json`.
+   - In `__init__`: `self.look_load()` (gives `theme`, `reduce_motion`, `keep`, `brought`, `full`) once `data` is set.
+   - Delete the app's own `EDGES`, `WM_BRING`, `PLACEMENT`, `tint`, `chrome`, `forward`, `place`, `apply_place`,
+     `save_place` and the `_u` entries only they used. Use `suitewin.WM_BRING`.
+   - `allowed()`: first `known = self.win_allowed(name, args)`, and when it is not `None`, return it. Drop the app's theme
+     message (`hub_theme`, `app_theme`...).
+   - `create_window(..., min_size=suitewin.MIN_SIZE, background_color=suitewin.BACK[self.theme])`.
+   - `before_show`: set the window's property, then `self.dress(saved)`; it does the hidden styles, colours, place, title
+     bar, maximized start and the morph.
+   - `class Api(suitewin.WinApi)`: only the app's own messages; the window is `self._win`.
+   - Something to end before Windows signs out (a server, a copy): define `signing_out()`, done within 3 seconds; the
+     place is saved already and signing out is never held up.
+   - `build_page`: `"THEME": self.look_class()` and `**suitewin.page_parts()`.
+   - Settings of the app in the same file: write them merged (`look_save(name=value)` does), or theme and motion are lost.
+3. `index.html`: `/*SUITE_CSS*/` before the app's CSS; `/*SUITE_ICONS*/` and `/*SUITE_JS*/` in their own `<script>`s
+   before the app's; the content security policy stays. The body:
+
+```html
+<header class="chrome">
+ <div class="tbar"><span class="wtitle"><!-- the line logo.py prints --></span></div>
+ <div class="top"><nav class="tabs">...</nav><div class="tright"></div></div>
+</header>
+<main class="scroller"><div class="shell"><div class="titlerow"><h1>...</h1>...</div>...</div></main>
+```
+   **Logo:** `python -B "D:\claude\claude app\kit\logo.py" "D:\claude\claude app\logo\family\<app>\svg" <app>` prints one
+   line: the approved mark and drawn name as inline SVG. Paste it into `.wtitle`. It takes the two files as they are and
+   only turns the letter colour into `--ink`, the dots into `--blue` and the name's frame into 0 to 320 (its baseline), so
+   the kit's CSS stands any app's logo as Keystone's: 16px mark, 6.35px gap, 15px name, `p` and `y` hanging below. No CSS
+   of the app's own; both themes follow by themselves; no tile, no plain-type name, no version number. A line under the logo: `.wtitle.two` and `.wsub`. No tabs: a search field in `<div class="mid">`. Full-screen
+   button, window buttons, resize strips and the gear are added by `Suite.init`.
+4. `app.js`: delete the bar, drag, theme and focus code; call `Suite.init({cards: [...]})` once, before drawing, and
+   `Suite.ready(run)` for the first call to Python.
+5. `app.css`: only what the app alone has. No `:root` colours; `.btn.icon` becomes `.iconbtn`, `.banner` `.notice`.
+6. **Icon and app id** (Windows caches both): copy the set to the app's `logo\<app>\`, and `icons\<app>.ico` to its `icon\`
+   under a new file name (`<app>-1.ico`; the next change is `-2`). Point the window and the shortcut at it, and raise the
+   number at the end of the app id by one, in the app and its shortcut together (the shortcut maker reads the same value).
+   Steps for `apps.json`: `logo\family\WIRE-IN.md`; that file belongs to whoever works on Overarch.
+7. The release list must name `page/*.css`, `page/*.js` and the two `.py` files.
+8. Tests: the messages below refused with wrong arguments; full screen in and out; theme and motion kept. Overarch's
+   `tests/window_check.py` has them all.
+
+**Icons** (rules and swaps: `work\icons\SWAPS.md`): only Lucide. In the page `<svg class="ic" data-ic="gear"></svg>`, in a script
+`Suite.icon('gear')`; `class="ic solid"` fills it (play, pause, a star that is on). In CSS: `var(--ic-updown | --ic-check | --ic-clear |
+--ic-calendar | --ic-clock)`. Another icon: a line in `make-lucide.mjs`, run it, copy the result here. Never draw one by hand.
+
+Messages: `win_state`, `win_min`, `win_zoom`, `win_close`, `win_fullscreen` (no arguments), `win_drag(edge)`,
+`win_frame(width, height, full)`, `win_theme("dark" | "light")`, `win_motion(true | false)`. Nothing else is added.
+
+## Suite, in short
+
+| Call | Does |
+|---|---|
+| `init({cards, onSettings, beforeClose})` | builds the bar and Settings. `cards`: functions giving `Suite.card(...)` nodes; `beforeClose` is awaited (3 s at most) before the red button closes |
+| `card(title, nodes)`, `row(label, control, hint)` | parts of a Settings page |
+| `settings(on)`, `busy()` | open or close Settings; true while a menu, a dialog or Settings is open: the app's own keys should rest then |
+| `call(name, ...args)`, `ready(run)` | the Python side; `call` gives `null` on any failure and after 15 s; `callLong(name, ...args)` has no limit |
+| `el(tag, class, text)`, `btn(text, class, run)`, `icon(name)` | nodes; text is always text |
+| `menu(at, items, {label})` | `at`: a control, or `{x, y}` for a right click. Items `{text, on, icon, count, title, danger, disabled, run, value}`, `'-'`, `{head}`; `{filter: 'Find a folder'}` puts a search field on a long one |
+| `dialog({title, body, wide, mayClose})`, `confirm({title, text, ok, cancel, danger})` | `confirm` resolves to true or false; `mayClose: () => false` holds a dialog open (Close, Esc, a press beside it) |
+| `toast(text, {kind, ms, button})` | `kind`: `ok`, `warn`, `error` |
+| `page(swap)` | another tab or view: `swap` changes what is shown |
+| `list(box, change)` | a filter or a new order of `box`'s children |
+| `show(node, on)` | a message or notice that comes or goes (it hides 220 ms later) |
+| `outline(node, fromRect, back)` | the base of all of these: a panel opening out of a rect, or going back into it |
+| `pick(group, button)`, `seg(choices, value, run, label)`, `toggle(on, run, label)` | the lens in `.tabs` and `.seg`, a new segmented control, a switch |
+| `when(seconds)` | a date as `2026-12-22 5:31 PM` (`when(seconds, true)` with seconds) |
+| `arrow()` | the double arrow at the end of a button that opens a list of choices (`btn.append(Suite.arrow())`), as a `<select>` has it; the single `down` is only for something that folds open |
+
+The bar under the title bar is 50.85 px high whatever is in it (Keystone's height with its tabs; with the title bar 92.85 px): put
+nothing higher than 34 px there. While Settings is open no tab is lit, only the gear. A busy button that must keep the focus gets
+`aria-disabled="true"` instead of `disabled`; the app must ignore presses on it. The focus ring of a blue button lies outside it:
+leave 4 px of room, a clipping box would cut it (dialogs have it).
+
+Every `<select>` opens the suite's menu by itself, and `change` fires as usual. Esc closes, in this order: menu, dialog,
+the app's own (it must call `preventDefault` when it used the key), Settings, full screen.
+Text on the page cannot be marked with the mouse; `class="copyable"` allows it (a path, an error).
+An element in motion gets a neighbour `<i class="rim">`: leave it out of `:nth-child` rules and child counts.
+
+## Checks
+
+- `python test_winmotion.py`
+- `node check/compare.mjs <dark.html> <light.html>`: the app's page as files (Overarch: `python tests/shots.py <folder>
+  --pages`) against Keystone's real page, about 130 values per theme and kind. `check/explained.json` lists the wanted
+  differences. A window or headless browser: take the lock of the look audit first while that work runs.

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Relay</title>
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/img/control-hub-icon-small.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/prompts.css">
+</head>
+<body class="page-board">
+  <svg class="lgdefs" width="0" height="0" aria-hidden="true" focusable="false"><filter id="lg" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".011 .016" numOctaves="1" seed="4" result="t"/><feGaussianBlur in="t" stdDeviation="1.5" result="tb"/><feDisplacementMap in="SourceGraphic" in2="tb" scale="14" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+  <a class="skip" href="#accounts">Skip to sessions</a>
+  <!-- Overarch's anatomy (bible_page.html 503-533): one bar that never scrolls (title bar in the desktop window, the
+       header with the tab pills, the second row), then the page: a title row, a grid of cards, a floating ask bar -->
+  <div class="chromebar" id="chromebar">
+    <header class="top">
+      <div class="brand"><span class="wlogo" role="img" aria-label="Relay"><i class="oam"></i><i class="oaw"></i></span></div>
+      <nav class="tabs" id="tabs" aria-label="Pages">
+        <span class="lens" aria-hidden="true"></span>
+        <a href="/usage.html">Usage</a>
+        <a href="/" aria-current="page">Board</a>
+        <a href="/devices.html">Devices</a>
+        <a href="/audit.html" id="audit-link">Security log</a>
+      </nav>
+      <div class="tright"></div>
+    </header>
+    <div class="subrow on" id="subrow">
+      <div class="chips subtabs" role="group" aria-label="Filter sessions">
+        <span class="lens" aria-hidden="true"></span>
+        <button class="chip" type="button" data-filter="all" data-label="All" aria-pressed="true">All</button>
+        <button class="chip" type="button" data-filter="needs" data-label="Needs you" aria-pressed="false">Needs you</button>
+        <button class="chip" type="button" data-filter="working" data-label="Working" aria-pressed="false">Working</button>
+        <button class="chip" type="button" data-filter="idle" data-label="Idle" aria-pressed="false">Idle</button>
+        <button class="chip" type="button" data-filter="stuck" data-label="Stuck" aria-pressed="false">Stuck</button>
+        <button class="chip" type="button" data-filter="near" data-label="Near full" aria-pressed="false" hidden>Near full</button>
+      </div>
+      <button id="queue-btn" class="btn" type="button" title="Go through the ones that need you (A)" disabled><span>Answer</span><span id="queue-n" class="n"></span></button>
+      <button id="sort-btn" class="btn" type="button" aria-haspopup="listbox" aria-expanded="false" title="Sort and saved views"><span class="sl">Needs you first</span><span class="ss" aria-hidden="true">Sort</span><span class="chev" aria-hidden="true"><svg class="ic" data-ic="updown" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 15l5 5l5-5M7 9l5-5l5 5"/></svg></span></button>
+    </div>
+  </div>
+
+  <main class="shell">
+    <div class="titlerow">
+      <h1 id="pageTitle">Board</h1>
+      <div class="ctrls">
+        <span id="counts" class="pill counts" aria-live="polite">Loading…</span>
+        <span id="operator-status" class="pill op-status" data-state="unknown">Operator: checking…</span>
+        <span class="badge viewonly-badge">View only</span>
+        <div id="away" class="pill away" hidden><button id="away-sw" class="sw" type="button" role="switch" aria-checked="false" aria-labelledby="away-text"></button><span id="away-text">Away<span class="w"> mode off</span></span></div>
+        <span class="brk" aria-hidden="true"></span>
+        <div class="pill search-box">
+          <input id="search" class="search" type="text" role="combobox" placeholder="Search sessions" aria-label="Search sessions" title="Search sessions (Ctrl+K or /)" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-autocomplete="list" aria-controls="ddmenu" aria-expanded="false">
+          <kbd aria-hidden="true">Ctrl K</kbd>
+        </div>
+        <button id="past-btn" class="btn" type="button" aria-expanded="false" title="Finished sessions, search inside messages, prompts">History</button>
+        <button id="select-btn" class="btn" type="button" aria-pressed="false" title="Choose sessions and send them all the same reply" data-send>Select</button>
+        <button id="new-btn" class="btn primary" type="button" data-send="control"><svg class="ic" data-ic="plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg><span>New<span class="w"> session</span></span></button>
+      </div>
+      <!-- the hub's own state (js/health.js): nothing there while all is well; its room is always kept -->
+      <button id="health" class="health" type="button" hidden><span class="dot" aria-hidden="true"></span><span id="health-text" class="h-text"></span><span id="health-more" class="h-more"></span></button>
+      <!-- what changed since the last look (js/since.js), in the same room -->
+      <div id="since" class="since" hidden><button id="since-go" type="button" aria-expanded="false" aria-controls="since-box"><span class="since-w"></span><b></b><span class="since-m">Show</span></button><button id="since-x" type="button" aria-label="Dismiss" title="Dismiss"><svg class="ic" data-ic="x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    </div>
+    <p id="conn" class="conn status" role="status" aria-live="polite"></p>
+    <section id="since-box" class="since-box card" aria-label="What changed since you last looked" hidden></section>
+    <section id="prompts-board" class="prompts card" aria-label="Waiting for your answer" hidden><h2>Waiting for your answer</h2><div class="pr-list"></div></section>
+    <div id="accounts" class="ov"></div>
+    <p id="empty" class="empty card" hidden></p>
+  </main>
+
+  <section id="panel" class="panel" role="dialog" aria-labelledby="panel-title" hidden>
+    <div class="panel-head">
+      <button id="panel-close" class="btn icon" type="button" aria-label="Close session details"><svg class="ic" data-ic="left" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19l-7-7l7-7m7 7H5"/></svg></button>
+      <div class="panel-titles">
+        <h2 id="panel-title">Session</h2>
+        <div class="panel-line"><span id="panel-flag" class="flag"><span class="ico" aria-hidden="true"></span><span class="word"></span></span><p id="panel-sub" class="muted"></p></div>
+      </div>
+      <button id="panel-more" class="btn icon" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Pin, name, tag, note, hide, link, copy" title="Pin, name, tag, note, hide, link, copy" hidden><svg class="ic" data-ic="more" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/><path d="M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/><path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/></svg></button>
+    </div>
+    <form id="find" class="find" role="search" aria-label="Find in this conversation" autocomplete="off" hidden>
+      <input id="find-text" type="text" maxlength="200" placeholder="Find in this conversation" aria-label="Find in this conversation" aria-describedby="find-note">
+      <span id="find-count" class="count" role="status" aria-live="polite"></span>
+      <button id="find-prev" class="btn icon" type="button" aria-label="Previous match" title="Previous match (Shift+Enter)"><svg class="ic" data-ic="up" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12l7-7l7 7m-7 7V5"/></svg></button>
+      <button id="find-next" class="btn icon" type="button" aria-label="Next match" title="Next match (Enter)"><svg class="ic" data-ic="below" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m7-7l-7 7l-7-7"/></svg></button>
+      <button id="find-close" class="btn icon" type="button" aria-label="Close the search" title="Close the search (Esc)"><svg class="ic" data-ic="x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      <div class="find-more"><span id="find-note" class="muted"></span><button id="find-older" class="btn small" type="button" hidden>Load earlier</button></div>
+    </form>
+    <div class="panel-body">
+      <div id="panel-first" class="pfirst">
+      <section id="panel-prompts" class="prompts in-panel" aria-label="Waiting for your answer" hidden><h3 class="sec">Waiting for your answer</h3><div class="pr-list"></div></section>
+      <div id="panel-question" class="question" hidden>
+        <h3>This session is asking</h3>
+        <p id="panel-question-text"></p>
+      </div>
+      <!-- where room is short this is folded into one line, #about-toggle (js/panel-room.js) -->
+      <div id="panel-about" class="pabout">
+      <div id="panel-stopped" class="question stopped" hidden>
+        <h3></h3>
+        <p id="panel-stopped-line"></p>
+        <button id="panel-stopped-text" class="said" type="button" aria-expanded="false"></button>
+      </div>
+      <section id="panel-marks" class="pmarks" aria-label="Your marks" hidden>
+        <p id="pm-line"><span id="pm-dot" class="tagdot" hidden><span class="sr"></span></span><span id="pm-text"></span></p>
+        <p id="pm-note"></p>
+        <div id="pm-due"><span id="pm-when"></span><button id="pm-done" class="btn small" type="button">Dismiss</button></div>
+      </section>
+      <div id="panel-full" class="fullrow" hidden>
+        <p id="panel-full-text"></p>
+        <button id="panel-full-btn" class="btn small" type="button" data-send>Ask it to hand off</button>
+      </div>
+      <ul id="panel-links" class="plinks" aria-label="Sessions it may get in the way of" hidden></ul>
+      <div id="panel-facts" class="pfacts">
+      <section id="panel-steps" aria-label="Steps" hidden>
+        <button id="steps-toggle" class="fold-toggle" type="button" aria-expanded="false" aria-controls="steps-list"><svg class="ic" data-ic="next" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18l6-6l-6-6"/></svg><span class="pt">Steps</span><span class="pr"></span></button>
+        <ol id="steps-list" class="steps" tabindex="0" aria-label="Steps" hidden></ol>
+      </section>
+      <!-- what it does (js/panel-work.js): one quiet line, its two lists open one at a time -->
+      <section id="panel-work" class="pwork" aria-label="What it does" hidden>
+        <div class="work-row">
+          <button id="agents-toggle" class="fold-toggle" type="button" aria-expanded="false" aria-controls="work-agents" hidden></button>
+          <button id="files-toggle" class="fold-toggle" type="button" aria-expanded="false" aria-controls="work-files" hidden></button>
+        </div>
+        <ul id="work-agents" class="steps work-list" tabindex="0" aria-label="Agents" hidden></ul>
+        <div id="work-files" class="work-list files" tabindex="0" role="group" aria-label="Files it changed" hidden>
+          <p id="work-files-note" class="note"></p>
+          <ul id="work-files-list"></ul>
+        </div>
+      </section>
+      </div>
+      </div>
+      <div class="msgs-bar sec">
+        <button id="about-toggle" class="fold-toggle about" type="button" aria-expanded="false" aria-controls="panel-about"></button>
+        <h3>Messages</h3>
+        <div id="msgs-tools" class="msgs-tools"><button id="find-btn" class="btn small" type="button" aria-expanded="false" aria-controls="find" title="Find in this conversation (Ctrl+F)">Find</button><button id="read-btn" class="btn small read-btn" type="button" aria-label="Read its story, its family's messages, HANDOFF.md or CLAUDE.md" title="Read its story, its family's messages, HANDOFF.md or CLAUDE.md"><svg class="ic" data-ic="read" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v16m8.001-2A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2a5 5 0 0 1 4-2z"/></svg><span class="rd-w">Read</span></button></div>
+      </div>
+      <div id="msgs" class="msgs" tabindex="0" role="group" aria-label="Messages"></div>
+      </div>
+      <div id="work-notes" class="work-notes" hidden><p id="work-context" class="work-note" hidden></p><p id="work-tools" class="work-note" hidden></p></div>
+      <h3 class="sec">Replies sent to this session</h3>
+      <div id="panel-outbox" class="outbox"></div>
+    </div>
+    <div id="quick" class="quick" role="group" aria-label="Quick replies" hidden></div>
+    <form id="reply-form" class="reply">
+      <label for="reply-text">Reply</label>
+      <textarea id="reply-text" maxlength="4000" rows="2" data-send></textarea>
+      <details class="note reply-note"><summary><svg class="ic" data-ic="info" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0"/><path d="M12 16v-4m0-4h.01"/></svg>The operator passes this on as your message</summary><p>Permission prompts and question boxes can be answered here while Away mode is on. Your own yes (publish, purchase, sign-in) must be given at the PC.</p></details>
+      <p class="viewonly-note">View only: this device can't send.</p>
+      <div class="reply-row">
+        <span id="reply-count" class="count">0/4000</span>
+        <span class="reply-go">
+          <button id="later-btn" class="btn" type="button" aria-haspopup="listbox" aria-expanded="false" title="Send it when the session is idle, at a time, or when another one is done" data-send>Later<span class="chev" aria-hidden="true"><svg class="ic" data-ic="updown" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 15l5 5l5-5M7 9l5-5l5 5"/></svg></span></button>
+          <button class="btn primary" type="submit" data-send>Send reply</button>
+        </span>
+      </div>
+      <p id="reply-status" class="status" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <!-- Overarch's Explore bar (bible_page.html .explore 305-324): a floating glass bar at the bottom; the chat opens upward out of it -->
+  <footer class="explore" id="explore">
+    <!-- while sessions are being selected this is all the bar shows (js/several.js) -->
+    <section id="several" class="several" aria-label="Reply to several sessions" hidden>
+      <div class="several-head"><b>Reply to several</b><span id="several-count" class="count" role="status" aria-live="polite"></span>
+        <span class="several-pick"><button id="several-all" class="btn small" type="button" title="Choose every session on the board now, 20 at most" data-send>All shown</button><button id="several-none" class="btn small" type="button" data-send>None</button></span>
+        <button id="several-close" class="btn icon" type="button" aria-label="Stop selecting" title="Stop selecting (Esc)"><svg class="ic" data-ic="x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+      <p id="several-names" class="several-names"></p>
+      <div id="several-quick" class="several-quick" role="group" aria-label="Ready texts for the box" hidden></div>
+      <form id="several-form">
+        <label class="sr" for="several-text">Reply to the chosen sessions</label>
+        <textarea id="several-text" maxlength="4000" rows="2" placeholder="The same reply for each of them" data-send></textarea>
+        <div class="reply-row"><span id="several-size" class="count">0/4000</span><button id="several-send" class="btn primary" type="submit" data-send>Send to 0 sessions</button></div>
+        <p id="several-status" class="status" role="status" aria-live="polite"></p>
+      </form>
+      <div id="several-result" class="several-result" role="status" tabindex="0" aria-label="What became of it" hidden></div>
+    </section>
+    <section id="chat" class="chat" aria-label="Operator chat" hidden>
+      <p id="op-health" class="note"></p>
+      <div id="chat-log" class="chat-log" tabindex="0"></div>
+      <h3 class="sec">Requests</h3>
+      <div id="chat-outbox" class="outbox"></div>
+    </section>
+    <div class="xhead"><span class="spark" aria-hidden="true"><svg class="ic" data-ic="sparkle" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/></svg></span><span>Ask the operator</span>
+      <button id="chat-toggle" class="xmin" type="button" aria-expanded="false" aria-controls="chat" title="Show the operator chat and requests"><span>Chat</span><span class="chev" aria-hidden="true"><svg class="ic" data-ic="down" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9l6 6l6-6"/></svg></span></button></div>
+    <form id="ask-form" class="ask xrow">
+      <label class="sr" for="ask-text">Ask the operator</label>
+      <input id="ask-text" type="text" maxlength="4000" placeholder="Ask the operator, or tell it what to do…" autocomplete="off" data-send="control">
+      <button class="btn primary" type="submit" data-send="control" aria-label="Send to the operator">Send</button>
+    </form>
+    <p class="viewonly-note">View only: this device can't send.</p>
+    <p class="mayanswer-note">This device can reply to sessions. Asking the operator needs control.</p>
+    <p id="ask-status" class="status" role="status" aria-live="polite"></p>
+  </footer>
+
+  <dialog id="new-dialog" class="sheet" aria-labelledby="new-title">
+    <form id="new-form">
+      <div class="sheet-top"><h2 id="new-title">New session</h2><button id="tpl-btn" class="btn" type="button" aria-haspopup="listbox" aria-expanded="false" title="Fill the form in from a template, or save it as one">Templates<span class="chev" aria-hidden="true"><svg class="ic" data-ic="updown" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 15l5 5l5-5M7 9l5-5l5 5"/></svg></span></button><button id="new-cancel" class="btn" type="button" title="Close (Esc)">Close</button></div>
+      <label for="new-cwd">Folder</label>
+      <input id="new-cwd" type="text" role="combobox" autocomplete="off" placeholder="D:\claude\my project" required data-send="control" aria-autocomplete="list" aria-controls="ddmenu" aria-expanded="false">
+      <label for="new-model">Model</label>
+      <select id="new-model" data-send="control">
+        <option value="sonnet">sonnet</option>
+        <option value="opus">opus</option>
+        <option value="haiku">haiku</option>
+      </select>
+      <label for="new-prompt">What to do</label>
+      <textarea id="new-prompt" rows="4" maxlength="4000" required data-send="control"></textarea>
+      <p class="note">Sent through the operator. It may be held if the app doesn't allow starting a session right now.</p>
+      <p id="new-status" class="status" role="status" aria-live="polite"></p>
+      <div class="row-end">
+        <button class="btn primary" type="submit" data-send="control">Start</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="queue-dialog" class="sheet queue" aria-labelledby="queue-title">
+    <div class="queue-top">
+      <span id="queue-at" class="count" role="status" aria-live="polite"></span>
+      <button id="queue-open" class="btn queue-live" type="button">Open session</button>
+      <button id="queue-close" class="btn" type="button" title="Close (Esc)">Close</button>
+    </div>
+    <div class="queue-head">
+      <h2 id="queue-title" tabindex="-1">Answer</h2>
+      <span id="queue-flag" class="flag queue-live"><span class="ico" aria-hidden="true"></span><span class="word"></span></span>
+    </div>
+    <p id="queue-sub" class="muted queue-sub queue-live"></p>
+    <div id="queue-body" class="queue-body queue-live" tabindex="0" role="group" aria-label="Why it needs you">
+      <p id="queue-over" class="note" hidden></p>
+      <section id="queue-prompts" class="prompts in-panel" aria-label="Waiting for your answer" hidden><div class="pr-list"></div></section>
+      <div id="queue-question" class="question" hidden><h3>This session is asking</h3><p id="queue-question-text"></p></div>
+      <h3 class="sec">Last lines</h3>
+      <div id="queue-lines" class="msgs"></div>
+    </div>
+    <div id="queue-end" class="queue-end">
+      <p id="queue-end-text"></p>
+      <div class="row-end"><button id="queue-done" class="btn" type="button">Close</button><button id="queue-again" class="btn primary" type="button" hidden>Go through these</button></div>
+    </div>
+    <div id="queue-quick" class="queue-quick queue-live" role="group" aria-label="Quick replies" hidden></div>
+    <form id="queue-form" class="queue-form">
+      <label class="sr" for="queue-text">Reply</label>
+      <textarea id="queue-text" class="queue-live" maxlength="4000" rows="3" placeholder="Reply to this session" data-send></textarea>
+      <div class="queue-line"><p id="queue-status" class="status" role="status" aria-live="polite"></p><span id="queue-count" class="count queue-live">0/4000</span></div>
+      <div class="queue-foot">
+        <button id="queue-back" class="btn" type="button" title="The one before (Alt+↑)">Back</button>
+        <button id="queue-skip" class="btn queue-live" type="button" title="Leave it for now (Alt+↓)">Skip</button>
+        <button id="queue-send" class="btn primary queue-live" type="submit" title="Ctrl+Enter" data-send>Send and next</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="away-dialog" class="sheet" aria-labelledby="away-title">
+    <form id="away-form" autocomplete="off">
+      <div class="sheet-top"><h2 id="away-title">Turn on Away mode</h2><button id="away-cancel" class="btn" type="button" title="Close (Esc)">Close</button></div>
+      <p class="note">While Away mode is on, permission prompts and question boxes from every session wait here for your answer instead of on the PC screen. Turn it off when you are back: waiting prompts then appear on the screen.</p>
+      <div class="away-until" id="away-until"><select id="away-time" aria-label="Until this time" hidden></select></div>
+      <p id="away-says" class="note"></p>
+      <label for="away-code">Sign-in code</label>
+      <input id="away-code" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="40" pattern="[0-9]{7}" placeholder="0000000" required>
+      <p id="away-status" class="status" role="status" aria-live="polite"></p>
+      <div class="row-end">
+        <button id="away-go" class="btn primary" type="submit" disabled>Turn on</button>
+      </div>
+      <!-- last, so what the check finds moves no field (js/away.js) -->
+      <section id="away-ready" class="away-ready" aria-labelledby="away-ready-h">
+        <div class="away-ready-h"><h3 id="away-ready-h">Ready to leave?</h3><span id="away-sum" role="status"></span></div>
+        <ul id="away-items"></ul>
+      </section>
+    </form>
+  </dialog>
+
+  <script type="module" src="/js/board.js" blocking="render"></script>
+</body>
+</html>

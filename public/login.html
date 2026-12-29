@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Relay · Sign in</title>
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/img/control-hub-icon-small.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="page-login">
+  <div class="login-wrap">
+  <main class="login-card" id="card">
+    <h1><span class="wlogo" role="img" aria-label="Relay"><i class="oam"></i><i class="oaw"></i></span></h1>
+    <form id="login-form" novalidate>
+      <label for="code">7-digit code</label>
+      <input id="code" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="40" pattern="[0-9]{7}" placeholder="0000000" autofocus required>
+
+      <label for="device">Device name</label>
+      <input id="device" type="text" maxlength="40" autocomplete="off" required>
+
+      <label class="check" for="remember">
+        <input id="remember" type="checkbox">
+        <span>Remember this device</span>
+      </label>
+
+      <button id="submit" class="btn primary wide" type="submit" disabled>Sign in</button>
+      <p id="msg" class="status" role="status" aria-live="polite"></p>
+    </form>
+    <p class="hint">The code is shown on the PC: run <code class="nb">npm run code</code>. It changes every 30 seconds.</p>
+  </main>
+  </div>
+  <script type="module" src="/js/login.js" blocking="render"></script>
+</body>
+</html>

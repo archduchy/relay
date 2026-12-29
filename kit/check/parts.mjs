@@ -1,0 +1,31 @@
+// The kit's own parts that not every app uses, on an app's page: node parts.mjs <page.html>. Hidden (headless Chrome).
+import path from 'node:path'; import { pathToFileURL } from 'node:url'; import { browser, sleep } from './cdp.mjs';
+const b = await browser(); let bad = 0; const ok = (n, v, m = '') => { console.log((v ? 'ok    ' : 'FAIL  ') + n, v ? '' : JSON.stringify(m)); if (!v) bad++; };
+try {
+  const p = await b.page(pathToFileURL(path.resolve(process.argv[2])).href, { theme: 'dark', w: 1100, h: 800, wait: 1200 }), js = (t) => p.eval(t);
+  await js(`window.got='none';Suite.menu({x:300,y:200},[{head:'Folders'},{text:'Alpha one',count:12,title:'the first',value:1},{text:'Beta',disabled:true},{text:'Alpha two',value:2},'-',{text:'Gamma',on:true,value:3}],{filter:'Find a folder'}).then(v=>window.got=v),1`); await sleep(700);
+  let r = await js(`(()=>{const m=document.querySelector('.menu'),i=m.querySelector('.item');return [document.activeElement===m.querySelector('.find'),i.querySelector('small').textContent,i.title,m.querySelectorAll('svg.tick').length,m.getBoundingClientRect().height]})()`);
+  ok('menu: field first, count, tooltip, ticks', r[0] && r[1] === '12' && r[2] === 'the first' && r[3] === 4, r);
+  await js(`(()=>{const f=document.querySelector('.menu .find');f.value='two al';f.dispatchEvent(new Event('input',{bubbles:true}))})(),1`);
+  r = await js(`[...document.querySelectorAll('.menu .item')].filter(x=>!x.hidden).map(x=>x.textContent+(x.classList.contains('act')?'*':''))`); ok('menu: the filter leaves what fits, marked', String(r) === 'Alpha two*', r);
+  r = await js(`document.querySelector('.menu').getBoundingClientRect().height`); ok('menu: keeps its size', r > 120, r);
+  await p.key('Enter', 'Enter', 13); await sleep(500); ok('menu: Enter takes it', await js('window.got') === 2 && await js(`!document.querySelector('.menu')`), await js('window.got'));
+  await js(`window.may=false;window.d=Suite.dialog({title:'Copy',body:Suite.el('p','','x'),mayClose:()=>window.may}),1`); await sleep(600);
+  await p.key('Escape', 'Escape', 27); await js(`document.querySelector('.dialog .chead button').click(),1`); await sleep(400); ok('dialog: held open', await js(`!!document.querySelector('.dialog')`));
+  await js('window.may=true,1'); await p.key('Escape', 'Escape', 27); await sleep(500); ok('dialog: closes when it may', await js(`!document.querySelector('.dialog')`));
+  await js(`window.n=0;window.api0=pywebview.api;window.mine={win_close:async()=>{n++},slow:async()=>{await new Promise(r=>setTimeout(r,300));return 7},nope:undefined};pywebview.api=new Proxy({},{get:(t,k)=>k in mine?mine[k]:api0[k]}),1`);
+  ok('callLong gives the answer', await js(`Suite.callLong('slow')`) === 7 && await js(`Suite.callLong('nope')`) === null && await js(`Suite.call('slow')`) === 7);
+  await js(`document.getElementById('wclose').click(),1`); await sleep(200); ok('the red button closes', await js('n') === 1);
+  r = await js(`(()=>{const s=document.querySelector('#wfull svg'),v=k=>getComputedStyle(s.querySelector(k)).display!=='none',a=[v('.ex'),v('.co')];document.body.classList.add('fs');a.push(v('.ex'),v('.co'));document.body.classList.remove('fs');return a.join()})()`); ok('full screen sign swaps', r === 'true,false,false,true', r);
+  r = await js(`['.tbar','.top','.chrome'].map(s=>Math.round(document.querySelector(s).getBoundingClientRect().height*10)/10)`); ok('bar: 42 and 50.8 px whatever is in it, as Keystone', r[0] === 42 && Math.abs(r[1] - 50.85) < .1 && Math.abs(r[2] - 92.85) < .1, r);
+  await js(`window.c1=Suite.confirm({text:'Sure?',ok:'Yes'}),1`); await sleep(700); await p.key('Tab', 'Tab', 9); await p.eval(`document.querySelector('.dialog .primary').focus({focusVisible:true}),1`);
+  r = await js(`(()=>{const b=document.querySelector('.dialog .primary'),c=getComputedStyle(b),e=b.getBoundingClientRect(),cut=[];for(let n=b.parentElement;n&&n!==document.documentElement;n=n.parentElement){if(getComputedStyle(n).overflowX==='visible')continue;const k=n.getBoundingClientRect();if(e.left-4<k.left-.1||e.right+4>k.right+.1||e.top-4<k.top-.1||e.bottom+4>k.bottom+.1)cut.push(n.className)}return [c.outlineStyle,c.outlineWidth,c.outlineOffset,cut.join()]})()`);
+  ok('blue button: the focus ring lies outside it, uncut', String(r) === 'solid,2px,2px,', r); await p.key('Escape', 'Escape', 27); await sleep(500);
+  r = await js(`(()=>{const b=Suite.btn('Busy','');b.setAttribute('aria-disabled','true');const a=Suite.btn('Choose','');a.append(Suite.arrow());document.querySelector('.shell').append(b,a);const c=getComputedStyle(b),i=getComputedStyle(a.lastChild),o=[c.opacity,c.cursor,i.width,i.color,a.lastChild.childNodes.length,['phone','tablet','monitor','power'].every(k=>Suite.icon(k).childNodes.length)];b.remove();a.remove();return o})()`);
+  ok('busy button looks off, double arrow, new icons', String(r) === '0.45,default,14px,rgb(142, 142, 147),1,true', r);
+  const lit = () => js(`[...document.querySelectorAll('.tabs')].map(t=>{const b=t.querySelector('button.on'),l=t.querySelector('.lens');return (b?b.textContent:'-')+(l&&!l.hidden?'+':'')}).join()`), was = await lit();
+  await js(`Suite.settings(true),1`); await sleep(1100); r = await lit(); ok('Settings: no tab lit', !/[+]/.test(r) && r.split(',').every((x) => !x || x === '-'), r);
+  r = await js(`(()=>{const m=new Map();for(const c of document.querySelectorAll('.setgrid>.card')){const r=c.getBoundingClientRect();m.set(r.top,[...(m.get(r.top)||[]),Math.round(r.height)])}return [...m.values()]})()`); ok('Settings: cards side by side equally high', r.every((h) => new Set(h).size === 1), r); console.log('      card heights', JSON.stringify(r)); r = await js(`[document.querySelectorAll('.rim').length,document.getAnimations().filter(a=>a.playState==='running').length]`); ok('Settings: at rest after opening, no edge left', r[0] === 0 && r[1] === 0, r);
+  await p.shot(path.resolve(process.argv[2]) + '.png'); await js(`Suite.settings(false),1`); await sleep(1100); ok('and after closing', await js(`document.querySelectorAll('.rim').length`) === 0); r = await lit(); ok('and the same tab is lit again', r === was, [was, r]);
+} finally { await b.close(); }
+console.log(bad ? bad + ' failed' : 'all ok'); process.exit(bad ? 1 : 0);

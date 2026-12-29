@@ -1,0 +1,22 @@
+{
+  "name": "claude-control-hub",
+  "version": "1.1.2",
+  "private": true,
+  "type": "module",
+  "description": "Relay: a local-only hub for Claude Code sessions on this PC.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/cli.js start",
+    "stop": "node src/cli.js stop",
+    "code": "node src/cli.js code",
+    "lock": "node src/cli.js lock",
+    "approve": "node src/cli.js approve",
+    "wait": "node src/cli.js wait",
+    "backup": "node src/cli.js backup",
+    "backups": "node src/cli.js backups",
+    "revert": "node src/cli.js revert",
+    "test": "node --test \"test/**/*.test.js\""
+  }
+}

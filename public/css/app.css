@@ -1,0 +1,1986 @@
+
+/* ---------- tokens (bible_page.html lines 7-20, 23-24, 443-450, 485-487; 95-motion.css line 8) ---------- */
+:root{color-scheme:dark;--canvas:#111115;--card:#1a1a20;--ink:#f1f1f5;--ink2:#c8c8d2;--mute:#90909d;--line:#2a2a33;--soft:#22222a;--fill:rgba(255,255,255,.07);--seg:#33333d;
+ --blue:#4b76ff;--green:#16a34a;--orange:#f59e2c;--red:#e5484d;--teal:#06b6d4;
+ --okbg:#14351f;--okfg:#6fdc93;--badbg:#3d1719;--badfg:#ff8a8e;--warnbg:#3a2a10;--warnfg:#f3b65a;
+ --bar:rgba(6,6,8,.82);--pop:rgba(30,30,38,.9);--glow:rgba(47,91,255,.5);--rim:rgba(255,255,255,.06);
+ --shadow:0 0 0 1px var(--rim),0 1px 2px rgba(0,0,0,.3),0 8px 28px rgba(0,0,0,.35);--r:16px;--rc:8px;
+ --ease:cubic-bezier(.25,.1,.25,1);--spring:cubic-bezier(.22,1,.36,1);
+ --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+ --disp:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter Display","Inter","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+ --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+ --sb:rgba(255,255,255,.18);--sbh:rgba(255,255,255,.36);
+ --lgf:rgba(255,255,255,.055);--lgb:blur(16px) saturate(180%) brightness(1.18);--lgref:url(#lg) blur(14px) saturate(180%) brightness(1.18);
+ --lgsh:inset 0 1px 0 rgba(255,255,255,.30),inset 0 -1px 0 rgba(255,255,255,.07),inset 0 0 0 1px rgba(255,255,255,.08),inset 0 -12px 20px -14px rgba(255,255,255,.22);
+ --lgsheen:linear-gradient(135deg,rgba(255,255,255,.12),rgba(255,255,255,.02) 38%,rgba(255,255,255,0) 62%,rgba(255,255,255,.045));
+ --lgspot:rgba(255,255,255,.14);--lgdrop:0 10px 30px rgba(0,0,0,.42);
+ --ctl:rgba(255,255,255,.075);--ctlh:rgba(255,255,255,.13);--ctlsh:inset 0 1px 0 rgba(255,255,255,.20),inset 0 0 0 1px rgba(255,255,255,.08);
+ --ring:color-mix(in srgb,var(--blue) 80%,transparent);--arrow:#8e8e93;
+ --lens:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.08));
+ --lenssh:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 1px rgba(255,255,255,.12),inset 0 0 0 .5px rgba(255,255,255,.18),0 2px 10px rgba(0,0,0,.35),0 0 18px rgba(120,150,255,.18);
+ --menu:rgba(30,30,36,.74);--menuink:#f2f2f5;--menush:0 0 0 .5px rgba(255,255,255,.16),inset 0 1px 0 rgba(255,255,255,.12),0 18px 50px rgba(0,0,0,.45);--menuact:rgba(255,255,255,.12);
+ --veil:rgba(0,0,0,.55);--chrome-h:0px;
+ /* motion (95-motion.css :root; the script's T in js/util.js holds the same numbers) */
+ --oa-t-fast:160ms;--oa-t-small:220ms;--oa-t-mid:280ms;--oa-t-panel:320ms;--oa-t-slow:360ms;--oa-t-exit:220ms;--oa-t-warp:440ms;
+ --oa-ease:cubic-bezier(.35,0,.15,1);--oa-ease-out:cubic-bezier(.2,.8,.2,1)}
+:root.light{color-scheme:light;--canvas:#f5f5f7;--card:#fff;--ink:#1d1d1f;--ink2:#424245;--mute:#67676c;--line:rgba(60,60,67,.14);--soft:rgba(118,118,128,.10);--fill:rgba(118,118,128,.12);--seg:#fff;
+ --blue:#2f5bff;--okbg:#e2f6e9;--okfg:#116d33;--badbg:#fde8e9;--badfg:#c62a30;--warnbg:#fff1dc;--warnfg:#a55704;
+ --bar:rgba(245,245,247,.72);--pop:rgba(255,255,255,.78);--glow:rgba(47,91,255,.32);--rim:rgba(0,0,0,.06);
+ --shadow:0 0 0 .5px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.05);
+ --sb:rgba(20,20,40,.22);--sbh:rgba(20,20,40,.42);
+ --lgf:rgba(255,255,255,.42);--lgb:blur(16px) saturate(180%);--lgref:url(#lg) blur(14px) saturate(180%);
+ --lgsh:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.45),inset 0 0 0 1px rgba(0,0,0,.06),inset 0 -12px 20px -14px rgba(255,255,255,.8);
+ --lgsheen:linear-gradient(135deg,rgba(255,255,255,.5),rgba(255,255,255,.1) 40%,rgba(255,255,255,0) 62%,rgba(255,255,255,.25));
+ --lgspot:rgba(255,255,255,.55);--lgdrop:0 8px 24px rgba(0,0,0,.12);
+ --ctl:rgba(60,60,90,.085);--ctlh:rgba(60,60,90,.14);--ctlsh:inset 0 0 0 1px rgba(40,40,70,.2),inset 0 2px 0 -1px rgba(255,255,255,.75);
+ --lens:linear-gradient(180deg,#fff,rgba(255,255,255,.75));--lenssh:inset 0 1px 0 #fff,0 0 0 .5px rgba(0,0,0,.06),0 2px 8px rgba(0,0,0,.12);
+ --menu:rgba(255,255,255,.8);--menuink:#1d1d1f;--menush:0 0 0 .5px rgba(0,0,0,.12),inset 0 1px 0 #fff,0 14px 40px rgba(0,0,0,.18);--menuact:rgba(0,0,0,.07);
+ --veil:rgba(0,0,0,.55)}
+
+/* ---------- icons ----------
+   Lucide (https://lucide.dev, ISC License, Copyright (c) Lucide Icons and Contributors; some shapes from Feather, MIT
+   License, Copyright (c) Cole Bemis), unchanged shapes on a 24 x 24 field, stroke 2, round ends. The pages draw them as
+   svg (js/util.js icon()). These are for the places no element can stand in: the same strokes as an outline to cut a
+   plain colour with, at the size in the name (the CSP allows no data: picture). */
+:root{--ic-check-13:path("M10.45 2.87A.54 .54 0 0 1 11.22 3.63L5.26 9.59A.54 .54 0 0 1 4.49 8.83ZM5.26 8.83A.54 .54 0 0 1 4.49 9.59L1.78 6.88A.54 .54 0 0 1 2.55 6.12Z");
+ --ic-check-12:path("M9.65 2.65A.5 .5 0 0 1 10.35 3.35L4.85 8.85A.5 .5 0 0 1 4.15 8.15ZM4.85 8.15A.5 .5 0 0 1 4.15 8.85L1.65 6.35A.5 .5 0 0 1 2.35 5.65Z");
+ --ic-next-14:path("M5.66 10.91A.58 .58 0 0 1 4.84 10.09L8.34 6.59A.58 .58 0 0 1 9.16 7.41ZM9.16 6.59A.58 .58 0 0 1 8.34 7.41L4.84 3.91A.58 .58 0 0 1 5.66 3.09Z");
+ --ic-down-14:path("M3.09 5.66A.58 .58 0 0 1 3.91 4.84L7.41 8.34A.58 .58 0 0 1 6.59 9.16ZM7.41 9.16A.58 .58 0 0 1 6.59 8.34L10.09 4.84A.58 .58 0 0 1 10.91 5.66Z");
+ --ic-up-12:path("M2.85 6.35A.5 .5 0 0 1 2.15 5.65L5.65 2.15A.5 .5 0 0 1 6.35 2.85ZM5.65 2.85A.5 .5 0 0 1 6.35 2.15L9.85 5.65A.5 .5 0 0 1 9.15 6.35ZM6.5 9.5A.5 .5 0 0 1 5.5 9.5L5.5 2.5A.5 .5 0 0 1 6.5 2.5Z");
+ --ic-below-12:path("M5.5 2.5A.5 .5 0 0 1 6.5 2.5L6.5 9.5A.5 .5 0 0 1 5.5 9.5ZM9.15 5.65A.5 .5 0 0 1 9.85 6.35L6.35 9.85A.5 .5 0 0 1 5.65 9.15ZM6.35 9.15A.5 .5 0 0 1 5.65 9.85L2.15 6.35A.5 .5 0 0 1 2.85 5.65Z");
+ --ic-edit-9:path("M8.25 2.76A.38 .38 0 0 1 7.63 2.35L7.86 2A.38 .38 0 0 1 8.48 2.42ZM8.54 2.28A.38 .38 0 0 1 7.8 2.14L7.88 1.73A.38 .38 0 0 1 8.62 1.88ZM8.62 1.73A.38 .38 0 0 1 7.88 1.88L7.8 1.48A.38 .38 0 0 1 8.54 1.33ZM8.48 1.19A.38 .38 0 0 1 7.86 1.61L7.63 1.27A.38 .38 0 0 1 8.25 .85ZM8.15 .75A.38 .38 0 0 1 7.73 1.37L7.39 1.14A.38 .38 0 0 1 7.81 .52ZM7.67 .46A.38 .38 0 0 1 7.52 1.2L7.12 1.12A.38 .38 0 0 1 7.27 .38ZM7.12 .38A.38 .38 0 0 1 7.27 1.12L6.86 1.2A.38 .38 0 0 1 6.72 .46ZM6.58 .52A.38 .38 0 0 1 7 1.14L6.65 1.37A.38 .38 0 0 1 6.24 .75ZM6.18 .79A.38 .38 0 0 1 6.71 1.32L1.71 6.33A.38 .38 0 0 1 1.18 5.8ZM1.15 5.83A.38 .38 0 0 1 1.74 6.3L1.62 6.44A.38 .38 0 0 1 1.03 5.98ZM.99 6.06A.38 .38 0 0 1 1.67 6.36L1.6 6.53A.38 .38 0 0 1 .91 6.22ZM.89 6.27A.38 .38 0 0 1 1.61 6.49L1.12 8.12A.38 .38 0 0 1 .4 7.9ZM.39 7.97A.38 .38 0 0 1 1.13 8.05L1.12 8.12A.38 .38 0 0 1 .38 8.03ZM.39 8.17A.38 .38 0 0 1 1.11 7.98L1.13 8.05A.38 .38 0 0 1 .4 8.23ZM.46 8.35A.38 .38 0 0 1 1.07 7.93L1.11 7.98A.38 .38 0 0 1 .5 8.41ZM.59 8.5A.38 .38 0 0 1 1.02 7.89L1.07 7.92A.38 .38 0 0 1 .65 8.54ZM.77 8.6A.38 .38 0 0 1 .95 7.87L1.02 7.89A.38 .38 0 0 1 .83 8.61ZM.97 8.62A.38 .38 0 0 1 .88 7.88L.95 7.87A.38 .38 0 0 1 1.03 8.61ZM1.1 8.6A.38 .38 0 0 1 .88 7.88L2.52 7.39A.38 .38 0 0 1 2.73 8.11ZM2.78 8.09A.38 .38 0 0 1 2.47 7.4L2.64 7.33A.38 .38 0 0 1 2.94 8.02ZM3.02 7.97A.38 .38 0 0 1 2.56 7.38L2.7 7.26A.38 .38 0 0 1 3.17 7.86ZM3.2 7.83A.38 .38 0 0 1 2.67 7.3L7.68 2.29A.38 .38 0 0 1 8.21 2.82ZM5.36 2.14A.38 .38 0 0 1 5.89 1.61L7.39 3.11A.38 .38 0 0 1 6.86 3.64Z");}
+.ic{flex:none;width:1em;height:1em;vertical-align:-.125em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- base ---------- */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--canvas);color:var(--ink);font:14px/1.45 var(--sans);letter-spacing:-.006em;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}
+h1{font:700 34px/1.1 var(--disp);letter-spacing:-.022em}
+h2{font-size:17px;font-weight:600;letter-spacing:-.015em}
+h3{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+code{font:12.5px var(--mono);background:var(--soft);padding:1px 5px;border-radius:5px}
+code.nb{white-space:nowrap}
+:where(a[href]){color:var(--blue);text-decoration:none}
+:where(a[href]:not([class])):hover{text-decoration:underline}
+/* the #lg refraction filter (bible_page.html 503) takes no room */
+.lgdefs{position:absolute;width:0;height:0;overflow:hidden}
+/* muted text on glass, on a tint over a tint and in fields: a step brighter (darker in light), so it can still be read */
+:root{--mute2:color-mix(in srgb,var(--mute) 45%,var(--ink2));--bluefg:color-mix(in srgb,var(--blue) 77%,var(--ink))}
+.muted{color:var(--mute);font-size:13px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:-999px;top:0;background:var(--blue);color:#fff;padding:8px 14px;border-radius:99px;z-index:60}
+.skip:focus{left:8px;top:8px}
+/* scrollbars: thin rounded pills, no arrows, transparent track (bible_page.html 22-31) */
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--sb) transparent}}
+::-webkit-scrollbar{width:10px;height:10px;background:transparent}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+::-webkit-scrollbar-thumb{background:var(--sb);border-radius:99px;min-height:36px;border:2px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+::-webkit-scrollbar-thumb:hover{background:var(--sbh);background-clip:padding-box}
+/* the focus ring lies inside the control, so no card or scroll area can cut it off; none after a mouse press */
+:is(button,select,input,textarea,a,[tabindex]:not([tabindex="-1"])):focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+:root.bym :is(button,select,[tabindex],input:is([type=checkbox],[type=radio],[type=range])):not(#_):focus-visible{outline:0}
+/* on a filled button (blue, or red) a ring inside cannot be seen: there it stands outside, with a gap (Keystone 1.1.1,
+   00-core.css .pbtn.pri) */
+:root:not(.bym) .btn.primary:not(#_):focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+
+/* ---------- controls: glass buttons, fields, check boxes, selects (bible_page.html 365-368, 395, 413-437, 481-499) ---------- */
+button,select,input,textarea{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:31px;padding:6px 14px;border:0;border-radius:99px;
+ background-color:var(--ctl);background-image:var(--lgsheen);box-shadow:var(--ctlsh);color:var(--ink);font-size:13px;font-weight:500;line-height:1.2;
+ text-decoration:none;cursor:pointer;white-space:nowrap;transition:transform .35s var(--spring),background-color .2s var(--ease)}
+.btn:hover:not(:disabled){background-color:var(--ctlh);text-decoration:none}
+.btn:active:not(:disabled){transform:scale(.96)}
+.btn.primary{background:var(--blue);color:#fff;box-shadow:0 0 14px var(--glow)}
+:root.light .btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--blue) 88%,#000)}
+/* solid red and white, no glow; it stays red under the pointer in both themes (Keystone's turns blue in light: not copied) */
+.btn.danger,.btn.solid-danger,.btn.solid-danger:hover:not(:disabled),.btn.danger:hover:not(:disabled),:root.light .btn.solid-danger:hover:not(:disabled){background:var(--red);color:#fff;box-shadow:none}
+.btn.icon{width:30px;min-width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;font-size:15px}
+.btn.wide{width:100%}
+.btn.small{padding:6px 12px;font-size:12px}
+:where(input,textarea,select,button):disabled,.btn:disabled{opacity:.45;cursor:default}
+label{display:block;font-size:12.5px;font-weight:500;color:var(--mute);margin:14px 0 6px}
+label.inline{display:inline-flex;align-items:center;gap:8px;margin:0;color:var(--ink2);font-size:13px}
+label.check{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:13.5px;font-weight:400;min-height:31px;cursor:pointer}
+input[type=text],input.dt,textarea{-webkit-appearance:none;appearance:none;width:100%;border:0;outline:0;color:var(--ink);font-size:13px;
+ background-color:var(--ctl);box-shadow:var(--ctlsh);transition:background-color .2s var(--ease)}
+input[type=text]{min-height:31px;border-radius:99px;padding:6px 13px;line-height:normal}
+textarea{border-radius:14px;padding:7px 12px;line-height:1.5;resize:none;min-height:72px;max-height:min(220px,40vh);field-sizing:content}
+#new-prompt{min-height:110px}
+:is(input,textarea)::placeholder{color:var(--mute);opacity:1}
+input:placeholder-shown{text-overflow:ellipsis}
+input.bad,input.bad:hover{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--red) 70%,transparent)}
+/* check boxes: drawn */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;flex:none;width:17px;height:17px;margin:0;border:0;border-radius:5px;
+ background:var(--fill);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent);cursor:pointer;transition:background-color .2s var(--ease)}
+input[type=checkbox]:checked{background:var(--blue);box-shadow:none}
+input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;background:#fff;clip-path:var(--ic-check-13);transform:scale(0);transition:transform .2s var(--spring)}
+input[type=checkbox]:checked::after{transform:none}
+/* selects: a glass pill with an up-down arrow; their menu is #ddmenu (js/util.js) */
+select{-webkit-appearance:none;appearance:none;height:31px;min-width:96px;border:0;border-radius:99px;padding:0 28px 0 13px;cursor:pointer;color:var(--ink);font-size:13px;line-height:normal;
+ background-color:var(--ctl);box-shadow:var(--ctlsh);text-overflow:ellipsis;transition:background-color .2s var(--ease);
+ /* Lucide's chevrons-up-down at 14 px: four drawn strokes, because a select holds no svg and the CSP allows no data: picture */
+ background-image:linear-gradient(135deg,transparent calc(50% - .16px),var(--arrow) calc(50% - .16px),var(--arrow) calc(50% + 1.01px),transparent calc(50% + 1.01px)),
+  linear-gradient(225deg,transparent calc(50% - .16px),var(--arrow) calc(50% - .16px),var(--arrow) calc(50% + 1.01px),transparent calc(50% + 1.01px)),
+  linear-gradient(45deg,transparent calc(50% - .16px),var(--arrow) calc(50% - .16px),var(--arrow) calc(50% + 1.01px),transparent calc(50% + 1.01px)),
+  linear-gradient(315deg,transparent calc(50% - .16px),var(--arrow) calc(50% - .16px),var(--arrow) calc(50% + 1.01px),transparent calc(50% + 1.01px)),var(--lgsheen);
+ background-size:4px 4px,4px 4px,4px 4px,4px 4px,100% 100%;background-repeat:no-repeat;
+ background-position:right 15px top calc(50% - 3.27px),right 11px top calc(50% - 3.27px),right 15px top calc(50% + 3.27px),right 11px top calc(50% + 3.27px),0 0}
+select:hover:not(:disabled){background-color:var(--ctlh)}
+select option{background:var(--card);color:var(--ink)}
+#ddmenu{position:fixed;z-index:2100;display:none;flex-direction:column;gap:1px;padding:5px;border-radius:13px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+ background:var(--menu);color:var(--menuink);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);box-shadow:var(--menush);font:13px/1.35 var(--sans);user-select:none;outline:0}
+#ddmenu.on{display:flex}
+#ddmenu .ddi{position:relative;z-index:1;display:flex;align-items:center;gap:8px;padding:6px 10px 6px 8px;border-radius:8px;cursor:default;white-space:nowrap;flex:none}
+#ddmenu .ddi span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#ddmenu .ddi i{display:flex;width:14px;flex:none;text-align:center;font-style:normal;font-size:14px;line-height:1;opacity:0}
+#ddmenu .ddi.sel i{opacity:1;color:var(--blue)}
+#ddmenu .ddi.sel{background:color-mix(in srgb,var(--blue) 22%,transparent)}
+#ddmenu .ddi[aria-disabled]{opacity:.45}
+#ddmenu .ddh{padding:8px 10px 3px 30px;font-size:11.5px;font-weight:600;color:var(--mute);white-space:nowrap;flex:none}
+:root.light #ddmenu .ddh{color:var(--ink2)}
+#ddmenu .dd-glide{position:absolute;z-index:0;left:0;top:0;width:0;height:0;border-radius:8px;pointer-events:none;background:var(--menuact);
+ transition:transform var(--oa-t-warp) var(--oa-ease),opacity var(--oa-t-fast) var(--oa-ease-out)}
+/* the date and time picker (js/pick-time.js; bible_page.html #dpmenu): a menu with a month and three columns */
+.dpmenu{position:fixed;z-index:2100;padding:10px;border-radius:16px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;
+ background:var(--menu);color:var(--menuink);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);box-shadow:var(--menush);font:13px/1.35 var(--sans);user-select:none}
+.dpw{display:flex;align-items:center;gap:10px}
+.dph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.dph b{font-weight:600}
+.dpmenu button:not(.btn){display:grid;place-items:center;height:30px;min-width:30px;padding:0;border:0;border-radius:99px;background:none;color:inherit;font:inherit;font-variant-numeric:tabular-nums;cursor:pointer;transition:background .15s var(--ease)}
+.dph button .ic{width:18px;height:18px}
+.dpmenu button:not(.btn):hover:not(:disabled){background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.dpg{display:grid;grid-template-columns:repeat(7,32px);gap:2px;justify-items:center}
+.dpg i{font-style:normal;font-size:11px;color:var(--mute);padding:4px 0}
+.dpg .oth{opacity:.38}
+.dpg button:disabled{opacity:.25;cursor:default}
+.dpg .now:not(.sel){color:var(--blue);font-weight:600}
+.dpmenu button.sel:not(.btn),.dpmenu button.sel:not(.btn):hover:not(:disabled){background:var(--blue);color:#fff;opacity:1}
+.dpt{display:flex;align-items:center;justify-content:center;gap:8px}
+.dpc{position:relative;height:190px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:2px;padding:0 4px;scrollbar-width:none}
+.dpc button:not(.btn){flex:none;min-width:48px}
+.dpf{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
+@media (max-width:479px){.dpw{flex-direction:column}.dpc{height:94px}}
+/* a switch (bible_page.html .gsw2): the thumb glides 12 px */
+.sw{position:relative;width:30px;height:18px;border-radius:9px;background:var(--fill);border:0;padding:0;cursor:pointer;flex:none;transition:background .2s var(--ease)}
+/* a hit area of 24 px at least (36 and more on touch screens, below) */
+.sw::before{content:"";position:absolute;inset:-4px -2px}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.sw[aria-checked=true]{background:var(--green)}
+.sw[aria-checked=true]::after{transform:translateX(12px)}
+
+/* ---------- glass: navigation and controls only (bible_page.html 438-466) ---------- */
+.glass{background-color:var(--lgf);background-image:var(--lgsheen);-webkit-backdrop-filter:var(--lgb);backdrop-filter:var(--lgb);box-shadow:var(--lgsh),var(--lgdrop)}
+/* the pointer's light on every glass control and bar (bible_page.html 458-459: tabs, the ask bar, pills, icon buttons,
+   the window buttons); js/util.js writes --mx/--my once a frame */
+.glass-hl,.iconbtn,.lights{position:relative}
+:is(.glass-hl,.tabs,.explore,.pill,.iconbtn,.lights)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s var(--ease);
+ background:radial-gradient(120px circle at var(--mx,50%) var(--my,50%),var(--lgspot),transparent 65%)}
+:is(.glass-hl,.tabs,.explore,.pill,.iconbtn,.lights):hover::after{opacity:1}
+/* refraction on the few small floating glass parts, Chromium and WebView2 only (bible_page.html 462, 1134) */
+.lgref :is(.explore,.pill){-webkit-backdrop-filter:var(--lgref);backdrop-filter:var(--lgref)}
+
+/* ---------- small things: badges, flags, empty states, toasts (00-core.css .oatoast, bible_page.html .dchg) ---------- */
+.badge{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--mute);white-space:nowrap}
+.badge.accent{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--bluefg)}
+.badge.warn{background:var(--warnbg);color:var(--warnfg)}
+.viewonly-badge,.viewonly-note,.mayanswer-note,.control-note{display:none}
+.view-only .viewonly-badge{display:inline-flex;background:var(--warnbg);color:var(--warnfg)}
+.view-only .viewonly-note,.may-answer .mayanswer-note,.no-control .control-note{display:block;font-size:12.5px;color:var(--warnfg);margin-top:8px}
+/* the role between: it replies and marks, the rest needs control (js/role.js) */
+.may-answer .viewonly-badge{display:inline-flex;background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--bluefg)}
+.may-answer .mayanswer-note{color:var(--mute2)}
+.may-answer #new-btn{display:none}
+.empty{color:var(--mute);padding:26px 4px}
+#accounts:not(:empty) + #empty{margin-top:18px}
+.note{font-size:12.5px;color:var(--mute);margin-top:8px}
+.oaq{margin:0 0 18px;font-size:14.5px;line-height:1.5;white-space:pre-wrap}
+/* status lines: a form's own line of plain text under it (Overarch's .muted hints and its red error text). What an
+   action did is a toast (#toasts, below); a status line says only what belongs where
+   it stands: a code not accepted, a list that will not load, a connection being retried */
+.status{display:block;max-width:100%;margin-top:8px;font-size:12.5px;line-height:1.45;color:var(--ink2);overflow-wrap:anywhere}
+.status:empty{display:none}
+.status.error{color:var(--badfg);font-weight:500}
+/* a read that failed (util.js trouble): what, bold; under it the reason, quiet (Keystone, "Could not load the novels") */
+.oops,.oops-why{display:block;overflow-wrap:anywhere}
+.oops{font-size:14px;font-weight:700;line-height:20px;color:var(--badfg)}
+.oops-why{font-size:13px;font-weight:400;line-height:18px;color:var(--mute)}
+
+/* ---------- the logo (public/img, from logo/relay/svg): the mark without its tile, then the drawn wordmark ----------
+   Keystone's title-bar measures (.wlogo, .oam, .oaw), as shares of the mark's size --m: a 16 px mark, 6.35 px, letters 15 px
+   high from top to baseline, the mark's foot 1.75 px under the baseline. The wordmark is the right-hand part of the lockup
+   file (its letters stand at 508 to 1478.78, baseline at 320 of 420); the artwork itself is untouched. */
+.wlogo{--m:16px;--u:calc(var(--m)*.9375/320);display:flex;align-items:flex-end;flex:none;height:var(--m)}
+.oam{flex:none;width:var(--m);height:var(--m);margin-right:calc(var(--m)*.397);transform:translateY(calc(var(--m)*.109));background:url(/img/control-hub-mark-bare.svg) center/contain no-repeat}
+.oaw{flex:none;width:calc(var(--u)*971);height:calc(var(--u)*420);margin-bottom:calc(var(--u)*-100);background:url(/img/control-hub-lockup-on-dark.svg) calc(var(--u)*-508) 0/calc(var(--u)*1478.78) calc(var(--u)*420) no-repeat}
+:root.light .oam{background-image:url(/img/control-hub-mark-bare-light.svg)}
+:root.light .oaw{background-image:url(/img/control-hub-lockup.svg)}
+
+/* ---------- the top bar: header, page tabs, second row (bible_page.html 36-75, 451-476; 00-core.css 3-10) ----------
+   One block that never scrolls: in the desktop window it also holds the title bar (js/util.js initChrome); in a
+   browser it sticks to the top. No line between its parts; its own bottom edge is Overarch's faint rim and shadow. */
+.chromebar{position:sticky;top:0;z-index:40;background-color:var(--bar);-webkit-backdrop-filter:var(--lgb);backdrop-filter:var(--lgb);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.08),inset 0 -1px 0 rgba(255,255,255,.05),0 10px 30px rgba(0,0,0,.35)}
+:root.light .chromebar{box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(0,0,0,.08)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(auto,1fr);align-items:center;gap:14px;padding:8px 16px;max-width:1560px;margin:0 auto}
+.brand{grid-column:1;display:flex;align-items:center;gap:9px;min-width:26px;max-width:220px;font-size:15px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden}
+.brand .wlogo{--m:22px;--u:calc(15px/320);align-items:center}
+.brand .oam{margin-right:9px;transform:none}
+/* the desktop window's title bar already shows the logo */
+body.chrome .brand{display:none}
+/* a narrower window keeps the icon alone */
+@media (max-width:1100px){
+ .brand .oaw{display:none}
+}
+.tabs{grid-column:2;position:relative;display:flex;flex-wrap:nowrap;gap:0;min-width:0;max-width:100%;margin:0 auto;overflow-x:auto;overflow-y:hidden;padding:3px;border-radius:99px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{width:0;height:0}
+.tabs a{position:relative;z-index:1;flex:none;display:inline-flex;align-items:center;color:var(--ink2);font-size:13px;font-weight:500;line-height:1.45;padding:5px 12px;border-radius:99px;white-space:nowrap;cursor:pointer;
+ transition:transform .35s var(--spring),background .2s var(--ease)}
+.tabs a:hover{background:rgba(255,255,255,.06)}
+.tabs a,.tabs a:is(:hover,:focus,:focus-visible,:active,:visited,[aria-current],.going){text-decoration:none}
+.tabs a:active{transform:scale(.96)}
+/* the lit tab looks bolder without getting wider (bible_page.html 472) */
+.tabs a[aria-current=page],.tabs a.going{color:var(--ink);-webkit-text-stroke:.35px currentColor}
+.tabs:has(a.going) a[aria-current=page]:not(.going),body.set-view .tabs a[aria-current=page]{color:var(--ink2);-webkit-text-stroke:0}
+.tabs .lens{position:absolute;z-index:0;left:0;top:3px;bottom:3px;width:0;border-radius:99px;pointer-events:none;opacity:0;background:var(--lens);box-shadow:var(--lenssh)}
+.tabs.ovf{-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--fl,0px),#000 calc(100% - var(--fr,0px)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--fl,0px),#000 calc(100% - var(--fr,0px)),transparent)}
+.ovf-l{--fl:22px}
+.ovf-r{--fr:22px} /* a fade only on the side where more is */
+.tright{grid-column:3;justify-self:end;display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.subrow{display:none;justify-content:center;align-items:center;gap:10px;padding:0 16px 8px;margin:-2px 0 0}
+.subrow.on{display:flex}
+body.set-view .subrow{display:none}
+.subrow .chips{min-width:0;transition:opacity 160ms var(--ease)}
+.subrow:not(.ready) > *{visibility:hidden;opacity:0}
+/* beside the pills: accounts, projects or families, and the sort with the saved views (js/order.js). They keep their size, the
+   pills take what is left and scroll */
+#view-seg,#sort-btn{flex:none;transition:opacity 160ms var(--ease)}
+#sort-btn{min-height:30px;padding:4px 12px;font-size:12.5px;font-weight:500;color:var(--ink2);white-space:nowrap}
+#sort-btn .ss{display:none}
+/* the answer queue (js/queue.js): quiet when nobody waits; its number has room for two digits, so no poll moves the row */
+#queue-btn{flex:none;gap:5px;min-height:30px;padding:4px 12px;font-size:12.5px;white-space:nowrap}
+#queue-btn .n{min-width:2ch;text-align:center;font-weight:600;color:var(--warnfg)}
+.view-only :is(#queue-btn,#select-btn){display:none}
+@media (max-width:900px){
+ #sort-btn .sl{display:none}
+ #sort-btn .ss{display:inline}
+}
+/* the same for the title row's count and operator pills: shown once filled, so they never move after the first frame */
+.page-board:not(.board-ready) :is(#counts,#operator-status){visibility:hidden}
+.chips{position:relative;display:flex;gap:0;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:2px;border-radius:99px;background:var(--fill);box-shadow:var(--ctlsh);scrollbar-width:none}
+.chips::-webkit-scrollbar{width:0;height:0}
+.chip{position:relative;z-index:1;flex:none;border:0;background:none;color:var(--ink2);font-size:12.5px;font-weight:500;padding:4px 12px;min-height:26px;border-radius:99px;white-space:nowrap;cursor:pointer;
+ transition:transform .35s var(--spring),background .2s var(--ease)}
+.chip:hover{background:rgba(255,255,255,.06)}
+.chip:active{transform:scale(.96)}
+.chip[aria-pressed=true]{color:var(--ink)}
+.chips .lens{position:absolute;z-index:0;left:0;top:0;width:0;height:0;border-radius:99px;pointer-events:none;opacity:0;background:var(--seg);box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+/* glass on navigation and on the title row's pills (bible_page.html 451-452, 463, 466) */
+:is(.tabs,.pill,.explore){background-color:var(--lgf);background-image:var(--lgsheen);-webkit-backdrop-filter:var(--lgb);backdrop-filter:var(--lgb);box-shadow:var(--lgsh),var(--lgdrop)}
+
+/* ---------- the page: title row, grid of cards (bible_page.html 36, 38, 73-76, 87-99) ---------- */
+.shell{max-width:1560px;margin:0 auto;padding:20px 28px 170px}
+/* a page with no second row starts its title where it would sit under one (bible_page.html 38) .
+   No :has() on body: everything put into the page (a screen change's layer) then restyles all of it, 6 to 16 ms */
+.chromebar:not(:has(.subrow.on)) ~ .shell,:root[data-view]:not([data-view=board]) .shell,body.set-view .shell{padding-top:calc(54.2px / var(--hub-zoom,1))}
+.titlerow{position:relative;display:flex;align-items:center;gap:14px;margin:6px 0 18px;flex-wrap:wrap}
+.titlerow h1{font:700 34px/1.1 var(--disp);letter-spacing:-.022em;margin:0 4px 0 0}
+/* what is short of room gives way in this order: the search field, then a second line */
+.ctrls{flex:1 1 0;min-width:min(100%,520px);display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:100%;align-items:center;gap:8px}
+.cmp{color:var(--mute);font-size:12.5px}
+/* the board's: the search shrinks first; with less room it starts a second row, as wide as the page, with Select and New
+   session beside it (.brk: the break before it) */
+.titlerow:has(.health){container-type:inline-size;row-gap:5px}
+.ctrls .search-box{flex:1 1 180px;max-width:272px}
+.brk{display:none}
+@container (max-width:1099px){
+ .ctrls:has(.brk){display:contents}
+ .brk{display:block;flex:1 0 100%;height:0}
+ .ctrls:has(.brk) .search-box{flex:1 1 72px;min-width:0;max-width:none}
+ .ctrls:has(.brk) .search{min-width:0}
+}
+/* two short rows, never one pill alone on its own: the counts beside the title, the operator and Away under them */
+@container (min-width:421px) and (max-width:640px){
+ .titlerow:has(.brk)::before{content:"";order:1;flex:1 0 100%;height:0}
+ .ctrls:has(.brk) :is(.op-status,.viewonly-badge,.away){order:2}
+ .ctrls:has(.brk) :is(.brk,.search-box,.btn){order:3}
+}
+/* phones and large text: the search keeps its words, not its key; the operator's words are whole */
+@container (max-width:420px){.ctrls:has(.brk) .search-box{flex-basis:150px}.ctrls:has(.brk) kbd{display:none}}
+@container (max-width:300px){
+ .titlerow:has(.brk) h1{margin-right:0;font-size:24px}
+ .ctrls:has(.brk) .counts{padding-left:8px;padding-right:8px}
+ .ctrls:has(.brk) .btn{padding-left:9px;padding-right:9px;margin-left:-4px}
+ /* the search has a row of its own, History, Select and New share the next one */
+ .ctrls:has(.brk) .search-box{flex:0 0 100%}
+ .ctrls:has(.brk) > .btn:not(#_){order:3;flex:1 1 auto;justify-content:center;margin-left:0}
+}
+.pill{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:31px;padding:5px 12px;border-radius:99px;color:var(--ink2);font-size:13px;white-space:nowrap;transition:transform .35s var(--spring),background .2s var(--ease)}
+.pill.counts{color:var(--ink);font-weight:600}
+.op-status[data-state=on]{color:var(--okfg)}
+.op-status[data-state=off]{color:var(--warnfg)}
+.conn{margin:-8px 0 14px}
+.conn.error{color:var(--badfg)}
+/* the hub's own state (js/health.js): one quiet line in the gap under the title, which is there whether it says something
+   or not, so nothing moves; a lost connection says it all by itself */
+.titlerow:has(.health){margin-bottom:32px}
+.health{position:absolute;left:0;bottom:-25px;display:flex;align-items:center;gap:7px;max-width:100%;height:18px;padding:0;border:0;background:none;color:var(--ink2);font-size:12.5px;line-height:18px;text-align:left;cursor:pointer}
+.health::before{content:"";position:absolute;inset:-6px -8px -7px}
+.health .dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--orange)}
+.health.bad .dot{background:var(--red)}
+.health.soft{color:var(--mute)}
+.health.soft .dot{background:var(--mute)}
+.health .h-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.health .h-more{flex:none;color:var(--mute);white-space:nowrap}
+.health .h-more:not(:empty)::before{content:"· "}
+.health:hover .h-text{color:var(--ink)}
+.titlerow:has(+ .conn:not(:empty)) .health,.page-board:not(.board-ready) .health{visibility:hidden}
+/* all of it, each with what to do */
+.health-l{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr)}
+.health-l li{padding:11px 0;border-top:1px solid var(--line);overflow-wrap:anywhere;font-size:13px;color:var(--mute)}
+.health-l li:first-child{border-top:0}
+.health-l b{font-size:14px;font-weight:600;color:var(--ink)}
+.health-l p{margin-top:2px}
+.health-l .todo{color:var(--ink2)}
+.health-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#op-health:empty{display:none}
+#op-health{margin:0 2px;color:var(--mute2)}
+.ov{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px}
+.span6{grid-column:span 6}.span12{grid-column:span 12}
+@media (max-width:1150px){.m12{grid-column:span 12}}
+@media (max-width:860px){.ov>*{grid-column:span 12}}
+/* cards of settings side by side end level (the grid's own stretch, as in Keystone); "Keys" stands under "Look", beside the long "Board" */
+.setview .ov{grid-template-rows:auto 1fr} /* what "Board" has more than the two beside it stands under them, not between them */
+@media (min-width:861px){.setview .ov > :nth-child(2){grid-row:span 2}}
+.card{background:var(--card);border-radius:var(--r);padding:22px 24px;box-shadow:var(--shadow);border:0;position:relative;min-width:0}
+.chead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.chead :is(h2,h3){margin:0;font:600 17px/1.25 var(--sans);letter-spacing:-.015em;color:var(--ink);text-transform:none;min-width:0;overflow-wrap:anywhere}
+.sect{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);font-weight:600}
+/* Settings takes the page's place (js/util.js openSettings); the page stays, hidden */
+body.set-view main.shell > :not(.setview){display:none!important}
+
+/* ---------- board: one card per account, projects as labels, sessions as rows (bible_page.html .card .chead .lrow;
+   05-today.css .wfh) ---------- */
+#prompts-board{margin-bottom:18px;box-shadow:inset 3px 0 0 var(--orange),var(--shadow)}
+.account .acct-head{margin-bottom:12px}
+.project{margin-top:16px}
+.project > .grp-h{margin:0 8px 6px;font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;overflow-wrap:anywhere}
+.acct-empty{margin-top:12px;font-size:13px}
+/* a folded card is its head alone, with its counts (js/board.js) */
+.account.folded{align-self:start}
+.account.folded .acct-head{margin-bottom:0}
+.acct-head .grp-h{flex:0 1 auto;margin-right:auto}
+.csum{flex:0 1 auto;min-width:0;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfold{position:relative;flex:none;width:24px;height:24px;margin:-2px -4px -2px -8px;padding:0;border:0;border-radius:50%;background:none;color:var(--mute);cursor:pointer;display:grid;place-items:center}
+.cfold::before{content:"";position:absolute;inset:-6px}
+.cfold span{display:grid;font-size:14px;transition:transform var(--oa-t-small) var(--oa-ease)}
+.cfold[aria-expanded=false] span{transform:rotate(-90deg)}
+.cfold:hover{color:var(--ink);background:var(--soft)}
+.hid-line{margin-top:10px}
+ul.sessions,ul.children{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+/* a session is a row in its account's card: a slim colour edge, the flag pill, a soft hover (Overarch .lrow) */
+.session{--fc:transparent;--edge:3px;position:relative;border-radius:12px}
+.session[data-flag=working]{--fc:var(--green)}
+.session[data-flag=needs_you]{--fc:var(--orange)}
+.session[data-flag=stuck]{--fc:var(--red)}
+/* the edge stands beside the title, as high as the title is */
+.l1::before{content:"";position:absolute;left:calc(var(--edge) - var(--rowl));top:-1px;bottom:-1px;width:3px;border-radius:2px;background:var(--fc);pointer-events:none}
+.session.selected > .row-main{background:color-mix(in srgb,var(--blue) 16%,transparent)}
+.row-main{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;width:100%;text-align:left;background:none;border:0;--rowl:14px;padding:11px 8px 11px var(--rowl);min-height:44px;cursor:pointer;border-radius:12px;color:var(--ink);
+ transition:background .2s var(--ease)}
+.row-main:hover{background:var(--soft)}
+/* the pill and the marks stand on the title's first line; the free right end is the "…" button's, or the tick's. Where the
+   title would be left with a narrow column it takes a line of its own under the pill */
+.l1{position:relative;display:flex;flex-wrap:wrap;gap:3px 10px;align-items:flex-start;padding-right:28px;line-height:20px}
+.l1 > :not(.title){height:20px;align-items:center}
+.l1 > .title{flex:1 1 150px;min-width:0}
+.l1 > .tagdot{height:9px;margin-top:5.5px}
+.title{font-weight:600;font-size:14.5px;letter-spacing:-.01em;overflow-wrap:anywhere}
+.l2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12.5px;color:var(--mute)}
+.act{font-size:13px;color:var(--ink2);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.flag{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;background:var(--soft);color:var(--mute)}
+.flag .ico{font-size:9px}
+.flag .ic{display:block;width:10px;height:10px}
+[data-flag=working] > .row-main .flag,.flag[data-flag=working]{background:var(--okbg);color:var(--okfg)}
+[data-flag=needs_you] > .row-main .flag,.flag[data-flag=needs_you]{background:var(--warnbg);color:var(--warnfg)}
+[data-flag=stuck] > .row-main .flag,.flag[data-flag=stuck]{background:var(--badbg);color:var(--badfg)}
+.flag[data-flag=near_full]{background:var(--warnbg);color:var(--warnfg)}
+/* why it needs you (js/row-bits.js): a slow command is only a guess, so its pill and edge are quieter than the real ones */
+.flag.flag[data-need=slow]{background:var(--soft);color:var(--warnfg);font-weight:500}
+.session[data-need=slow]{--fc:color-mix(in srgb,var(--orange) 45%,transparent)}
+/* a limit or an error stopped it (G4): the red of "stuck", with a sign and words of its own */
+.flag.flag:is([data-need=limit],[data-need=error]){background:var(--badbg);color:var(--badfg)}
+.session:is([data-need=limit],[data-need=error]){--fc:var(--red)}
+/* it gets in another session's way (js/row-bits.js linkNote): one small word, amber only for the same file */
+.xmark{flex:none;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap;background:var(--soft);color:var(--ink2)}
+.l2:has(.xmark:not([hidden])):has(.pline:not([hidden])) .ctx{display:none}
+.xmark[data-k=clash]{background:var(--warnbg);color:var(--warnfg)}
+/* its first words are the time it can go on: one line, so the row does not grow */
+.session:is([data-need=limit],[data-need=error]) > .row-main .act{-webkit-line-clamp:1}
+/* by family: who waits for whom (js/family.js) */
+.waits{font-size:12.5px;color:var(--bluefg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* an answer that came since the session was last open: a dot on the pill's corner, so the row keeps its layout */
+.flagw{position:relative;display:inline-flex;flex:none}
+.newdot{position:absolute;right:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 2px var(--card)}
+/* a reply that waits for later (js/later.js): a small clock on the pill's other corner */
+.waitmark{align-self:center;width:14px;height:14px;margin-left:5px;border-radius:50%;background:var(--ink2)}
+.waitmark svg{display:block;width:14px;height:14px;fill:none;stroke:var(--card);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mmark{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-left:-7px;color:var(--warnfg);font-size:14px;line-height:1}
+.mmark .ic{display:block}
+.tagdot{--tc:var(--mute);position:relative;display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:var(--tc);overflow:hidden}
+.tagdot[data-tag=red]{--tc:#ff6b6b}.tagdot[data-tag=orange]{--tc:#ff9f43}.tagdot[data-tag=yellow]{--tc:#ffd84d}.tagdot[data-tag=green]{--tc:#4cd07d}
+.tagdot[data-tag=teal]{--tc:#2dd4bf}.tagdot[data-tag=blue]{--tc:#6d92ff}.tagdot[data-tag=purple]{--tc:#b98aff}.tagdot[data-tag=pink]{--tc:#ff7ac3}
+:root.light .tagdot[data-tag=red]{--tc:#d92d35}:root.light .tagdot[data-tag=orange]{--tc:#c75a00}:root.light .tagdot[data-tag=yellow]{--tc:#947000}:root.light .tagdot[data-tag=green]{--tc:#16803c}
+:root.light .tagdot[data-tag=teal]{--tc:#0b7f86}:root.light .tagdot[data-tag=blue]{--tc:#2f5bff}:root.light .tagdot[data-tag=purple]{--tc:#8240e0}:root.light .tagdot[data-tag=pink]{--tc:#c92a86}
+.mk{position:relative;display:inline-flex;flex:none;color:var(--mute)}
+.mk svg{width:13px;height:13px}
+.l1 > :is(.tagdot,.mk) + :is(.tagdot,.mk){margin-left:-3px}
+.badge.due{flex:none}
+.acctn{font-weight:500;color:var(--ink2)}
+/* brought back into view though hidden: quieter by colour, so the text stays readable */
+.session.dim :is(.title,.act,.pline,.acctn,.waits){color:var(--mute);font-weight:500}
+.session.dim .row-main .flag.flag{background:var(--soft);color:var(--mute)}
+.session.dim,.session.dim .session{--fc:var(--line)}
+.session.dim progress.ctx{opacity:.5}
+/* its menu: over the row's corner, so the row keeps its size; on touch screens it has a place of its own */
+.more{position:absolute;right:6px;top:7px;width:30px;height:30px;padding:0;border:0;border-radius:50%;background:var(--card);color:var(--ink2);font-size:16px;line-height:1;cursor:pointer;opacity:0;pointer-events:none;box-shadow:0 0 0 1px var(--line);transition:opacity .15s var(--ease)}
+.row-main:hover + .more,.more:hover,.more:focus-visible,.row-main:focus-visible + .more,.more[aria-expanded=true]{opacity:1;pointer-events:auto}
+.more:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 12%,var(--card))}
+:root.compact .more{top:2px}
+/* choosing several (js/several.js): a row is a tick box then, its tick where the "…" button was, so no row changes its size */
+.selecting .session > .more{display:none}
+.selecting .row-main{position:relative}
+.selecting .row-main::after{content:"";position:absolute;right:11px;top:12px;width:18px;height:18px;border-radius:50%;background:var(--card);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 38%,transparent);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;transition:background-color .2s var(--ease)}
+.selecting .session.ticked > .row-main{background:color-mix(in srgb,var(--blue) 14%,transparent)}
+.selecting .session.ticked > .row-main::after{background:var(--blue);box-shadow:none}
+.selecting .session.ticked > .row-main::before{content:"";position:absolute;z-index:1;right:14px;top:15px;width:12px;height:12px;background:#fff;clip-path:var(--ic-check-12);pointer-events:none}
+#select-btn[aria-pressed=true]{background-color:color-mix(in srgb,var(--blue) 24%,transparent)}
+.selecting .shell[data-view=board],.selecting .shell:not([data-view]){padding-bottom:calc(290px + 24vh + min(24vh,190px))}
+/* the steps take what is left of the row's second line, so the row grows only where nothing is left */
+.pline{flex:1 1 0;min-width:84px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink2);font-variant-numeric:tabular-nums}
+progress.ctx{-webkit-appearance:none;appearance:none;width:72px;height:6px;border:0;border-radius:9px;background:var(--fill);overflow:hidden}
+progress.ctx::-webkit-progress-bar{background:var(--fill)}
+progress.ctx::-webkit-progress-value{background:var(--blue);border-radius:9px}
+progress.ctx::-moz-progress-bar{background:var(--blue);border-radius:9px}
+progress.ctx.hot::-webkit-progress-value{background:var(--orange)}
+progress.ctx.hot::-moz-progress-bar{background:var(--orange)}
+.fold{padding:0 0 4px 14px}
+.dtoggle .tri{margin-left:-3px} /* the arrow's own empty sides are the gap, so the line keeps to one row */
+.track .ic{margin-right:3px}
+.fold-a{display:inline-flex;margin-right:4px;font-size:14px;vertical-align:-2.5px}
+.fold-toggle{width:100%;text-align:left;min-height:30px;background:none;border:0;color:var(--mute);font-size:12.5px;cursor:pointer;padding:0 10px;border-radius:8px}
+.fold > .fold-toggle{margin-left:-8px;padding:0 8px;width:calc(100% + 8px)}
+.fold-toggle:hover{color:var(--ink);background:var(--soft)}
+/* one line under the parent's text, and a worker's edge is a piece of it */
+ul.children{padding-left:5px;box-shadow:inset 1px 0 0 var(--line)}
+.children > .session{--edge:-6px}
+
+/* usage limits per account: slim meters in Overarch's stat-bar treatment (bible_page.html .htr / progress) */
+.usage{display:grid;gap:8px}
+.usage-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12px;color:var(--mute)}
+.usage-meta .grow{flex:1}
+.meters{display:grid;gap:6px}
+.meter-row{display:grid;grid-template-columns:minmax(90px,150px) minmax(80px,1fr) auto;align-items:center;gap:4px 12px;font-size:12.5px}
+.meter-row .ml{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meter{height:6px;border-radius:9px;background:var(--fill);overflow:hidden}
+.meter > i{display:block;height:100%;width:0;border-radius:9px;background:var(--blue)}
+.meter-row[data-level=warn] .meter > i{background:var(--orange)}
+.meter-row[data-level=danger] .meter > i{background:var(--red)}
+.meter-row .mv{white-space:nowrap;color:var(--mute);font-size:12px;text-align:right}
+.meter-row .mv b{color:var(--ink);font-weight:600;margin-right:6px}
+.meter-row[data-level=warn] .mv b{color:var(--warnfg)}
+.meter-row[data-level=danger] .mv b{color:var(--badfg)}
+.meter > i{transition:background-color .2s var(--ease)}
+.usage.stale .age{color:var(--warnfg)}
+main.ushell{padding-bottom:28px}
+@media (min-width:1000px) and (max-height:740px){main.ushell{padding-bottom:8px}} /* also with a plan line of two rows nothing scrolls */
+@media (min-width:860px){main.ushell{padding-left:20px;padding-right:20px}}
+/* (the sum: a fifth of the row where that is 158 px or more, so five fit at 1280 px with 140 % text too; else 216 px) */
+.ustrip{--f:calc((100% - 48px) / 5);display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(216px,var(--f)),clamp(0px,(158px - var(--f)) * 1000,216px)),1fr));gap:12px;align-items:start;margin:0 0 14px}
+.utile{padding:14px 10px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.utile .uh{display:flex;align-items:center;gap:8px;min-width:0;min-height:28px}
+.utile .uname{flex:1;margin:0;font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.utile .uh .btn{flex:none;width:76px;padding-left:0;padding-right:0;justify-content:center;text-align:center}
+.utile .uline{margin:0;font-size:12px;line-height:16px;height:16px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.utile .udet[hidden]{display:none}
+.utile .meters{grid-template-columns:minmax(0,1fr);gap:12px}
+.utile .meter-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l v" "m m" "r o" "e e" "f f";gap:0 8px;font-size:12px;align-items:start}
+.utile .meter-row .ml,.utile .meter-row .mv b{align-self:baseline}
+.utile .meter-row .ml{grid-area:l;color:var(--mute);font-size:12.5px;line-height:16px}
+.utile .meter-row .mv{display:contents}
+.utile .meter-row .mv b{grid-area:v;margin:0;font:300 30px/32px var(--disp);letter-spacing:-.04em;font-variant-numeric:tabular-nums;text-align:right}
+.utile .meter-row .meter{grid-area:m;margin:3px 0 4px}
+.utile .meter-row .mv span,.utile .meter-row .mold,.utile .meter-row .mest,.utile .meter-row .mest2{font-size:12px;line-height:16px;height:16px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.utile .meter-row .mv span{grid-area:r;color:var(--mute)}
+/* a figure older than the rest of the tile carries its own age */
+.utile .meter-row .mold{grid-area:o;font-weight:600;color:var(--warnfg)}
+.utile .meter-row[data-level=none] .mv b{color:var(--mute)}
+/* the estimated time until the limit hits 100 %: the answer (red under 3 h, green when it resets first), then its
+   clock time; the whole sentence and the pace in the tooltip and Details */
+.utile .meter-row .mest{grid-area:e;font-weight:600;color:var(--ink2)}
+.utile .meter-row .mest[data-kind=none]{font-weight:400;color:var(--mute)}
+.utile .ustat[data-level=warn]{font-weight:600;color:var(--warnfg)}
+.utile .ustat[data-level=danger]{font-weight:600;color:var(--badfg)}
+.utile .meter-row .mest[data-kind=soon]{color:var(--badfg)}
+.utile .meter-row .mest[data-kind=safe]{color:var(--okfg)}
+.utile .meter-row .mest2{grid-area:f;color:var(--mute)}
+/* the meta line: source, plan pill, age, Details, at the same places on every tile; the pill's room is as wide as the
+   page's widest plan (its text drawn unseen), also where the plan is not known. It is one line in
+   the desktop window: a plan longer than "Ultra" gets its room from the letters' spacing and the ▸, on every tile alike,
+   and one longer than that ends in "…" (whole in the title); a phone breaks the line instead */
+.utile .usage-meta{display:flex;flex-wrap:nowrap;gap:0 2px;min-height:20px;font-size:11px;white-space:nowrap}
+.utile .usage-meta > *{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.utile .usrc{flex:0 0 59px;font-weight:600;color:var(--ink2)}
+.utile .usage-meta .age{flex:1 0 46px}
+.utile .usage-meta .dtoggle{flex:none}
+.utile .usrc[data-source=live]{color:var(--okfg)}
+.utile .uplan{min-height:20px;align-items:center;display:grid;grid-template-columns:minmax(0,auto)}
+.utile .uplan::after{content:attr(data-room);height:0;overflow:hidden;visibility:hidden;padding:0 8px;font-weight:600}
+.utile .uplan:not([data-room]),.utile .uplan[data-room=""]{width:0}
+.utile .uplan .badge{display:block;justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.utile{container:utile / inline-size}
+@media (max-width:999px){.utile .usage-meta{flex-wrap:wrap}.utile .uplan{max-width:calc(100% - 61px)}}
+@container utile (max-width:240px){
+ .utile.longplan .usage-meta{letter-spacing:-.02em}
+ .utile.longplan .usage-meta .badge,.utile.longplan .uplan::after{padding-left:6px;padding-right:6px}
+ .utile.longplan .usrc{flex-basis:57.5px}
+ .utile.longplan .usage-meta .age{flex-basis:45.5px}
+ .utile.longplan .dtoggle .tri{display:none}
+}
+/* large text at 1280 px: the five tiles stay in view, so the title keeps its height on the page and its sentence (also under
+   Details) goes */
+@container (min-width:800px) and (max-width:900px){.ushell .titlerow .cmp.lim{display:none}.ushell .titlerow .cmp.lim ~ .ctrls{flex:1 1 0;min-width:0}}
+/* a low window with tiles that narrow (large text): five tiles in view come before the usual height of Refresh */
+@media (max-height:830px){@container utile (max-width:178px){.utile .uh{min-height:26px}.utile .uh .btn:not(#_){min-height:26px;padding-top:3px;padding-bottom:3px}}}
+@container utile (max-width:178px){
+ .utile .uh{gap:6px}
+ .utile .uname{font-size:12.5px;letter-spacing:-.02em}
+ .utile .uh .btn{width:54px;font-size:11.5px;min-width:0}
+ .utile .meters{gap:7px}
+ .utile .meter-row{gap:0 4px}
+ .utile .meter-row .ml{font-size:12px}
+ .utile .ml .am{display:none}
+ .utile .mv:has(.mold:empty) > span{grid-column:1 / -1}
+ .utile .meter-row .mv b{font-size:22px;line-height:22px;letter-spacing:-.05em}
+ .utile .meter-row .mv span,.utile .meter-row .mold,.utile .meter-row .mest,.utile .meter-row .mest2{font-size:11.5px;line-height:15px;height:15px}
+ .utile .meter-row .meter{margin:2px 0 3px}
+ .utile .usage-meta{display:grid;grid-template-columns:minmax(0,1fr) max-content;height:38px;row-gap:2px}
+ .utile .uplan{max-width:none}
+ .utile .usage-meta .age{order:1;text-align:right}
+ .utile .usage-meta .uplan{order:2}
+ .utile .usage-meta .dtoggle{order:3}
+}
+.uhow{margin:0;font-size:12.5px;color:var(--mute)}
+/* which account next (F18): one line under the tiles */
+.unext{margin:0 0 6px;font-size:13px;line-height:18px;min-height:18px;color:var(--ink2)}
+.unext b{font-weight:600;color:var(--ink)}
+/* "Limits | Resets | History | Tokens" on the Usage tab (js/usage-views.js): they share the page, one of them shows */
+main.ushell:not([data-show=tokens]) .tok,main.ushell:not([data-show=resets]) .res,main.ushell:not([data-show=history]) .his,main.ushell:is([data-show=tokens],[data-show=resets],[data-show=history]) .lim{display:none!important}
+.use-switch{display:inline-flex}
+/* the line beside the switch gives way to the pill and Refresh all (two short lines are no higher than the title) */
+@media (min-width:861px){.ushell .titlerow .cmp{flex:1 1 200px;min-width:0;line-height:1.4}.ushell .titlerow:has(.health){margin-bottom:18px}}
+/* a limit that got close is told in the title row itself, in the place of the sentence: all five accounts have to fit a 720 px
+   window, so no room is kept under the title for it. With less width it stands under the title, where its room is kept */
+@container (min-width:901px){
+ .ushell .titlerow .health{position:relative;left:auto;bottom:auto;flex:1 1 200px;min-width:0;height:auto;max-height:36px;line-height:1.4}
+ .ushell .titlerow .health .h-text{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+ .ushell .titlerow .health:not([hidden]) ~ .cmp{display:none}
+}
+.tok > .empty{margin-bottom:12px}
+:is(.tk-bar,.hs-bar){display:flex;flex-wrap:wrap;gap:10px 12px;margin:0 0 14px}
+:is(.tk-bar,.hs-bar) .seg{max-width:100%;overflow-x:auto;scrollbar-width:none} /* no room even alone on its row: it scrolls by itself */
+.tok > .status{margin:0 0 12px}
+.tk-prog{margin:0 0 14px;font-size:12.5px;color:var(--mute)}
+.tk-prog p{margin:0 0 6px;font-variant-numeric:tabular-nums}
+/* the four figures side by side, the limit tiles' big number; never added up */
+.tk-sums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 14px}
+.tk-sums[hidden]{display:none}
+.tk-sum{padding:14px 16px;display:grid;gap:2px;align-content:start}
+.tk-sum .tk-k{font-size:12.5px;line-height:16px;color:var(--mute)}
+.tk-sum b{font:300 30px/36px var(--disp);letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.tk-sum .tk-what{font-size:12px;line-height:16px;color:var(--mute)}
+/* the table: the log's sheet, scrolling inside its own box so the page itself never does */
+.tk-table{overflow:auto;max-height:max(180px,calc((100vh - var(--chrome-h,0px)) / var(--hub-zoom,1) - 398px - var(--tk-p,0px) - var(--tk-s,0px)));margin:0 0 12px;overscroll-behavior:contain}
+.tk-prog:not([hidden]) ~ .tk-table{--tk-p:44px}
+.tok > .status:not(:empty) ~ .tk-table{--tk-s:50px}
+.tk-table:focus-visible{outline-offset:-2px}
+.toks{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;table-layout:fixed}
+.toks thead th{position:sticky;top:0;z-index:1;width:15%;padding:0;background:linear-gradient(var(--soft),var(--soft)),var(--card);border-bottom:1px solid var(--line);text-align:right}
+.toks thead th:first-child{width:40%;text-align:left}
+.toks thead button{width:100%;min-height:40px;padding:0 16px;border:0;background:none;font:500 12px var(--sans);color:var(--mute);text-align:inherit;cursor:pointer}
+.toks thead button:hover,.toks thead [aria-sort] button{color:var(--ink)}
+.toks thead button:focus-visible{outline-offset:-3px;border-radius:12px}
+.toks thead [aria-sort] button::after{content:"";display:inline-block;width:12px;height:12px;margin-left:3px;vertical-align:-2px;background:currentColor;clip-path:var(--ic-below-12)}
+.toks thead [aria-sort=ascending] button::after{clip-path:var(--ic-up-12)}
+.toks tbody :is(th,td){padding:12px 16px;border-bottom:1px solid var(--line);font-weight:400;text-align:right;font-variant-numeric:tabular-nums}
+.toks tbody th{text-align:left;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toks tbody tr:last-child :is(th,td){border-bottom:0}
+.toks tbody tr:has(.tk-go):hover :is(th,td){background:var(--soft)}
+/* the last hour: a session's name opens it, whose it is stands under it */
+.tk-go{display:block;max-width:100%;padding:2px 6px;margin:-2px -6px;border:0;border-radius:6px;background:none;font-weight:500;color:var(--ink);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.tk-go:hover{color:var(--bluefg)}
+.tk-sub{display:block;font-size:12px;font-weight:400;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+/* the reset calendar and the history's table: the same sheet, scrolling inside its own box */
+.res,.his{--uh:calc((100vh - var(--chrome-h,0px)) / var(--hub-zoom,1))}
+.rs-table,.hs-table{overflow:auto;margin:0 0 12px;overscroll-behavior:contain}
+.rs-table{max-height:max(180px,calc(var(--uh) - 160px))}
+.hs-table{max-height:max(180px,calc(var(--uh) - 230px))}
+:is(.rs-table,.hs-table):focus-visible{outline-offset:-2px}
+:is(.resets,.hist){width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}
+:is(.resets,.hist) thead th{position:sticky;top:0;z-index:1;height:40px;padding:0 16px;background:linear-gradient(var(--soft),var(--soft)),var(--card);border-bottom:1px solid var(--line);font:500 12px var(--sans);color:var(--mute);text-align:left}
+:is(.resets,.hist) tbody :is(th,td){padding:12px 16px;border-bottom:1px solid var(--line);font-weight:400;text-align:left;font-variant-numeric:tabular-nums}
+:is(.resets,.hist) tbody th{font-weight:500;color:var(--ink);white-space:nowrap}
+:is(.resets,.hist) tbody tr:last-child :is(th,td){border-bottom:0}
+.resets :is(td:nth-child(2),td:nth-child(3)){white-space:nowrap}
+.resets td:nth-child(2){color:var(--mute)}
+.hist{table-layout:fixed}
+.seg-b .ab{display:none}
+.hist :is(th,td):not(:first-child){text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hist td[data-full=true]{font-weight:600;color:var(--badfg)}
+/* the history: one plot per account on one time axis (js/usage-history.js); every plot the same height in every state */
+.hs-chart{--who:190px;--gut:46px;--ph:clamp(54px,calc((var(--uh) - 430px) / 5),130px);padding:14px 18px 10px 16px;margin:0 0 12px}
+.hs-key{display:flex;flex-wrap:wrap;gap:2px 18px;margin:0 0 10px calc(var(--who) + var(--gut));font-size:12px;line-height:18px;color:var(--ink2)}
+.hs-key span{display:inline-flex;align-items:center;gap:7px}
+.hs-key i{flex:none;width:18px;height:10px;border-radius:2px;border-top:2px solid var(--blue);background:color-mix(in srgb,var(--blue) 34%,transparent)}
+.hs-key .k-full{border-color:var(--red);background:color-mix(in srgb,var(--red) 42%,transparent)}
+.hs-key .k-mark{width:8px;height:8px;border:0;border-radius:1px;transform:rotate(45deg);background:var(--red)}
+.hs-rows{display:grid;gap:16px}
+.hs-row{display:grid;grid-template-columns:var(--who) minmax(0,1fr);gap:0 var(--gut)}
+.hs-who{display:grid;align-content:center;min-width:0;line-height:17px}
+.hs-who > *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:17px}
+.hs-name{font-size:13.5px;font-weight:600;color:var(--ink)}
+.hs-now{height:20px;line-height:20px}
+.hs-val{margin-right:7px;font-size:17px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.hs-val:empty{display:none}
+.hs-val[data-full=true]{color:var(--badfg)}
+.hs-when{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.hs-sum{font-size:12px;color:var(--mute)}
+.hs-plot{position:relative;height:var(--ph);border-radius:8px;background:var(--soft);touch-action:pan-y;cursor:crosshair}
+.hs-plot:not([role]){cursor:default}
+.hs-plot:focus-visible{outline-offset:3px}
+.hs-plot svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}
+.hs-plot path{fill:none;vector-effect:non-scaling-stroke}
+.hs-plot .g{stroke:var(--line);stroke-width:1}
+.hs-plot .f{fill:var(--blue);opacity:.34}
+.hs-plot .f.full{fill:var(--red);opacity:.42}
+.hs-y{position:absolute;right:100%;margin-right:8px;transform:translateY(-50%);font-size:11px;line-height:14px;color:var(--mute2);font-variant-numeric:tabular-nums}
+.hs-plot .l{stroke:var(--blue);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.hs-plot .d{stroke:var(--blue);stroke-width:5;stroke-linecap:round}
+.hs-plot :is(.l,.d).full{stroke:var(--red)}
+.hs-marks i{position:absolute;top:7%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:1px;transform:rotate(45deg);background:var(--red);box-shadow:0 0 0 1.5px var(--card)}
+.hs-cur{position:absolute;top:0;bottom:0;width:1px;background:var(--mute);pointer-events:none}
+.hs-dot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 2px var(--card);pointer-events:none}
+.hs-dot.full{background:var(--red)}
+.hs-tip{position:absolute;z-index:2;top:50%;margin-left:10px;transform:translateY(-50%);padding:4px 9px;border-radius:8px;background:var(--menu);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:var(--menuink);box-shadow:var(--menush);font-size:12px;line-height:16px;white-space:nowrap;pointer-events:none}
+.hs-tip{margin-left:0}
+.hs-none{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-size:12.5px;color:var(--mute)}
+.hs-axis{position:relative;height:18px;margin:6px 0 0 calc(var(--who) + var(--gut));font-size:11.5px;line-height:18px;color:var(--mute2)}
+.hs-axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.hs-axis .end{transform:translateX(-100%)}
+.hs-axis .start{transform:none}
+@media (max-width:640px){
+ .rs-table,.hs-table{max-height:none}
+ .resets,.resets tbody{display:block}
+ .resets thead{display:none}
+ .resets tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:10px 16px;border-bottom:1px solid var(--line)}
+ .resets tr:last-child{border-bottom:0}
+ .resets tbody :is(th,td){padding:1px 0;border:0}
+ .resets td:nth-child(3){grid-column:1;font-weight:500;color:var(--ink2)}
+ .resets td:nth-child(4){grid-column:1 / -1;color:var(--mute);font-size:13px}
+ .hs-chart{--who:0px;--gut:42px;--ph:64px;padding:14px 14px 10px}
+ .hs-row{grid-template-columns:minmax(0,1fr);gap:4px}
+ .hs-who{display:flex;gap:0 8px;align-items:baseline}
+ .hs-who .hs-name{flex:0 1 auto}
+ .hs-who .hs-now{flex:none}
+ .hs-plot{margin-left:var(--gut)}
+ .hs-who .hs-sum{flex:1 1 auto;text-align:right}
+ .hs-axis{margin-left:var(--gut)}
+ .hs-who{flex-wrap:wrap}
+ :is(.tk-bar,.hs-bar) .seg-b{padding-left:9px;padding-right:9px}
+ .seg-b .ab{display:inline}
+ .seg-b .wd{display:none}
+ .resets tbody th{white-space:normal}
+ .hs-axis span:nth-child(even):not(.end){display:none}
+ .hist{min-width:366px}
+ .hist :is(th,td){padding-left:5px!important;padding-right:5px!important}
+ .hist tr > :first-child{position:sticky;left:0;z-index:1;background:var(--card)}
+ .hist thead tr > :first-child{z-index:2}
+ .hist thead th:not(:first-child){white-space:normal!important;line-height:1.2;padding-left:2px!important;padding-right:5px!important;letter-spacing:-.02em}
+ .hist tr > :first-child{width:120px;padding-left:12px!important}
+ .hist{font-size:12px}
+ .hist thead th{font-size:11px}
+}
+@container (max-width:640px){
+ /* a phone: the name on a line of its own, its four figures under it */
+ .toks,.toks thead,.toks tbody{display:block}
+ .toks tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .toks thead{position:sticky;top:0;z-index:1;background:linear-gradient(var(--soft),var(--soft)),var(--card);border-bottom:1px solid var(--line)}
+ .toks thead th,.toks thead th:first-child{position:static;width:auto;background:none;border:0}
+ .toks :is(thead,tbody) th:first-child{grid-column:1 / -1}
+ .toks thead button{padding:0 6px;white-space:nowrap}
+ .toks thead th:first-child button{padding:0 14px}
+ .toks tbody tr{padding:8px 0;border-bottom:1px solid var(--line)}
+ .toks tbody tr:last-child{border-bottom:0}
+ .toks tbody :is(th,td){padding:2px 6px;border:0}
+ .toks tbody th{padding:2px 14px}
+ .toks tr > :last-child:not(:first-child){padding-right:14px}
+ .toks thead tr > :last-child{padding-right:8px}
+}
+@media (max-width:640px){
+ .tk-sums{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .tk-sum{padding:12px 14px}
+ .tk-table{max-height:none!important;overflow:visible}
+ .use-switch{flex:1 1 100%}
+ .use-switch .seg{flex:1 1 0;min-width:0}
+ .use-switch .seg-b{flex:1 1 auto;padding-left:4px;padding-right:4px}
+}
+.utile .usage-meta .dtoggle::before{content:"";position:absolute;inset:-2px 0}
+.utile .usage-meta .dtoggle{position:relative;overflow:visible;width:auto;min-height:20px;font-size:11px;padding:0 0 0 4px;margin:0 0 0 auto}
+/* Details: opens right under the meta line, inside the tile (what each limit is, the clock times in full, the pace,
+   the source in words, how the estimates are made) */
+.utile .udet{display:grid;gap:8px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:12px;line-height:1.4;color:var(--mute)}
+.utile .udet p{margin:0;overflow-wrap:anywhere}
+.utile .udlim{display:grid;gap:8px}
+.utile .udl{display:grid;gap:1px}
+.utile .udl b{font-weight:600;color:var(--ink2)}
+.utile .udl [hidden]{display:none}
+.ucard.stale .udet .ufresh{color:var(--warnfg)}
+.pill.soonest[data-kind=soon]{color:var(--badfg)}
+/* the board keeps one quiet pointer per account: its fullest limit, a link to the Usage tab */
+.upoint{position:relative;flex:none;font-size:12px;font-weight:600;color:var(--mute);text-decoration:none;padding:2px 9px;border-radius:99px;background:var(--soft)}
+.upoint::before{content:"";position:absolute;inset:-4px 0}
+.upoint:hover{color:var(--ink)}
+.upoint[data-level=warn]{background:var(--warnbg);color:var(--warnfg)}
+.upoint[data-level=danger]{background:var(--badbg);color:var(--badfg)}
+.usage .status{margin-top:2px}
+
+/* ---------- detail panel: a solid card sheet ---------- */
+.panel{position:fixed;inset:var(--chrome-h) 0 0 0;z-index:30;display:flex;flex-direction:column;background:var(--card);box-shadow:var(--shadow)}
+.panel-head{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--pop);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:inset 0 -1px 0 var(--line)}
+.panel-titles{flex:1;min-width:0}
+.panel-titles h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;line-height:1.25}
+.panel-titles p{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.panel-line{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;margin-top:3px}
+.panel-line p{flex:1 1 210px;min-width:0}
+/* its parts, the messages and the reply box end at one right edge, whether a scrollbar shows or not: 6 + 10 px. Its height is
+   what the lists in it are measured by (cqh) */
+.panel-body{container-type:size;flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;padding:12px 6px 12px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start}
+.sec{margin-top:10px}
+.question{border-radius:12px;padding:12px 14px;background:var(--warnbg);color:var(--warnfg)}
+.question h3{color:inherit;margin-bottom:6px}
+.question p{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.question.guess{background:var(--soft);color:var(--ink2)}
+/* near full, with its one button; the steps as a fold-out (js/panel-bits.js) */
+.fullrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;border-radius:12px;padding:8px 12px;background:var(--warnbg);color:var(--warnfg);font-size:13px;font-weight:500}
+.fullrow p{min-width:0}
+#panel-steps{min-width:0}
+/* where there is room the parts and the messages stand in the panel itself; else see .tight (js/panel-room.js) */
+.pfirst,.pabout{display:contents}
+.pmarks{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;border-radius:12px;padding:10px 12px;background:var(--soft);font-size:13px}
+#pm-line{color:var(--ink2);overflow-wrap:anywhere}
+#pm-dot{margin-right:7px}
+#pm-note{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+#pm-due{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;color:var(--ink2)}
+#pm-due[data-due=true]{color:var(--bluefg);font-weight:600}
+#steps-toggle{overflow-wrap:anywhere;padding:6px 12px;border-radius:12px;background:var(--soft)}
+#steps-toggle:hover{background:var(--fill)}
+.steps{list-style:none;margin:4px 0 0;padding:8px 12px;border-radius:12px;background:var(--soft);display:grid;grid-template-columns:minmax(0,1fr);gap:5px;font-size:13px;max-height:max(32cqh,110px);overflow-y:auto;overscroll-behavior:contain}
+.steps li{position:relative;display:grid;grid-template-columns:14px minmax(0,1fr);gap:8px;color:var(--ink2)}
+.steps .note-li{display:block}
+.steps .st{overflow-wrap:anywhere}
+.steps .ico{color:var(--mute);font-size:11px;line-height:1.7;text-align:center}
+.steps [data-status=completed]{color:var(--mute)}
+.steps [data-status=completed] .ico{color:var(--okfg)}
+.steps [aria-current]{color:var(--ink);font-weight:600}
+.steps [aria-current] .ico{color:var(--bluefg)}
+/* stopped by a limit or an error; the sessions it gets in the way of (js/panel-work.js) */
+.question.stopped{background:var(--badbg);color:var(--badfg)}
+.question.stopped{padding:8px 12px;font-size:12.5px;line-height:1.45}
+.question.stopped{position:relative}
+.question.stopped h3{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap} /* its first sentence says the same to the eye */
+#panel-stopped-line{display:inline}
+.said{display:block;width:100%;margin-top:3px;padding:0;border:0;background:none;text-align:left;font:inherit;color:var(--ink2);cursor:pointer;white-space:pre-wrap;overflow-wrap:anywhere}
+.said[aria-expanded=false]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel.tight .said[aria-expanded=true]{max-height:none}
+.panel:not(.tight) .said[aria-expanded=true]{max-height:32cqh;overflow-y:auto;overscroll-behavior:contain}
+.plinks{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-height:26vh;overflow-y:auto;overscroll-behavior:contain;font-size:13px}
+.plinks li{border-radius:12px;padding:8px 12px;background:var(--soft);color:var(--ink2);overflow-wrap:anywhere}
+.plinks li[data-k=clash]{box-shadow:inset 3px 0 0 var(--orange)}
+.plinks .lk{margin-right:6px}
+.plinks p{margin-top:2px;font-size:12px;color:var(--mute);white-space:pre-line}
+.goto{border:0;padding:2px 9px;border-radius:99px;background:var(--fill);color:var(--ink);font-size:12.5px;font-weight:600;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.goto:hover{background:var(--ctlh);color:var(--ink)}
+/* one quiet line of what it does; its lists fold out under it, one at a time */
+/* steps, agents, files: one row of fold-outs; under it the list that is open; the facts stand under the messages */
+.pfacts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
+.pfacts:not(:has(> section:not([hidden]))){display:none}
+.pfacts > section:not([hidden]),.pfacts .work-row{display:contents}
+.pfacts .fold-toggle{white-space:nowrap}
+.pfacts #steps-toggle{display:flex;align-items:center;flex:1 1 112px;width:auto;min-width:min-content;padding:4px 12px;border-radius:99px;font-variant-numeric:tabular-nums}
+#steps-toggle .pt{flex:none;white-space:nowrap}
+#steps-toggle .pr{flex:1 1 0;width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre}
+.work-notes{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+.work-notes .work-note:not([hidden]){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.pfacts :is(.steps,.work-list){order:2;flex:1 1 100%;margin-top:0}
+.work-row .fold-toggle{width:auto;padding:4px 12px;border-radius:99px;background:var(--soft);font-variant-numeric:tabular-nums}
+.work-row .fold-toggle:hover{background:var(--fill)}
+.work-note{min-width:0;font-size:12px;color:var(--mute);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.work-list{max-height:max(36cqh,120px);margin-top:6px}
+.work-list .job{display:block;overflow-wrap:anywhere;color:var(--ink)}
+.work-list .meta{display:block;font-size:12px;font-weight:400;color:var(--mute);font-variant-numeric:tabular-nums}
+.work-list [data-status=in_progress] .ico{color:var(--okfg)}
+.steps li.work-fold{display:block}
+.work-fold .fold-toggle{padding:0 4px}
+.work-list.files{padding:8px;border-radius:12px;background:var(--soft);overflow-y:auto;overscroll-behavior:contain;font-size:13px}
+.work-list.files > .note{margin:0 8px 4px}
+.work-list.files ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.edits .note{margin:0}
+.work-file{width:100%;border:0;border-radius:9px;padding:5px 8px;background:none;text-align:left;font-size:13px;cursor:pointer}
+.work-file .meta{color:var(--ink2)}
+.work-file:hover,.work-file[aria-expanded=true]{background:var(--fill)}
+.edits{padding:6px 8px 8px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.edit{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+.edit time{font-size:11.5px;color:var(--mute)}
+.side{border-radius:9px;padding:5px 10px 7px;background:var(--fill);box-shadow:inset 3px 0 0 var(--red)}
+.side.now{box-shadow:inset 3px 0 0 var(--green)}
+.side-h{font-size:11px;font-weight:600;color:var(--ink2)}
+.side pre{margin:0;font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.msgs,.chat-log{max-height:max(40vh,64cqh);overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start}
+/* a scroller in a grid shrinks to nothing when the rest fills the panel: keep a message in sight, the panel scrolls */
+.pfirst > .msgs:has(> .msg ~ .msg){min-height:max(min(24vh,160px),min(60cqh,420px))}
+.pfirst > .msgs{scrollbar-gutter:stable;margin-right:-6px}
+.pfirst > .msgs::-webkit-scrollbar{width:6px}
+.pfirst > .msgs::-webkit-scrollbar-thumb{border-width:1px}
+/* two scrollbars side by side say nothing: the panel's own shows where the messages are not pointed at */
+.panel-body:has(> .pfirst > .msgs):not(:has(> .pfirst > .msgs:hover)):hover::-webkit-scrollbar-thumb{background:var(--sb);background-clip:padding-box}
+.panel-body:has(> .pfirst > .msgs)::-webkit-scrollbar-thumb{background:transparent;box-shadow:none}
+.msg{background:var(--soft);border-radius:12px;padding:8px 12px}
+.msg.user{box-shadow:inset 3px 0 0 var(--blue)}
+.msg.peer{box-shadow:inset 3px 0 0 var(--teal)}
+.msg-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 8px;font-size:11.5px;color:var(--mute)}
+.msg-h>:last-child{flex:none}
+/* one line, always: a long name has the first one to itself, the time and the buttons stand under it (the whole name: title) */
+.who{flex:0 1 auto;min-width:0;max-width:100%;font-weight:600;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg-t{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px} /* never a scroller of its own: the list scrolls (the hub sends at most 2000 characters, "Show all" the rest) */
+/* a message's text with its formatting (js/format.js): one column of blocks, lines broken as they were written */
+.md{white-space:normal}
+.md p,.md :is(h4,h5,h6),.md :is(td,th){white-space:pre-wrap}
+.md :is(p,h4,h5,h6,ul,ol,blockquote,pre){margin:0}
+.md>*+*,.md :is(li,blockquote)>*+*{margin-top:7px}
+.md li+li{margin-top:3px}
+.md :is(h4,h5,h6){font-size:13px;font-weight:600;line-height:1.35}
+.md h4{font-size:15.5px}
+.md h5{font-size:14px}
+.md>:is(h4,h5,h6):not(:first-child){margin-top:12px}
+.md :is(ul,ol){padding-left:22px}
+.md ol{padding-left:28px}
+.md li::marker{color:var(--mute)}
+.md blockquote{padding-left:11px;color:var(--ink2);box-shadow:inset 3px 0 0 var(--fill)}
+.md hr{height:1px;border:0;margin:10px 0;background:var(--line)}
+.md .url{color:var(--mute);font-size:12px}
+.md .code{border-radius:9px;background:var(--fill);overflow:hidden}
+.code-h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 6px 0 10px;font-size:11px;color:var(--ink2)}
+.code-h span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code pre{padding:4px 10px 8px;overflow-x:auto;overscroll-behavior-x:contain;white-space:pre;overflow-wrap:normal}
+.code pre code{padding:0;background:none;border-radius:0;font-size:12px;line-height:1.5}
+.tbl{overflow-x:auto;overscroll-behavior-x:contain}
+.tbl table{border-collapse:collapse;width:max-content;font-size:12.5px;overflow-wrap:break-word}
+.tbl :is(td,th){max-width:260px;padding:4px 12px 4px 0;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.tbl th{font-weight:600}
+.tbl [data-al=right]{text-align:right}
+.tbl [data-al=center]{text-align:center}
+/* a shortened message, opened whole: the list scrolls it, and its button stays in reach */
+.msg-more{margin-top:6px;border:0;border-radius:99px;padding:3px 11px;min-height:26px;background:var(--fill);color:var(--ink2);font-size:12px;font-weight:500;cursor:pointer}
+.msg-more:hover{background:var(--ctlh);color:var(--ink)}
+.msg.whole .msg-more{position:sticky;bottom:4px;background:var(--menu);color:var(--menuink);box-shadow:var(--menush);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+/* over the list: its name, "Only the answers", the search; in the list: "Load earlier" */
+.msgs{overflow-anchor:none}
+.msgs-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+.msgs-tools{display:flex;align-items:center;gap:12px}
+.only{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:12.5px;color:var(--ink2);cursor:pointer}
+.msgs.answers>:is(.tool,.peer){display:none}
+.msgs-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;min-height:26px;text-align:center}
+.msgs-top .muted{font-size:12px}
+.find{display:flex;flex-wrap:wrap;flex:none;align-items:center;gap:6px;padding:8px 12px;background:var(--pop);box-shadow:inset 0 -1px 0 var(--line)}
+.find input[type=text]{flex:1 1 120px;width:auto;min-width:0}
+.find .count{min-width:62px;text-align:center;font-size:12px;color:var(--mute);white-space:nowrap}
+.find [aria-disabled=true]{opacity:.45}
+.find-more{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-height:26px}
+.find-more .muted{font-size:12px}
+::highlight(hub-find){background-color:rgba(255,204,0,.38)}
+::highlight(hub-find-now){background-color:#ffb300;color:#000}
+.msg.found{outline:2px solid rgba(255,179,0,.45);outline-offset:-2px}
+.msg.found-now{outline-color:#ffb300}
+.new-line{display:flex;align-items:center;gap:10px;font-size:11.5px;font-weight:600;color:var(--bluefg)}
+.new-line::before,.new-line::after{content:"";flex:1;height:1px;background:color-mix(in srgb,var(--blue) 45%,transparent)}
+/* quick replies: at most two lines of buttons above the reply form, on the same surface */
+.quick{display:flex;flex-wrap:nowrap;flex:none;gap:6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scrollbar-width:none;padding:10px 16px 0;background:var(--pop);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:inset 0 1px 0 var(--line)}
+.quick .btn{max-width:100%;min-width:0;flex:none;scroll-snap-align:start}
+.quick .btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quick:not([hidden]) + .reply{box-shadow:none;padding-top:8px}
+.quick.ovf{-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--fl,0px),#000 calc(100% - var(--fr,0px)),transparent calc(100% - var(--fe,0px)));mask-image:linear-gradient(90deg,transparent,#000 var(--fl,0px),#000 calc(100% - var(--fr,0px)),transparent calc(100% - var(--fe,0px)))}
+.quick.ovf-r{--fr:76px;--fe:26px;scroll-padding-right:76px} /* what goes on beyond the edge fades out before the arrow, never cut in a letter */
+.quick.ovf-r:not([hidden]) + .reply::before{content:"";position:absolute;right:11px;top:-25px;width:14px;height:14px;background:var(--ink2);clip-path:var(--ic-next-14);pointer-events:none} /* more to the right */
+.view-only :is(#later-btn,.quick,.fullrow,.take,.quick-card,.more,#panel-more,#pm-done){display:none}
+.view-only .quick:not([hidden]) + .reply{box-shadow:inset 0 1px 0 var(--line)}
+.reply{padding:10px 16px 14px;background:var(--pop);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:inset 0 1px 0 var(--line)}
+.reply label{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap} /* for screen readers: what the box is for is seen from its place and the button under it (it has no placeholder) */
+.reply textarea{min-height:48px}
+/* what a reply is, in one line; a press on it says the rest */
+.reply-note{margin-top:6px}
+.reply-note summary{list-style:none;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reply-note summary::-webkit-details-marker{display:none}
+.reply-note summary .ic{width:14px;height:14px;margin-right:6px;vertical-align:-2.5px;color:var(--ink2)}
+.reply-note[open] summary{white-space:normal}
+.reply-note p{margin:3px 0 0 20px}
+.reply-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px}
+.count{color:var(--mute);font-size:12px}
+.reply-go{display:inline-flex;gap:8px}
+/* a button that opens a menu carries the same arrow as a select */
+:is(#sort-btn,#later-btn,#tpl-btn) .chev{display:flex;flex:none;margin:0 -3px;font-size:14px;color:var(--arrow)}
+.later-pick .note-h{flex-wrap:nowrap;align-items:flex-start}
+.later-pick .badge{flex:none}
+/* what a reply waits for can be long: words on the title's edge, no pill */
+.later-l .badge{padding:0;border-radius:0;background:none;font-weight:500}
+.later-pick{max-height:min(44vh,380px);overflow-y:auto;overscroll-behavior:contain}
+.note-i[aria-pressed=true]{background:color-mix(in srgb,var(--blue) 18%,transparent)}
+.note-h .badge{white-space:normal;overflow-wrap:anywhere;min-width:0}
+.sheet .later-says{min-height:1.45em}
+.outbox{display:grid;gap:8px}
+.out{background:var(--soft);border-radius:12px;padding:8px 12px}
+.out-text,.out-detail{font-size:13px;overflow-wrap:anywhere}
+.out-text.kind{color:var(--ink2);font-weight:500}
+.out-detail{color:var(--mute)}
+.track{list-style:none;display:flex;flex-wrap:wrap;gap:4px 10px;margin:6px 0 0;padding:0;font-size:11.5px;color:var(--mute)}
+.track li{transition:color .2s var(--ease)}
+.track li.cur{color:var(--bluefg);font-weight:600}
+.track li.done{color:var(--okfg)}
+.track li.cur[data-status=held]{color:var(--warnfg)}
+.track li.cur[data-status=failed]{color:var(--badfg)}
+.take{margin-top:8px}
+
+/* ---------- the ask bar: Overarch's Explore bar (bible_page.html .explore/.xhead/.xrow/.sugs 305-324, 463, 466, 477-478) ----------
+   It floats at the bottom centre; the operator chat and the requests open upward inside it, like Explore's list. */
+.explore{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(680px,calc(100vw - 90px));z-index:15;border-radius:22px;padding:8px 10px 10px;--lgf:rgba(20,20,26,.42)}
+:root.light .explore{--lgf:rgba(255,255,255,.55)}
+.xhead{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute2);padding:2px 6px 6px}
+.spark{color:var(--mute2);font-size:13px}
+.spark .ic{fill:currentColor}
+.xmin{margin-left:auto;display:inline-flex;align-items:center;gap:6px;border:0;background:none;cursor:pointer;color:var(--mute2);font-size:12px;min-height:24px;padding:0 8px;border-radius:6px;transition:transform .35s var(--spring),background .2s var(--ease)}
+.xmin:hover{background:var(--fill);color:var(--ink)}
+.xmin:active{transform:scale(.96)}
+.xmin .chev{display:flex;font-size:13px;transform:rotate(180deg);transition:transform .28s var(--spring)}
+.xmin[aria-expanded=true]{color:var(--ink)}
+.xmin[aria-expanded=true] .chev{transform:none}
+.xrow{display:flex;align-items:center;gap:8px;border-radius:14px;padding:5px 5px 5px 12px;background:rgba(0,0,0,.25);box-shadow:inset 0 1px 2px rgba(0,0,0,.35),inset 0 -1px 0 rgba(255,255,255,.06)}
+:root.light .xrow{background:rgba(255,255,255,.5);box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}
+.xrow input[type=text]:not(#_){flex:1;min-width:0;background:transparent;box-shadow:none;border-radius:0;font-size:17px;padding:2px 0;min-height:32px}
+.chat{display:grid;gap:8px;margin:0 0 8px;padding:10px;border-radius:14px;background:rgba(255,255,255,.035);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+:root.light .chat{background:rgba(255,255,255,.45);box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.chat .chat-log{max-height:min(34vh,340px)}
+.chat .outbox{max-height:min(18vh,180px);overflow-y:auto;overscroll-behavior:contain}
+.chat .sec{margin:4px 2px 0}
+.chat :is(.sec,.out-detail,.msg-h,.track li:not([class])){color:var(--mute2)}
+.explore > :is(.status,.viewonly-note,.mayanswer-note){padding:0 6px}
+/* the bar while several are being chosen (js/several.js): nothing else shows in it */
+.selecting .explore > :not(#several){display:none}
+.several{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:4px 6px}
+.several-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;min-width:0}
+.several-head b{font-weight:600}
+.several-head .count{flex:1 1 120px;min-width:0;color:var(--mute2)}
+.several-pick{display:inline-flex;gap:6px}
+.several-pick .btn{min-height:30px;padding-top:5px;padding-bottom:5px} /* as high as the round x beside them */
+.several-names{min-height:1.45em;font-size:12.5px;color:var(--mute2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.several :is(.count,.status:not(.error)){color:var(--mute2)}
+.several textarea{min-height:58px;max-height:24vh}
+:is(.several-quick,.queue-quick){display:flex;flex:none;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain}
+:is(.several-quick,.queue-quick) .btn{flex:none;max-width:220px}
+:is(.several-quick,.queue-quick) .btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(.several-quick,.queue-quick).ovf{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+.several-result{max-height:min(24vh,190px);overflow-y:auto;overscroll-behavior:contain;font-size:12.5px}
+.several-result .note{margin:0 0 4px;color:var(--ink2)}
+.several-result ul{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+.several-result li{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:2px 10px;color:var(--mute2)} /* what became of each at one place, however long the names */
+.several-result li span{min-width:0;overflow-wrap:anywhere}
+#several-send:disabled{opacity:1;background:var(--ctl);color:var(--ink2);box-shadow:none}
+.several-result li b{font-weight:500;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.several-result li[data-bad] span{color:var(--badfg)}
+.ask{display:flex;gap:8px}
+.ask input{flex:1}
+/* the open chat covers more of the page: the last cards can still be scrolled clear of it */
+.shell:is([data-view=board],:not([data-view])):has(~ .explore #chat:not([hidden])){padding-bottom:calc(min(34vh,340px) + min(18vh,180px) + 110px)}
+
+/* ---------- dialogs (00-core.css .oamodal / .oampanel) ---------- */
+dialog.sheet,.sheet.m-stand{width:min(560px,calc(100vw - 24px));max-height:82vh;overflow:auto;background:var(--card);color:var(--ink);border:0;border-radius:var(--r);padding:22px 24px;box-shadow:var(--shadow)}
+dialog.sheet{margin:9vh auto auto;overscroll-behavior:contain}
+dialog.sheet h2{margin-bottom:4px}
+dialog.sheet::backdrop{background:var(--veil);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#away-dialog{scrollbar-gutter:stable} /* its check may make it scroll: nothing moves sideways then */
+dialog.confirm h2{margin-bottom:10px}
+.m-veil{position:fixed;inset:0;z-index:2000;background:var(--veil);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);pointer-events:none}
+.row-end{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+/* the note and reminder dialog, and the list of all of them (js/marks-menu.js) */
+.sheet .for{margin:0 0 10px;overflow-wrap:anywhere}
+.dt-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* the field and its calendar, 14 px, 12 px from the edge; a press on it opens .dpmenu (js/pick-time.js), never the browser's own */
+.dt-f{position:relative;flex:1 1 200px;min-width:0}
+input.dt{display:block;min-width:0;min-height:31px;padding:5px 34px 5px 13px;border-radius:99px}
+.dt-f > .ic{position:absolute;right:12px;top:50%;width:14px;height:14px;margin-top:-7px;color:var(--arrow);pointer-events:none}
+input.dt::-webkit-calendar-picker-indicator{display:none}
+.note-l{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.note-i{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;width:100%;text-align:left;border:0;border-radius:12px;padding:9px 12px;background:var(--soft);color:var(--ink);font-size:13.5px;cursor:pointer}
+.note-i:hover{background:var(--fill)}
+.note-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;overflow-wrap:anywhere}
+.note-h b{font-weight:600;min-width:0}
+.note-t{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2);font-size:13px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+
+/* a dialog's title row: the title, its buttons at the right, "Close" last (Keystone's .oamodal head) */
+.sheet-top{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.sheet-top h2{flex:1;min-width:0;overflow-wrap:anywhere}
+dialog.sheet .sheet-top h2{margin:0}
+.sheet-top .btn{flex:none}
+
+/* ---------- the answer queue (js/queue.js): one size for every session, so nothing moves from one to the next ---------- */
+dialog.sheet.queue,.sheet.queue.m-stand{width:min(640px,calc(100vw - 24px));height:min(760px,max(82vh,min(432px,calc(100dvh - 48px))));max-height:none;padding:16px 20px 18px;overflow:hidden}
+:is(dialog.queue[open],.queue.m-stand){display:flex;flex-direction:column;gap:10px}
+.queue-top{display:flex;align-items:center;gap:8px;min-height:30px}
+.queue-top .count{flex:1;font-size:13px}
+.queue-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+dialog.sheet.queue h2,.sheet.queue.m-stand h2{margin:0;min-width:0;overflow-wrap:anywhere;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.queue-head h2:focus{outline:0}
+.queue-sub{overflow-wrap:anywhere;margin-top:-6px;font-size:12.5px}
+.queue-body{flex:1;min-height:0;margin-right:-10px;padding-top:3px;scrollbar-gutter:stable;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;border-radius:12px}
+.queue-body > *{margin:0}
+.queue-body .sec{margin-top:4px}
+.queue-body .msgs{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;max-height:none;overflow:visible}
+.queue-line{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-height:19px;margin:5px 0 8px}
+.queue-line .status{margin:0;min-width:0;overflow-wrap:anywhere}
+.queue-foot{display:flex;gap:8px}
+.queue-foot .btn:nth-child(2){margin-right:auto}
+.queue textarea{min-height:72px;max-height:22vh}
+.queue-end{flex:1;font-size:14px;color:var(--ink2)}
+.queue:not(.ended) .queue-end,.queue.ended .queue-live.queue-live{display:none}
+/* what comes in takes no press for a moment: the second one of a double click must not answer the next session */
+.queue.rest :is(.queue-body,.queue-end,.queue-quick,.queue-foot){pointer-events:none}
+
+/* ---------- devices: one card per device (bible_page.html .grid/.card/.ehead/.kvs 176-193) ---------- */
+.dev[data-current=true]{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--blue) 70%,transparent),var(--shadow)}
+.dev[data-pending=true]{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--orange) 70%,transparent),var(--shadow)}
+.dev-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dev-badges{display:inline-flex;flex-wrap:wrap;gap:6px}
+.dev-name{flex:1 1 160px;overflow-wrap:anywhere;font-size:17px}
+/* what its role lets it do, in one plain sentence */
+.dev-may{margin-top:4px;font-size:12.5px;color:var(--mute);overflow-wrap:anywhere}
+.rename{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 100%}
+.rename input{flex:1 1 180px;width:auto}
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:5px 16px;margin:14px 0;font-size:13px}
+.facts dt{color:var(--mute)}
+.facts dd{margin:0;overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.danger-zone{margin-top:18px;box-shadow:0 0 0 1px color-mix(in srgb,var(--red) 40%,transparent),var(--shadow);display:grid;gap:10px;justify-items:start}
+/* it takes its place once the devices above it are known, so nothing on the page jumps */
+#dev-empty:not([hidden]) ~ .danger-zone{visibility:hidden}
+.danger-zone .chead{margin-bottom:0}
+.danger-zone .chead h3{color:var(--badfg)}
+.danger-zone p{color:var(--ink2);font-size:13.5px}
+
+/* ---------- security log: Overarch's table sheet (bible_page.html .sheet / th / td 215-221) ---------- */
+.banner{padding:10px 14px;border-radius:12px;font-weight:500;font-size:13.5px;background:var(--soft);margin:0 0 18px}
+.ban-i:not(:empty){margin-right:6px}
+.banner[data-state=ok]{background:var(--okbg);color:var(--okfg)}
+.banner[data-state=broken]{background:var(--badbg);color:var(--badfg)}
+.table-wrap{container-type:inline-size;overflow-x:auto;background:var(--card);border-radius:var(--r);box-shadow:var(--shadow)}
+table.log{width:100%;border-collapse:collapse;font-size:13.5px;min-width:640px}
+.log td:nth-child(1),.log td:nth-child(3),.log td:nth-child(4){white-space:nowrap}
+.log td.detail{min-width:200px}
+.log th,.log td{text-align:left;vertical-align:top}
+.log th{font-weight:500;color:var(--mute);font-size:12px;padding:13px 16px;border-bottom:1px solid var(--line);background:var(--soft)}
+.log td{padding:12px 16px;border-bottom:1px solid var(--line)}
+.log tr:last-child td{border-bottom:0}
+.log td.ev{font-weight:600;white-space:nowrap}
+.log td.detail{overflow-wrap:anywhere;color:var(--mute)}
+
+.log-more{margin:12px 4px 0}
+
+@container (max-width:780px){
+ /* no room for five columns (a phone, a narrow window, large text): each log entry is a stacked card */
+ table.log{min-width:0}
+ .log thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .log,.log tbody,.log tr,.log td{display:block}
+ .log tr{padding:10px 0;border-top:1px solid var(--line)}
+ .log tbody tr:first-child{border-top:0}
+ .log td{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;border:0;padding:2px 14px;white-space:normal!important;overflow-wrap:anywhere}
+ .log td::before{content:attr(data-label);color:var(--mute);font-size:12px;font-weight:500;padding-top:1px}
+ .log td.detail{min-width:0}
+}
+
+/* ---------- sign-in ---------- */
+.page-login{min-height:100vh}
+.login-wrap{display:grid;place-items:center;min-height:100vh;padding:16px}
+body.chrome .login-wrap{min-height:calc(100vh - var(--chrome-h))}
+.login-card{position:relative;width:min(400px,100%);background:var(--card);border-radius:var(--r);padding:26px 24px 22px;box-shadow:var(--shadow)}
+.login-card h1{margin:14px 0 6px}
+.login-card h1 .wlogo{--m:44px;justify-content:center;margin:0 auto 12px}
+.code-input:not(#_){text-align:center;font:600 30px var(--mono);letter-spacing:.42em;padding-left:.42em;min-height:62px;border-radius:16px}
+.login-card .btn.wide{margin-top:16px}
+.login-card .status{margin-left:auto;margin-right:auto}
+.login-card.locked .code-input{opacity:.45}
+/* the locked screen (js/lock.js) is the sign-in page's card and nothing else */
+.lock-line{margin:0 0 14px;text-align:center;font-size:14px;color:var(--ink2)}
+.login-card .btn.wide + .btn.wide,.login-card form + .btn.wide{margin-top:8px}
+.hint{margin-top:16px;font-size:12.5px;color:var(--mute);text-align:center}
+
+/* ---------- the desktop window's title bar (bible_page.html 39-51; js/util.js initChrome) ----------
+   Drawn only in the desktop window's top frame (window.pywebview, window.top === window, win_state().chrome). */
+body.chrome{--chrome-h:42px;height:100vh;overflow:hidden;display:flex;flex-direction:column}
+/* in the window the bar is the column's first part and the page scrolls below it; no line between the title bar and the header */
+body.chrome .chromebar{position:relative;flex:none}
+
+/* ---------- page changes (Board | Devices | Security log) ----------
+   Each tab is its own page; the browser joins the two (cross-document view transitions) so it reads as one window:
+   the top bar is one piece that stays where it is (only the second row comes or goes), the tab lens glides from the
+   old tab to the new one on Overarch's timing (T.mid, --ease), and the page under it swaps at once and opens with
+   its own motion (openWhole). Each page's script blocks the first paint (blocking=render) so the bar, the title bar
+   in the window and the lens are in place in that first frame. Off with reduced motion. */
+@view-transition{navigation:auto}
+/* the tabs as views of one document (util.js "the tabs as views"): only the current view's parts show; the others
+   stay in the page, loaded and up to date, so a tab click swaps at once. One selector per view in util.js VPATH (a test
+   checks): without one that view shows every view's parts, the board's first (2026-12-21, the Usage tab showed the board) */
+:root[data-view=board] [data-view]:not([data-view=board]),:root[data-view=usage] [data-view]:not([data-view=usage]),
+:root[data-view=devices] [data-view]:not([data-view=devices]),:root[data-view=audit] [data-view]:not([data-view=audit]){display:none!important}
+/* named only while a page change runs (:root.vt, util.js), since a named element is a backdrop root and would change
+   how the glass inside the bar blurs */
+:root.vt .chromebar{view-transition-name:hub-bar}
+:root.vt .tabs .lens{view-transition-name:hub-lens}
+::view-transition-old(root),::view-transition-new(root){animation:none}
+::view-transition-group(hub-lens),::view-transition-group(hub-bar){animation-duration:var(--oa-t-warp);animation-timing-function:var(--oa-ease)}
+::view-transition-old(hub-bar){animation-duration:120ms}
+::view-transition-new(hub-bar){animation-duration:120ms}
+:root.reduce-motion::view-transition-group(*),:root.reduce-motion::view-transition-old(*),:root.reduce-motion::view-transition-new(*){animation:none!important}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+/* a browser page keeps its scrollbar's room, so a short page does not shift the centred bar sideways */
+html:has(body:not(.chrome)){scrollbar-gutter:stable}
+.tbar{position:relative;height:42px;display:flex;align-items:center;padding:0 14px;user-select:none;-webkit-user-select:none}
+.lights{display:flex;gap:8px;flex:none;order:3;width:70px;justify-content:center;border-radius:99px;padding:4px 8px;
+ background-color:var(--lgf);background-image:var(--lgsheen);-webkit-backdrop-filter:var(--lgb);backdrop-filter:var(--lgb);box-shadow:var(--lgsh),0 2px 8px rgba(0,0,0,.3)}
+.lights button{width:12px;height:12px;flex:none;border-radius:50%;border:.5px solid rgba(0,0,0,.14);padding:0;display:grid;place-items:center;cursor:default}
+.lights .c{background:#ff5f57}.lights .m{background:#febc2e}.lights .z{background:#28c840}
+.lights svg{width:8px;height:8px;opacity:0;fill:none;stroke:rgba(0,0,0,.55);stroke-width:1.1;stroke-linecap:round}
+.lights .f{fill:rgba(0,0,0,.55);stroke:none}
+.lights:hover svg{opacity:1}
+body.inactive .lights button{background:var(--fill);border-color:transparent}
+.tbar .fsbtn{order:2;width:26px;min-width:26px;height:26px;min-height:26px;margin:0 8px 0 auto}
+.tbar .fsbtn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fsbtn .co,body.fs .fsbtn .ex{display:none}
+body.fs .fsbtn .co{display:inline}
+/* centred on the window itself, so nothing else in the bar can push it aside */
+.wtitle{position:absolute;inset:0;width:max-content;max-width:calc(100% - 340px);margin:0 auto;pointer-events:none;display:flex;align-items:center;justify-content:center;
+ font:500 13px var(--sans);color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.inactive .wtitle{color:var(--mute)}
+/* the baseline at 27 px of the 42: the place Keystone gives a logo with no line under it */
+.wtitle .wlogo{margin-bottom:4px}
+@media (max-width:470px){.wtitle{max-width:none}.wtitle .oaw{display:none}}
+.rz{position:fixed;z-index:60;top:0}
+.rz.n{left:10px;right:10px;height:4px;cursor:ns-resize}
+.rz.nw{left:0;width:10px;height:10px;cursor:nwse-resize}
+.rz.ne{right:0;width:10px;height:10px;cursor:nesw-resize}
+body.fs .rz,body.maxed .rz{display:none}
+/* the page scrolls below the bar (bible_page.html .scroller); its scrollbar starts under the bar */
+.scroller{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;overscroll-behavior:contain;outline:0}
+
+/* ---------- motion helpers (95-motion.css; js/util.js) ---------- */
+.m-closing{pointer-events:none}
+.m-squeeze{position:fixed;z-index:-1;pointer-events:none;margin:0;box-sizing:border-box}
+body.chrome .m-squeeze{z-index:0}
+.m-stand{pointer-events:none}
+/* a screen change (util.js morphScreen): the old screen laid once more under the page, the new panels' shapes in
+   their own look, and the real panels bare (their fill drawn by their shape) until the hand-over */
+#m-screen{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+#m-screen .m-off{visibility:hidden}
+.m-shape{position:absolute;pointer-events:none;margin:0}
+.m-shape>i{position:absolute;inset:0;display:block}
+.m-shape>b{position:absolute;display:block}
+.m-shape>s{position:absolute;inset:0;display:block}
+.m-shape>u{position:absolute;display:block}
+.m-shape>u>i{position:absolute;inset:0;display:block;background:#000}
+.m-shape>em{position:absolute;display:block}
+.m-notr{transition:none!important}
+.m-bare{background-color:transparent!important;background-image:none!important;box-shadow:none!important;border-color:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;transition:none!important}
+
+/* ---------- touch screens: 44 px targets and 16 px fields (no zoom on focus) ---------- */
+@media (pointer:coarse){
+ .btn,.chip,select,input[type=text],input.dt,.subrow .seg-b,:is(#sort-btn,#queue-btn){min-height:44px}
+ .session > .more{opacity:1;pointer-events:auto;width:44px;height:44px;right:0;top:0;background:none;box-shadow:none}
+ body:not(.view-only) .session:has(> .more:not([hidden])) > .row-main .l1{padding-right:38px}
+ .cfold{width:32px;height:32px}
+ .btn.icon{width:44px;min-width:44px;height:44px}
+ select{height:44px}
+ input[type=text],input.dt,textarea,select{font-size:16px}
+ input[type=checkbox]{width:22px;height:22px}
+ input[type=checkbox]::after{left:4.5px;top:4.5px}
+ label.check{min-height:44px}
+ :is(.fold-toggle,.goto,.work-file){min-height:44px}
+ .btn.small{min-height:44px;min-width:44px}
+ .sw::before{content:"";position:absolute;inset:-13px -7px}
+ .reply-note summary{padding:6px 0;margin:-6px 0}
+ .health::before{inset:-9px -8px -14px}
+ /* their scrollbars lie over the page and take no room */
+ .panel-body{scrollbar-gutter:auto;padding-right:16px}
+ .pfirst > .msgs,.panel.tight .pabout{scrollbar-gutter:auto;margin-right:0}
+}
+@media (max-width:640px){
+ .meter-row{grid-template-columns:1fr auto}
+ .meter-row .meter{grid-column:1 / -1;grid-row:2}
+ .chip{padding:5px 9px}
+ #queue-btn{padding:3px 9px}
+ /* no room for the third control: "Accounts | Projects | Families" is in the sort menu then (js/order.js) */
+ #view-seg{display:none}
+ .subrow{gap:6px}
+ .account.folded .upoint{display:none}
+ .shell{padding:8px 12px 150px}
+ .chromebar:not(:has(.subrow.on)) ~ .shell,:root[data-view]:not([data-view=board]) .shell,body.set-view .shell{padding-top:22px}
+ .titlerow{margin:4px 0 14px;gap:10px}
+ .titlerow:has(.health){margin-top:2px;margin-bottom:32px;row-gap:5px}
+ .health{bottom:-26px}
+ .titlerow h1{font-size:28px}
+ .ctrls{flex:1 1 100%;justify-content:flex-start}
+ .ctrls .op-status{flex:1 1 55%;max-width:max-content;min-width:0} /* always in the second row, beside Away, whatever a poll makes of its words */
+ .health .h-text{font-size:12px}
+ .ctrls .pill{max-width:100%;white-space:normal}
+ .ctrls .op-status{white-space:nowrap}
+ .chead{flex-wrap:wrap}
+ .card{padding:18px 16px}
+ .account{padding-top:14px}
+ .account:not(.folded) .acct-head{margin-bottom:8px}
+ .projects > .project:first-child{margin-top:12px}
+ .w{display:none}
+ /* the pill has a line of its own, so the title has the whole width */
+ .l1 > .title{flex-basis:100%}
+ .acct-head .grp-h{flex:1 1 140px}
+ .account .row-main{--rowl:12px;padding-right:6px}
+ .fold{padding-left:12px}
+ .op-status{overflow:hidden;text-overflow:ellipsis} /* its running time never wraps it into a second line */
+ .selecting .row-main::after{right:7px}
+ .l2:has(.pline:not([hidden])) .ctx{display:none}
+ /* a session in another's way: that mark needs the room, the rest of the line is in the panel too */
+ .l2:has(.xmark:not([hidden])) :is(.ctx,.pline),.l2:has(.xmark:not([hidden])):not(:has(.mmark:not([hidden]))) .model{display:none}
+ /* the bar for several: the x keeps its corner on the title's row, the rest goes under it */
+ .several-head b{flex:1 1 calc(100% - 60px)}
+ #several-close{order:1}
+ .several-head .count{order:2}
+ .several-pick{order:3}
+ .top{grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:8px 10px} /* the icon keeps its place beside the tabs */
+ .subrow{padding:0 10px 8px}
+ .ov{gap:14px}
+ .explore{left:8px;right:8px;width:auto;transform:none;bottom:calc(8px + env(safe-area-inset-bottom));border-radius:18px}
+ .xrow input[type=text]:not(#_){font-size:16px}
+}
+/* wide screens: the detail panel is a floating sheet at the right */
+@media (min-width:900px){
+ .panel{inset:calc(var(--hdr-h,var(--chrome-h)) + 12px) 12px 12px auto;width:440px;border-radius:var(--r);overflow:hidden;box-shadow:var(--shadow),0 30px 90px rgba(0,0,0,.35)}
+ /* (inside .shell lengths grow with the text size; the panel does not) */
+ body.panel-open .shell{--pw:calc(464px / var(--hub-zoom,1));margin-right:max(var(--pw),calc((100% - 1560px) / 2));margin-left:max(0px,calc((100% - 1560px - var(--pw)) / 2))}
+ body.panel-open .explore{left:calc((100% - 464px) / 2);width:min(680px,calc(100vw - 464px - 48px))}
+}
+/* narrower, the panel covers the whole page and the ask bar most of it: Settings opens above them, and they are back when
+   Settings closes */
+@media (max-width:899px){
+ .panel{z-index:45} /* above the top bar too: it covered the panel's own title and its close button */
+ body.set-view :is(.panel,.explore){display:none}
+}
+/* a low window and a phone: the messages get the room, the reply form keeps to one line until it is written in */
+@media (max-height:620px),(max-width:640px){
+ .pfacts{gap:6px}
+ .pfacts .fold-toggle,.pfacts #steps-toggle{padding:4px 9px}
+ .pfacts #steps-toggle{flex-basis:92px}
+ .pfacts :is(.fold-a,#steps-toggle > .ic){margin:0 0 0 -4px} /* the arrow's own empty sides are its gap here, so the three still share one line */
+ .reply{padding:6px 16px 8px}
+ .reply .note{font-size:11.5px;line-height:1.35;margin-top:4px}
+ .reply textarea{min-height:40px;max-height:30vh}
+ .reply-row{margin-top:5px;gap:6px}
+ .reply-row .count{font-size:11px}
+ .reply-go{gap:6px}
+ .reply-go .btn{padding-left:12px;padding-right:12px}
+ .quick{padding:6px 16px 0}
+ .quick .btn{max-width:220px}
+}
+@media (max-height:620px){.panel-titles h2{-webkit-line-clamp:1}}
+/* no room for the messages (measured: js/panel-room.js): what stands round them is one line that opens (.lean: it or a list
+   is open), and the reply box is one line with Send beside it (.slim) until it is written in (.writing) */
+.panel.tight .panel-titles h2{-webkit-line-clamp:1}
+.panel.tight .panel-head{padding-top:7px;padding-bottom:7px}
+.panel.tight .panel-line{flex-wrap:nowrap}
+.panel.tight .panel-line p{flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel.tight .panel-body{padding-top:6px;padding-bottom:6px;overflow-y:hidden}
+.panel.tight .pfirst{display:flex;flex-direction:column;gap:6px;height:calc(100cqh - 1px)}
+.panel.tight .pfirst > *{flex:none}
+.panel.tight .pabout{display:none;scrollbar-gutter:stable;margin-right:-6px}
+.panel.tight .pabout::-webkit-scrollbar{width:6px}
+.panel.tight.lean .pabout{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;flex:0 1 auto;min-height:0;max-height:var(--fold);order:1;overflow-y:auto;overscroll-behavior:contain}
+/* the line opened: Steps, Agents and Files come first and stay in sight, the rest scrolls under them */
+.panel.tight.lean:not(.listing) #panel-stopped{order:-1} /* what it stopped for is the first thing read there */
+.panel.tight.lean:not(.listing) .pfacts{order:-2;position:sticky;top:0;z-index:1;padding-bottom:2px;background:var(--card)}
+.panel.tight .pabout .only{justify-self:start}
+.panel.tight .pabout > .sec{margin-top:2px}
+/* a list open: whole rows of one line each, as many as the messages leave room for */
+.panel.tight.listing .pabout{overflow:hidden;max-height:none}
+.panel.tight.listing .pabout > :not(.pfacts){display:none}
+.panel.tight.listing .pfacts :is(.steps,.work-list){max-height:var(--list);padding:4px;gap:0}
+.panel.tight.listing .work-list.files{display:flex;flex-direction:column}
+.panel.tight.listing .work-list.files > *{flex:none}
+.panel.tight.listing #work-files-note{order:1;margin:4px 8px}
+.panel.tight.listing .work-list.files ul{gap:0}
+.panel.tight.listing .work-file,.panel.tight.listing #work-agents .st{display:flex;align-items:baseline;gap:10px;min-height:0;overflow:hidden}
+.panel.tight.listing .work-file{padding:3px 8px;line-height:18px}
+.panel.tight.listing .steps li{padding:3px 8px;line-height:18px}
+.panel.tight.listing .steps .ico{line-height:18px}
+.panel.tight.listing :is(.work-file,#work-agents .st) .job{flex:1 1 0;min-width:52%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel.tight.listing :is(.work-file,#work-agents .st) .meta{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel.tight.listing .steps .st{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.panel.tight.listing #work-agents .st{display:flex}
+.panel.tight .pfirst > .msgs{overscroll-behavior:auto;flex:1 1 0;order:2;min-height:var(--half);max-height:none}
+.panel.tight.slim.writing .pfirst > .msgs{min-height:60px}
+/* a prompt or a question stays whole in sight over them, and the panel scrolls */
+.panel.tight .panel-body:has(:is(#panel-prompts,#panel-question):not([hidden])){overflow-y:auto}
+.panel.tight .pfirst:has(> :is(#panel-prompts,#panel-question):not([hidden])){height:auto}
+.panel.tight .pfirst:has(> :is(#panel-prompts,#panel-question):not([hidden])) > .msgs{flex:none;height:var(--half)}
+.about{display:none}
+.panel.tight .about{display:block;flex:1 1 0;width:auto;min-width:0;padding:4px 12px;border-radius:15px;background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel.tight .about.two{white-space:normal;overflow-wrap:anywhere}
+.panel.tight .about[data-k=stopped]{background:var(--badbg);color:var(--badfg)}
+.panel.tight .about[data-k=full]{background:var(--warnbg);color:var(--warnfg)}
+.panel.tight .msgs-bar{margin-top:0;flex-wrap:nowrap;gap:8px}
+.panel.tight .msgs-bar h3{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.panel.tight.listing .about{visibility:hidden}
+.panel.tight.nobar .msgs-bar{display:none}
+/* one row of chips: each keeps its name and its count, the rest of its words goes first */
+.panel.tight .pfacts{gap:6px}
+.panel.tight .pfacts #steps-toggle{flex:1 1 0}
+.panel.tight .pfacts .fold-toggle{padding:3px 8px;min-height:26px}
+@container (max-width:340px){.panel.tight #agents-toggle .pr{display:none}}
+@container (max-width:290px){.panel.tight .pfacts{gap:4px}.panel.tight .pfacts .fold-toggle{padding:3px 6px;font-size:12px}}
+.panel.tight .reply{padding:6px 16px 8px}
+.panel.tight .reply .note{font-size:11.5px;line-height:1.35;margin-top:4px}
+.panel.tight .reply textarea{min-height:34px;padding-top:6px;padding-bottom:6px;max-height:24vh}
+.panel.tight .reply-row{margin-top:4px}
+.panel.tight .quick{padding:6px 16px 0}
+/* the line and Send stay where they are when it is written in: what comes back stands over them */
+.panel.tight.slim .reply{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 8px;align-items:center;padding:7px 16px}
+.panel.tight.slim :is(.reply-row,.reply-go){display:contents}
+.panel.tight.slim .reply :is(.status,.viewonly-note){grid-column:1 / -1;order:-2;margin-top:0}
+.panel.tight.slim .reply .note{order:-1;margin:0}
+.panel.tight.slim .reply .note[open]{grid-column:1 / -1}
+.panel.tight.slim #reply-count,.panel.tight.slim #later-btn{order:-1}
+.panel.tight.slim .reply textarea{grid-column:1 / 3}
+.panel.tight.slim .reply [type=submit]{grid-column:3;align-self:end;min-height:34px}
+.panel.tight.slim:not(.writing) :is(.quick,#reply-count,#later-btn),body:not(.side-open) .panel.tight.slim:not(.writing) .reply .note{display:none}
+.panel.tight.slim:not(.writing) .reply::before,.view-only .reply::before{display:none}
+.panel.tight.slim:not(.writing) .reply{box-shadow:inset 0 1px 0 var(--line)}
+.panel.tight.slim:not(.writing) .reply textarea{min-height:34px;max-height:34px}
+.view-only .panel.tight.slim .reply textarea{grid-column:1 / -1}
+/* a low window: the last pixels go to the rows */
+.panel.tight.listing .panel-body{padding-top:4px;padding-bottom:4px}
+.panel.tight.listing .pfirst,.panel.tight.listing .pfacts{gap:4px}
+@media (max-height:620px){
+ .panel.tight .panel-head{padding-top:4px;padding-bottom:4px}
+ .panel.tight .panel-line{margin-top:0}
+ .panel.tight.slim .panel-body{padding-top:3px;padding-bottom:3px}
+ .panel.tight.slim .pfirst{gap:4px}
+ .panel.tight.slim .reply{padding-top:4px;padding-bottom:4px}
+ .panel.tight.lean:not(.listing) .pfacts{position:static}
+ .panel.tight.listing .pfacts :is(.steps,.work-list){padding:2px 4px}
+ .panel.tight.listing .work-file,.panel.tight.listing .steps li{padding-top:2px;padding-bottom:2px}
+}
+/* a finger needs more than a line of text to press on */
+@media (pointer:coarse){
+ .panel.tight .pfacts .fold-toggle{position:relative;min-height:34px}
+ .panel.tight .pfacts .fold-toggle::before{content:"";position:absolute;inset:-5px 0}
+ .panel.tight.listing .work-file{align-items:center;min-height:38px}
+ .panel.tight.slim .reply [type=submit],.panel.tight.slim .reply textarea{min-height:44px;max-height:none}
+}
+/* with the detail panel open there is room for one account card per row */
+@media (min-width:900px) and (max-width:1700px){
+ body.panel-open #accounts > .account{grid-column:span 12}
+}
+@media (prefers-reduced-transparency:reduce){
+ :is(.glass,.chromebar,.tabs,.pill,.explore,.lights,#ddmenu,.dpmenu,.toast,.panel-head,.reply,.iconbtn,.m-veil),dialog::backdrop{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+ :is(#ddmenu,.dpmenu,.toast){background:var(--card);color:var(--ink)}
+}
+/* Windows high contrast: shapes drawn with shadows and tints get a line, colour-coded parts keep their colours */
+@media (forced-colors:active){
+ :is(.btn,.chip,.tabs a,.iconbtn,.seg-b,.upoint,.xmin,.copy,.msg-more,.fold-toggle,.more,.cfold,.note-i,.goto,.work-file,.lights button,select,input[type=text],textarea){border:1px solid ButtonText}
+ :is(.card,.panel,.explore,dialog.sheet,.toast,#ddmenu,.dpmenu,.pill,.msg,.out,.pr-card){border:1px solid CanvasText}
+ :is(.tabs a[aria-current=page],.chip[aria-pressed=true],.seg-b[aria-pressed=true],.session.selected > .row-main,.selecting .session.ticked > .row-main,#ddmenu .ddi.act,.pal-i.on){forced-color-adjust:none;background:Highlight;color:HighlightText}
+ :is(.meter,progress.ctx,.sw,input[type=checkbox],input[type=radio],input[type=range],.flag,.xmark,.newdot,.tagdot,.waitmark,.health .dot,.lights button),.l1::before,.selecting .row-main::after{forced-color-adjust:none}
+ .session.selected > .row-main :not(.flag,.flag *){color:HighlightText}
+ :is(.lens,.dd-glide){display:none}
+ :is(button,select,input,textarea,a,[tabindex]):focus-visible{outline-color:Highlight}
+}
+/* pill rows that scroll sideways glide to the lit pill (bible_page.html 61); a press on a pill that holds a control
+   gives a little (bible_page.html 460) */
+.tabs,.chips{scroll-behavior:smooth}
+.pill:active{transform:scale(.98)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.tabs,.chips{scroll-behavior:auto}}
+/* Settings › Reduce motion does the same in this browser (js/util.js mode() also turns the shape motion into fades) */
+:root.reduce-motion *,:root.reduce-motion *::before,:root.reduce-motion *::after{animation:none!important;transition:none!important}
+:root.reduce-motion :is(.tabs,.chips){scroll-behavior:auto}
+
+/* ---------- quality of life from Overarch (js/util.js: toast, command palette, settings panel, search) ---------- */
+/* toasts (00-core.css #oatoasts / .oatoast): at the foot of the page or over a panel's messages, each where no control is
+   (js/util.js toastPlace); each opens out of a thin bar at its right end and squeezes back into it. The coloured left edge is
+   Overarch's own: blue, green ok, orange warn, red error */
+/* (over an open dialog it is a popover, js/util.js raiseToasts: the browser's own look of one is undone here) */
+#toasts{position:fixed;left:auto;bottom:auto;right:16px;top:calc(var(--hdr-h,var(--chrome-h)) + 12px);z-index:300;margin:0;padding:0;border:0;background:none;color:inherit;overflow:visible;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.toast{max-width:min(420px,calc(100vw - 32px));pointer-events:none;padding:9px 14px;border-radius:12px;font-size:13px;background:var(--pop);color:var(--ink);overflow-wrap:anywhere;
+ -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 0 0 1px var(--rim),0 8px 24px rgba(0,0,0,.3);border-left:3px solid var(--blue)}
+.toast.ok{border-left-color:var(--green)}
+.toast.warn{border-left-color:var(--orange)}
+.toast.error{border-left-color:var(--red)}
+
+/* the gear (00-core.js #oagear, bible_page.html .iconbtn): a round glass button, first of the header's right-hand group */
+.iconbtn{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;padding:0;border:0;border-radius:50%;cursor:pointer;color:var(--ink);
+ background-color:var(--lgf);background-image:var(--lgsheen);-webkit-backdrop-filter:var(--lgb);backdrop-filter:var(--lgb);box-shadow:var(--lgsh),var(--lgdrop);transition:transform .35s var(--spring),background-color .2s var(--ease),color .2s var(--ease)}
+.iconbtn:disabled{opacity:.45;cursor:default}
+.iconbtn:hover{background-color:rgba(255,255,255,.12)}
+:root.light .iconbtn:hover{background-color:rgba(255,255,255,.7)}
+.iconbtn:active{transform:scale(.96)}
+.iconbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#gear.on{color:var(--blue);background-color:var(--fill)}
+
+/* Settings: a view of its own, cards of rows (90-settings.css .oasrow / .oaslab / .oashint / .oasval; 90-settings.js) */
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line)}
+.set-card .chead + .set-row{border-top:0;padding-top:0}
+.set-text{min-width:0}
+.set-lab{font-weight:500;font-size:14px;overflow-wrap:anywhere}
+.set-hint{font-size:12.5px;color:var(--mute);max-width:380px;margin-top:2px}
+.aloud-h{display:grid}
+.aloud-h > span,.aloud-h::after{grid-area:1/1}
+.aloud-h::after{content:attr(data-room);visibility:hidden}
+.set-ctl{display:flex;align-items:center;gap:10px;flex:none}
+.set-val{font-weight:500;min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
+.set-keys{display:grid;gap:8px}
+.set-key{display:grid;grid-template-columns:minmax(96px,max-content) 1fr;gap:12px;align-items:center;font-size:13px;color:var(--ink2)}
+.set-key kbd{justify-self:start}
+/* two times and a switch: they go under the words where there is no room for both */
+.quiet-row{flex-wrap:wrap;gap:8px 16px}
+.quiet-row .set-text{flex:1 1 220px}
+.quiet-row .set-ctl{flex-wrap:wrap;justify-content:flex-end;margin-left:auto;max-width:100%}
+/* Settings › Quick replies (quick-card.js): a field and its button per row */
+.q-row input[type=text]{flex:1;min-width:0}
+.q-row .btn{flex:none}
+.q-hand{flex-wrap:wrap}
+.q-hand input[type=text]{flex:1 1 100%;min-width:0}
+/* Settings › Versions (versions.js): the same rows, a label field beside "Back up now", the outcome line under it */
+.ver-card .set-ctl input[type=text]{width:220px}
+.ver-out{display:flex;align-items:center;gap:10px}
+.ver-out .status{flex:1;margin-top:0}
+.ver-out:has(.status:empty):has(.btn[hidden]){display:none}
+/* stuck times by folder (js/stuck.js), quiet hours and how much room the histories take (js/set-more.js) */
+.set-to{font-size:13px;color:var(--mute)}
+.stuck-l{list-style:none;margin:0;padding:0 0 6px}
+.stuck-l li{display:flex;align-items:center;gap:10px;padding:5px 0 5px 14px;font-size:13px}
+.stuck-l .f{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--ink2)}
+.stuck-l .m{flex:none;color:var(--mute);font-variant-numeric:tabular-nums}
+.sizes-card .set-hint{max-width:none}
+.sizes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px;margin:12px 0}
+.size-t h4{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink)}
+.size-t ul{list-style:none;margin:0;padding:0}
+.size-t li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--line);font-size:13px}
+.size-t li:first-child{border-top:0}
+.size-t .n{min-width:0;display:grid;overflow-wrap:anywhere}
+.size-t .n .muted{font-size:12px}
+.size-t b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}
+@media (max-width:860px){.sizes{grid-template-columns:minmax(0,1fr)}}
+.ver-help summary{cursor:pointer;color:var(--ink2)}
+.ver-help p{margin:6px 0 4px}
+.ver-help code{display:block;margin:2px 0;font-size:12px;overflow-wrap:anywhere;user-select:all}
+.ver-list .set-hint{max-width:none;font-variant-numeric:tabular-nums}
+.ver-paths{margin:-8px 0 16px;max-height:40vh;overflow:auto;font-size:13px}
+.ver-paths summary{cursor:pointer;color:var(--ink2);padding:3px 0}
+.ver-paths ul{margin:2px 0 8px;padding-left:18px;font-family:ui-monospace,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+/* segmented pills (bible_page.html .seg2): the lens glides to the chosen one */
+.seg{position:relative;display:inline-flex;padding:2px;border-radius:99px;background:var(--fill);box-shadow:var(--ctlsh)}
+.seg-b{position:relative;z-index:1;border:0;background:none;border-radius:99px;padding:4px 12px;min-height:26px;font-size:12.5px;font-weight:500;color:var(--ink2);cursor:pointer;white-space:nowrap;transition:transform .35s var(--spring)}
+.seg-b:active{transform:scale(.96)}
+.seg-b[aria-pressed=true]{color:var(--ink)}
+.seg .lens{position:absolute;z-index:0;left:0;top:0;width:0;height:0;border-radius:99px;pointer-events:none;opacity:0;background:var(--seg);box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+/* range (bible_page.html input[type=range]): a 4 px track filled in blue up to the thumb, a white glass thumb */
+input[type=range]{-webkit-appearance:none;appearance:none;width:clamp(90px,16vw,190px);height:4px;margin:0;border-radius:9px;cursor:pointer;
+ background:linear-gradient(90deg,var(--blue) var(--p,100%),var(--fill) var(--p,100%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;border:0;
+ background:radial-gradient(circle at 35% 30%,#fff,#e6e6ee 60%,#cfcfd8);box-shadow:0 1px 4px rgba(0,0,0,.35),inset 0 0 0 .5px rgba(0,0,0,.08);transition:transform .3s var(--spring)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.3)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;border:0;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+input[type=range]:focus-visible{outline-offset:6px}
+/* key caps (bible_page.html kbd) */
+kbd{font:11px var(--mono);color:var(--mute);background:var(--fill);border-radius:5px;padding:2px 6px;white-space:nowrap}
+:is(.search-box,.pal-row,.pal-i.on) kbd{color:var(--mute2)}
+
+/* search: a glass pill in the title row's controls, with its key cap inside at the right (bible_page.html .pill, kbd) */
+.search-box{flex:1 1 120px;max-width:272px;min-width:0;padding:0 8px 0 12px;cursor:text}
+.search-box .search:not(#_){flex:1;min-width:0;width:0;min-height:29px;padding:0;background:transparent;box-shadow:none;border-radius:0}
+.search-box .search:not(#_):hover{background:transparent}
+.search-box:focus-within{box-shadow:var(--lgsh),var(--lgdrop),inset 0 0 0 2px var(--ring)}
+.search-box:focus-within .search:focus-visible{outline:0}
+.search-box kbd{pointer-events:none;transition:opacity .2s var(--ease)}
+.search-box:focus-within kbd{opacity:0}
+
+/* the command palette (80-extras.js, Ctrl+Shift+K): a sheet with a field and a list */
+dialog.palette{width:min(560px,calc(100vw - 24px));padding:12px;margin-top:9vh;overflow:hidden;display:flex;flex-direction:column}
+dialog.palette:not([open]){display:none}
+.pal-row{position:relative}
+.pal-row .pal-q{padding-right:52px;min-height:38px;font-size:14px}
+.pal-row kbd{position:absolute;right:11px;top:50%;transform:translateY(-50%)}
+.pal-list{margin-top:8px;max-height:min(52vh,420px);overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;align-content:start}
+.pal-i{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:8px;font-size:13.5px;cursor:default}
+.pal-i span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pal-i.on{background:var(--fill);box-shadow:inset 0 0 0 1px var(--rim)}
+.pal-none{padding:18px 10px;color:var(--mute);text-align:center;font-size:13px}
+
+/* a message's Copy button: shown on hover or focus (always on touch screens) */
+.msg-end{display:inline-flex;align-items:center;gap:8px}
+.msg .copy{position:relative;border:0;background:var(--fill);color:var(--ink2);font-size:11px;font-weight:500;border-radius:99px;padding:1px 8px;cursor:pointer;opacity:0;transition:opacity .2s var(--ease),background-color .2s var(--ease)}
+.msg .copy::before{content:"";position:absolute;inset:-4px 0}
+.msg .copy:hover{background:var(--ctlh)}
+.msg:hover .copy,.msg .copy:focus-visible{opacity:1}
+dd.ago{font-variant-numeric:tabular-nums}
+
+/* pill rows that scroll sideways fade at the edges (bible_page.html .tabs.ovf) */
+.chips.ovf{-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--fl,0px),#000 calc(100% - var(--fr,0px)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--fl,0px),#000 calc(100% - var(--fr,0px)),transparent)}
+
+/* Settings › Text size: content grows, the chrome and the header keep their size (Overarch --oa-zoom on its pages) */
+main.shell,.panel-body,.quick,.reply,.several,.chat,.queue-body{zoom:var(--hub-zoom,1)}
+/* Settings › Compact rows */
+:root.compact ul.sessions,:root.compact ul.children{gap:1px}
+:root.compact .row-main{padding:7px 10px 7px var(--rowl);gap:3px;min-height:40px}
+:root.compact.compact .selecting .row-main::after{top:8px}
+:root.compact .act{-webkit-line-clamp:1}
+:root.compact .usage{gap:5px}
+:root.compact .utile{padding:11px 10px;gap:7px}
+:root.compact .utile .meters{gap:8px}
+:root.compact .utile .meter-row .mv b{font-size:24px;line-height:26px}
+
+@media (pointer:coarse){
+ .msg .copy{opacity:1;min-height:32px;padding:4px 12px}
+ .msg-more{min-height:44px;padding:8px 16px}
+ .side-body > .question > .msg-more{top:0;right:4px}
+ .side-body > .question > h3{min-height:30px;padding-right:100px}
+ .search-box kbd,.pal-row kbd{display:none}
+}
+/* phone width: 40 px targets at least, the panel spans the screen */
+@media (max-width:640px){
+ .iconbtn{width:40px;height:40px}
+ .set-row{flex-wrap:wrap;gap:8px 16px}
+ .set-ctl{margin-left:auto;max-width:100%}
+ .ver-card .set-ctl{flex-wrap:wrap}
+ .ver-card .set-ctl input[type=text]{flex:1 1 140px;min-width:0}
+ .seg-b{min-height:40px;padding:6px 14px}
+ :is(.tk-bar,.hs-bar) .seg{flex:0 1 auto}
+ :is(.tk-bar,.hs-bar) .seg-b{flex:1 0 auto;padding:6px clamp(4px,calc((100vw / var(--hub-zoom,1) - 330px) / 6 + 9px),14px)}
+ #away-until .seg-b{padding:6px 9px}
+ /* a long line in a menu breaks: there is no wider place for it */
+ #ddmenu .ddi{white-space:normal}
+ #ddmenu .ddi span{overflow-wrap:anywhere}
+ .sw::before{content:"";position:absolute;inset:-11px -5px}
+ input[type=range]{height:6px}
+ .pal-i{min-height:40px}
+ .search-box .search:not(#_){min-height:38px;width:100%}
+ .msg .copy{min-height:32px}
+ /* touch: taller tabs (the lens follows) and a bigger Chat toggle */
+ .tabs a{padding:9px 7px}
+ .xmin{min-height:36px;padding:0 12px}
+}
+@media (max-width:400px){.tabs a{padding:9px 5px}}
+
+/* ========== batch 8: accent (F35), panel width and two panels (F33), version compare (F36), mini window (F27) ========== */
+/* the accents: white on each one has 4.5:1 at least, each on a card 3:1; words in the accent (--bluefg) have 4.5:1 on its
+   own tint too. Blue is the default and stays as it is on top of this file. The status colours are not touched. */
+:root[data-accent=violet]{--blue:#8b53ea;--glow:rgba(124,70,222,.5)}
+:root[data-accent=pink]{--blue:#cd3595;--glow:rgba(190,45,138,.5)}
+:root[data-accent=ocean]{--blue:#1078c7;--glow:rgba(16,120,199,.5)}
+:root[data-accent=slate]{--blue:#5475a3;--glow:rgba(84,117,163,.45)}
+:root[data-accent]:not(.light){--bluefg:color-mix(in srgb,var(--blue) 62%,var(--ink))}
+:root.light[data-accent=violet]{--blue:#7b47d4;--glow:rgba(123,71,212,.3)}
+:root.light[data-accent=pink]{--blue:#b72b84;--glow:rgba(183,43,132,.3)}
+:root.light[data-accent=ocean]{--blue:#0969b3;--glow:rgba(9,105,179,.3)}
+:root.light[data-accent=slate]{--blue:#476797;--glow:rgba(71,103,151,.28)}
+:where(:root[data-accent] a[href]){color:var(--bluefg)}
+:root[data-accent] :is(#gear.on,#ddmenu .ddi.sel i){color:var(--bluefg)}
+.accents{display:flex;gap:8px}
+.acc-b{position:relative;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:var(--ab);cursor:pointer;transition:transform .2s var(--ease)}
+.acc-b:active{transform:scale(.94)}
+.acc-b[aria-pressed=true]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.acc-b[data-a=blue]{--ab:#4b76ff}.acc-b[data-a=violet]{--ab:#8b53ea}.acc-b[data-a=pink]{--ab:#cd3595}.acc-b[data-a=ocean]{--ab:#1078c7}.acc-b[data-a=slate]{--ab:#5475a3}
+:root.light .acc-b[data-a=blue]{--ab:#2f5bff}:root.light .acc-b[data-a=violet]{--ab:#7b47d4}:root.light .acc-b[data-a=pink]{--ab:#b72b84}:root.light .acc-b[data-a=ocean]{--ab:#0969b3}:root.light .acc-b[data-a=slate]{--ab:#476797}
+.acc-n{min-width:48px}
+@media (max-width:640px){.set-ctl:has(.accents){flex-wrap:wrap;justify-content:flex-end}.set-row:has(.accents){position:relative}.set-row:has(.accents) .set-text{flex-basis:100%}.acc-n{position:absolute;right:0;top:10px;min-width:0}}
+
+/* the width: --panel-w is set by js/panel-width.js, the same for both panels */
+.pgrip{display:none}
+.reply-to{font-weight:600;color:var(--ink2)}
+.side-body{display:flex;flex-direction:column}
+:is(.side-body,.panel.tight .pfirst) > .question{flex:none;position:relative}
+:is(.side-body,.panel.tight .pfirst) > .question > h3{padding-right:84px}
+.panel:not(.tight) .pfirst > .question > .msg-more{display:none} /* there is room: it stands whole */
+:is(.side-body,.panel.tight .pfirst) > .question > .msg-more{position:absolute;top:8px;right:10px;margin:0} /* beside its heading: it takes no line from the messages */
+/* whole lines and no scrollbar of its own; "Show all" under one that is cut */
+:is(.side-body,.panel.tight .pfirst) > .question p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+:is(.side-body,.panel.tight .pfirst) > .question.whole p{display:block}
+/* the open session's, cut: the messages have what is left under it and nothing scrolls round them */
+.panel.tight:not(.lean) .pfirst:has(> #panel-question:not([hidden],.whole)):has(> #panel-prompts[hidden]){height:calc(100cqh - 1px)}
+.panel.tight:not(.lean) .pfirst:has(> #panel-question:not([hidden],.whole)):has(> #panel-prompts[hidden]) > .msgs{flex:1 1 0;height:auto;min-height:0}
+.side-body:has(> .question.whole) > .msgs{min-height:50cqh} /* the panel scrolls then */
+.side-about{flex:none;margin:0 0 6px;font-size:12px;line-height:1.35;color:var(--mute2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@container (max-height:480px){:is(.side-body,.panel.tight .pfirst) > .question{padding-top:8px;padding-bottom:8px}:is(.side-body,.panel.tight .pfirst) > .question p{-webkit-line-clamp:2}}
+@media (pointer:coarse){.panel.tight .pfirst > .question > .msg-more{top:0;right:4px}.panel.tight .pfirst > .question > h3{min-height:30px;padding-right:100px}}
+/* the box that was written in last, of the two (js/side.js) */
+body.side-open .panel.panel.used.used .reply{box-shadow:inset 0 3px 0 var(--blue)}
+body.side-open .panel.used .reply-to{color:var(--bluefg)}
+body.side-open .panel.used .reply-note summary::before{content:"";background:var(--blue)}
+body.side-open .panel.used .reply-note summary::after{content:"";position:absolute;left:2.5px;top:3.5px;width:9px;height:9px;background:#fff;clip-path:var(--ic-edit-9)}
+/* to whom it sends stands over each box, in every state, two lines where two names begin alike */
+body.side-open .reply{display:flex;flex-direction:column}
+body.side-open .reply > *{flex:none}
+body.side-open .panel.panel.panel .reply .reply-note{display:block;order:-1;margin:0 0 6px;grid-column:1 / -1}
+body.side-open .reply-note summary{position:relative;padding:0 0 0 20px;margin:0;font-size:12px;line-height:16px;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow-wrap:anywhere}
+body.side-open .reply-note summary.alike{-webkit-line-clamp:2}
+body.side-open .reply-note summary::before{position:absolute;left:0;top:1px}
+body.side-open .reply-how{display:none}
+/* the board beside two panels is narrow: the search has a row of its own, a name takes two lines at most */
+body.side-open .ctrls:has(.brk) .search-box{flex:1 0 100%}
+body.side-open .title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.side-body > .msgs{flex:1 1 0;min-height:0;max-height:none}
+@media (max-width:899px){.panel.beside{display:none}}
+@media (min-width:900px){
+ .panel{width:var(--panel-w,440px)}
+ .panel.beside{right:calc(var(--panel-w,440px) + 24px)}
+ body.panel-open{--ptake:calc(var(--panel-w,440px) + 24px)}
+ body.panel-open.side-open{--ptake:calc(2 * var(--panel-w,440px) + 36px)}
+ body.panel-open .shell{--pw:calc(var(--ptake) / var(--hub-zoom,1))}
+ body.panel-open .explore{left:calc((100% - var(--ptake)) / 2);width:min(680px,calc(100vw - var(--ptake) - 48px))}
+ body.panel-open.board-narrow #accounts > .account{grid-column:span 12}
+ .pgrip{display:block;position:absolute;z-index:3;left:0;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none}
+ .pgrip::after{content:"";position:absolute;left:2px;top:calc(50% - 22px);width:4px;height:44px;border-radius:4px;background:color-mix(in srgb,var(--ink) 30%,transparent);transition:background-color .2s var(--ease),height .2s var(--ease),top .2s var(--ease)}
+ .pgrip:is(:hover,:focus-visible)::after,.panel-drag .pgrip::after{top:calc(50% - 34px);height:68px;background:var(--blue)}
+ .pgrip:focus-visible{outline:none}
+ .panel-drag,.panel-drag *{cursor:col-resize!important;user-select:none}
+}
+@media (min-width:900px) and (pointer:coarse){.pgrip{width:16px}}
+
+/* what changed between two versions */
+dialog.sheet.vdiff,.sheet.vdiff.m-stand{width:min(920px,calc(100vw - 24px))}
+.vd-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px}
+.vd-of{font-weight:600;overflow-wrap:anywhere}
+.vd-with{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;margin:0;color:var(--ink2)}
+.vd-with > span{flex:none}
+.vd-with select{min-width:0;max-width:100%;flex:0 1 auto}
+.vd-dir{margin-top:8px;overflow-wrap:anywhere}
+.vd-list h3{margin:16px 0 4px}
+.vd-file{border-top:1px solid var(--line)}
+.vd-file summary{padding:8px 4px;border-radius:8px;cursor:pointer;list-style:none;display:flex;gap:8px}
+.vd-file summary::-webkit-details-marker{display:none}
+.vd-file summary::before{content:"";flex:none;width:14px;height:14px;margin-top:2px;background:var(--mute);clip-path:var(--ic-next-14)}
+.vd-file[open] summary::before{clip-path:var(--ic-down-14)}
+.vd-file summary:hover{background:var(--fill)}
+.vd-path{min-width:0;font:12.5px/1.5 var(--mono);overflow-wrap:anywhere}
+.vd-body{padding:2px 0 12px}
+.vd-note{padding:2px 4px 6px 20px;font-size:12.5px;color:var(--ink2)}
+.vd-note.error{color:var(--badfg)}
+.vd-hunk{border-radius:8px;overflow:hidden;background:var(--soft);font:12px/1.55 var(--mono)}
+.vd-hunk + .vd-hunk{margin-top:8px}
+.vd-l{display:flex}
+.vd-l .n{flex:none;width:5ch;padding-right:8px;text-align:right;color:var(--mute2);user-select:none}
+.vd-l .s{flex:none;width:2ch;user-select:none}
+.vd-l .t{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.vd-l[data-s=add]{background:var(--okbg);color:var(--okfg)}
+.vd-l[data-s=del]{background:var(--badbg);color:var(--badfg)}
+.vd-l:is([data-s=add],[data-s=del]) .n{color:inherit}
+
+/* the mini window (js/desk.js): the whole of a window of 300 x 120 to 640 x 420, always on top of the page */
+dialog.mini{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;border:0;padding:6px 0 0;overflow:hidden;background:var(--canvas);color:var(--ink);cursor:default;user-select:none}
+dialog.mini[open]{display:flex;flex-direction:column}
+dialog.mini::backdrop{background:var(--canvas)}
+.mini > :not(.rz){zoom:var(--hub-zoom,1)}
+.mini-h{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 10px 4px 14px}
+.mini-c{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
+.mini-n{font:700 20px/1.2 var(--disp);color:var(--ink)}
+.mini-n[data-some=true]{color:var(--warnfg)}
+.mini-l{container:mini / inline-size;flex:1 1 0;min-height:0;list-style:none;margin:0;padding:0 6px 6px;overflow-y:auto;overscroll-behavior:contain}
+.mini-l button{display:flex;align-items:center;gap:8px;width:100%;min-height:26px;padding:3px 8px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.mini-l button:hover{background:var(--fill)}
+.mini-why{flex:none;max-width:45%;padding:1px 8px;border-radius:99px;background:var(--warnbg);color:var(--warnfg);font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-why:is([data-need=limit],[data-need=error]){background:var(--badbg);color:var(--badfg)}
+.mini-why[data-need=slow]{background:var(--fill);color:var(--ink2)}
+.mini-why[data-need=box]{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--bluefg)}
+/* a small one, or large words: only the sign of the state, the name has the room */
+.mini-why .ico{display:none}
+@container mini (max-width:290px){.mini-why{width:22px;padding:1px 0;font-size:0;text-align:center}.mini-why .ico{display:inline;font-size:11.5px}}
+.mini-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-ago{flex:none;color:var(--mute2);font-size:12px}
+.mini-s{flex:none;padding:2px 14px 6px;font-size:12.5px;color:var(--ink2)}
+@media (forced-colors:active){.acc-b,.pgrip::after{forced-color-adjust:none}.mini-l button,.acc-b{border:1px solid ButtonText}}
+/* ---------- History, the reader of the panel, what changed while away (js/past.js, panel-view.js, since.js, ended.js) ---------- */
+/* History takes the board's place under its own title, at the same height */
+main.shell.past-on > :not(.past,.setview){display:none!important}
+.chromebar:has(~ main.past-on) #subrow{display:none}
+main.shell.past-on{padding-top:54px}
+.past .titlerow{row-gap:10px;margin-bottom:18px}
+.past .titlerow > .btn{margin-left:auto}
+.past-part{padding:18px 20px}
+.past-bar,.past-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.past-bar{justify-content:space-between}
+.past-at{display:inline-flex;align-items:center;gap:10px;margin-left:auto}
+.past-since{flex:1 1 260px;min-width:0;margin:0;font-size:13px;color:var(--ink2)}
+.past-form input[type=text]{flex:1 1 220px;width:auto;min-width:0;max-width:520px}
+.past-say{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.past-say:has(> p:not(:empty)){margin-top:14px}
+.past-say p{flex:0 1 auto;min-width:0}
+.rd-say{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 0 4px}
+.rd-say p,.past-say p{margin:0}
+progress.rd-bar{width:min(220px,100%)}
+.past-list,.past-hits,.since-box ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.past-list{margin-top:12px}
+.past-day{margin:12px 0 2px}
+.past-day:first-child{margin-top:0}
+.past-day .sect{margin:0}
+.past-row,.since-one{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;width:100%;min-height:40px;padding:8px 12px;border:0;border-radius:12px;background:none;color:var(--ink);text-align:left;overflow-wrap:anywhere;font-size:13.5px}
+button.since-one,.past-row{cursor:pointer}
+:is(.past-row,button.since-one):hover,.past-row.on{background:var(--soft)}
+.past-row b,.since-one b{font-weight:600}
+:is(.past-row,.since-one) .muted{font-size:12px;font-variant-numeric:tabular-nums}
+.past-x{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:var(--ink2);font-size:13px;white-space:pre-line}
+.past-hits .past-x{-webkit-line-clamp:4}
+.past mark{border-radius:4px;padding:0 1px;background:rgba(255,204,0,.38);color:var(--ink)}
+.past-group{padding:12px 0 8px}
+.past-group + .past-group{border-top:1px solid var(--line)}
+.past-group > :is(.past-t,.muted){padding:0 12px}
+.past-group > .muted{font-size:12px}
+.past-t{margin:0;font:600 15px/1.3 var(--sans);letter-spacing:-.01em;overflow-wrap:anywhere}
+.past-hits{margin-top:4px}
+.past-prompt{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:6px;padding:12px 0;font-size:13px}
+.past-prompt + .past-prompt{border-top:1px solid var(--line)}
+.past-prompt p{margin:0;overflow-wrap:anywhere}
+.past-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}
+.past-a{color:var(--ink2);white-space:pre-line}
+.msg-t.rd-cut{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;max-height:9.6em;overflow:hidden}
+.md.rd-cut{max-height:none}
+.md.rd-cut :is(pre,table){max-height:7.5em;overflow:hidden}
+.msg.sought{outline:2px solid #ffb300;outline-offset:-2px}
+/* one that has ended is only read */
+.panel.ended :is(#reply-form,#quick,#panel-flag,.panel-body > h3.sec,#panel-outbox){display:none}
+.panel.ended:not(.tight) .panel-body{display:flex;flex-direction:column}
+.panel.ended:not(.tight) :is(.panel-body,.pfirst,.pabout) > *{flex:none}
+.panel.ended:not(.tight) .pfirst > .msgs{flex:1 1 0;max-height:none} /* there is nothing under them: they have the rest of the panel */
+.ended-note{flex:none;margin:0;padding:12px 16px;box-shadow:inset 0 1px 0 var(--line);font-size:13px;color:var(--ink2)}
+/* the reader lies over the panel from its head down (top: js) and moves nothing under it */
+.read-btn{display:inline-flex;align-items:center;gap:5px}
+.read-btn svg{width:14px;height:14px}
+.panel.tight .rd-w{display:none}
+.panel.tight .read-btn{padding-left:8px;padding-right:8px}
+.reader{position:absolute;z-index:2;inset:0;display:flex;flex-direction:column;background:var(--card)}
+.reader[hidden]{display:none}
+.rd-bar-row{flex:none;display:flex;padding:0 12px 8px;box-shadow:inset 0 -1px 0 var(--line)}
+.rd-seg{flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;border-radius:99px}
+.rd-seg::-webkit-scrollbar{display:none}
+.rd-seg.ovf{-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--fl,0px),#000 calc(100% - var(--fr,0px)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--fl,0px),#000 calc(100% - var(--fr,0px)),transparent)}
+.rd-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px}
+.rd-foot > .btn{flex:none}
+.rd-foot .muted{min-width:0;margin-left:auto;font-size:12px;text-align:right}
+.rd-seg .seg{width:max-content;min-width:100%}
+.rd-seg .seg-b{flex:1 1 auto;padding-left:calc(10px / var(--hub-zoom,1) / var(--hub-zoom,1));padding-right:calc(10px / var(--hub-zoom,1) / var(--hub-zoom,1))}
+.rd-body{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px 20px;font-size:13px;overflow-wrap:anywhere}
+.rd-facts{margin:0 0 8px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.rd-path{font-size:12px;color:var(--mute)}
+.rd-cutnote{margin:0 0 10px;padding:7px 12px;border-radius:12px;background:var(--soft);color:var(--ink2)}
+.rd-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.rd-list > li:not(.past-day){min-width:0;padding:8px 12px;border-radius:12px;background:var(--soft)}
+.rd-list > li[data-kind=task]{box-shadow:inset 3px 0 0 var(--blue)}
+.rd-list p{margin:3px 0 0}
+.rd-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.rd-h b{font-weight:600}
+.rd-h time{flex:none;font-size:11.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+.rd-who{min-width:0}
+.rd-list .msg-t{margin-top:5px}
+.talk-btn{flex:none}
+.ended-note,.rd-bar-row,.rd-foot,.rd-body{zoom:var(--hub-zoom,1)}
+/* what changed while away: beside the hub's own line, in the room under the title that is always kept */
+.since{position:absolute;left:0;bottom:-25px;display:flex;align-items:center;gap:4px;max-width:100%;height:18px;font-size:12.5px;line-height:18px;color:var(--ink2)}
+.since[hidden]{display:none}
+.since button{position:relative;border:0;padding:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.since button::before{content:"";position:absolute;inset:-6px -4px -7px}
+#since-go{display:flex;min-width:0;white-space:nowrap;text-align:left}
+#since-go b{display:flex;flex-wrap:wrap;flex:0 1000 auto;min-width:0;height:18px;overflow:hidden;white-space:pre;font-weight:600;color:var(--ink)}
+.since-w{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre}
+.since-box .since-at{display:none;padding:0 12px;grid-column:1 / -1}
+.since-m{flex:none;margin-left:8px;padding:0 8px;border-radius:99px;background:var(--fill);font-size:11.5px;font-weight:500}
+#since-go:hover .since-m{background:var(--ctlh);color:var(--ink)}
+#since-x{flex:none;width:20px;font-size:15px;color:var(--mute)}
+#since-x:hover{color:var(--ink)}
+.titlerow:has(.health:not([hidden])) .since{left:auto;right:0;max-width:48%}
+.titlerow:has(.since:not([hidden])) .health{max-width:48%}
+/* less room: the two lines stand one under the other, and the room for both is kept whether they say something or not */
+.titlerow:has(.health)::after{content:"";display:none;flex:1 0 100%;height:18px;margin-top:-5px}
+@container (max-width:900px){
+ .titlerow:has(.health)::after{display:block;order:9}
+ .titlerow:has(.health) .health{bottom:-7px}
+ .titlerow:has(.health,.since:not([hidden])) .health:not([hidden]){max-width:100%}
+ .titlerow:has(.health:not([hidden])) .since{left:0;right:auto;max-width:100%}
+}
+/* a phone: the line says what happened, whole; since when is the first line of the list it opens */
+@container (max-width:480px){
+ .since-w{display:none}
+}
+@media (max-width:640px){.since-box .since-at{display:block}}
+/* and with large text the operator's state keeps its words; "›" says that a press opens the list */
+@container (max-width:300px){
+ /* a warning has two lines, so it loses none of its words; the room for both is always kept */
+ .titlerow:has(.health)::after{height:36px}
+ .health{gap:5px;height:36px;align-items:flex-start}
+ .health .dot{margin-top:5px}
+ .health .h-text{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+ .ctrls .op-status{padding-left:8px;padding-right:8px;font-size:12px}
+ #since-go b{font-size:11.5px;letter-spacing:-.03em;word-spacing:-.1em}
+ .since-m{position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%)}
+ #since-go::after{content:"";flex:none;align-self:center;width:14px;height:14px;margin:0 -3px 0 -1px;background:var(--mute);clip-path:var(--ic-next-14)}
+ .since{gap:0}
+ #since-x{width:16px;text-align:right}
+}
+@media (max-width:640px){.search-box kbd{display:none}}
+.titlerow .op-status{gap:0 2px;white-space:pre}
+@media (max-width:640px){.titlerow .op-status{flex-wrap:wrap;align-content:flex-start;height:31px;padding-top:0;padding-bottom:0;line-height:31px}}
+.titlerow:has(+ .conn:not(:empty)) .since{visibility:hidden}
+.since-box{margin-bottom:18px;padding:14px 12px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px 18px}
+@media (min-width:700px){.since-box:is([data-n="2"],[data-n="4"]){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1000px){.since-box[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1500px){.since-box[data-n="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.since-box[hidden]{display:none}
+.since-box .sect{margin:0 0 2px;padding:0 12px}
+.since-box .rd-say{padding:6px 12px}
+.since-box li > .btn{margin:4px 12px}
+.since-one{min-height:0}
+/* a press opens it: the arrow at its end says so; one that has ended is quieter */
+button.since-one{position:relative;padding-right:30px}
+button.since-one::after{content:"";position:absolute;right:10px;top:50%;width:14px;height:14px;margin-top:-7px;background:var(--mute);clip-path:var(--ic-next-14)}
+button.since-one:hover::after{background:var(--ink)}
+.since-one.gone b{font-weight:500;color:var(--ink2)}
+span.since-one b{font-weight:400;color:var(--mute)}
+@media (max-width:640px){
+ main.shell.past-on{padding-top:22px}
+ .past-part{padding:14px 12px}
+ .past-seg{order:3}
+ .past-w,.rd-w{display:none}
+ .past .titlerow{row-gap:8px}
+ /* History stands beside the counts; the search, Select and New keep their row */
+ .ctrls:has(.brk) > *{order:2}
+ .ctrls:has(.brk) > #counts{order:0}
+ .ctrls:has(.brk) > #past-btn{order:1;margin-left:auto}
+ .msgs-tools{gap:8px}
+ .read-btn{padding-left:5px;padding-right:5px}
+ .panel.tight .msgs-tools{gap:5px}
+ .panel.tight .msgs-tools .btn{padding-left:7px;padding-right:7px}
+ .panel.tight .about.two{padding-left:9px;padding-right:7px}
+ .past-row,button.since-one{min-height:44px}
+ .rd-seg .seg-b{min-height:34px;padding:4px 8px}
+}
+
+/* ---------- reports: a project's page, the day, Waste, PC; read aloud (js/project.js, day.js, waste.js, pc.js, aloud.js, report-bits.js) ---------- */
+main.ushell:not([data-show=waste]) .wst,main.ushell:not([data-show=pc]) .pcs,main.ushell:is([data-show=waste],[data-show=pc]) .lim{display:none!important}
+.rp-sum{margin:16px 0 0;font-size:13.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.past-hint{margin:10px 0 0}
+.rp-list{margin-top:6px}
+.rp-p{padding:16px 0}
+.rp-p + .rp-p{border-top:1px solid var(--line)}
+.rp-t{margin:0;font:600 15px/1.35 var(--sans);letter-spacing:-.01em;overflow-wrap:anywhere}
+.rp-t .goto{font:inherit;letter-spacing:inherit;text-align:left}
+.rp-facts{margin:2px 0 0;font-size:12.5px;font-variant-numeric:tabular-nums}
+.rp-four{display:flex;flex-wrap:wrap;gap:6px 26px;margin:8px 0 0}
+.rp-four div{display:grid}
+.rp-four dt{font-size:12px;line-height:16px;color:var(--mute)}
+.rp-four dd{margin:0;font:400 18px/24px var(--disp);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.rp-p .past-list{margin:8px -12px 0}
+.rp-more{padding:4px 12px}
+.rp-live{display:grid;gap:4px;margin-top:10px;font-size:12.5px}
+.rp-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;overflow-wrap:anywhere}
+.rp-chips .rp-more{padding:0}
+.day-pick{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
+.day-name{margin:0;min-width:7.2em;font:600 16px/1.3 var(--sans);letter-spacing:-.01em;text-align:center}
+[data-v=day] .past-at{flex-wrap:wrap;gap:6px 10px}
+/* a project's page */
+.pj-s{margin-top:20px}
+.pj-s > .sect{margin:0 0 4px}
+.pj-s > p{margin:4px 0 0;font-size:13.5px}
+.pj-s > .pj-from,.pj-s > .uhow{font-size:12.5px}
+.pj-s .past-list{margin:4px -12px 0}
+.pj-recap{max-width:72ch;line-height:1.5;overflow-wrap:anywhere}
+.pj-which{padding:14px 0 4px}
+.pj-which p{margin:0 0 10px}
+.pj-names{display:flex;flex-wrap:wrap;gap:8px}
+.pj-names .btn{white-space:normal;overflow-wrap:anywhere}
+/* its name on the board leads there, and looks as it did */
+.proj-go{display:-webkit-inline-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;vertical-align:top;max-width:100%;border:0;padding:0;margin:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.proj-go:hover{color:var(--bluefg)}
+/* prompts in plain words */
+.pw-why{color:var(--ink)}
+.pw-k{font-size:12px}
+.pw-code{justify-self:stretch;padding:8px 12px;border-radius:10px;background:var(--fill);font:12px/1.5 var(--mono);white-space:pre-wrap}
+/* Waste */
+.wst .past-at,.pcs .past-at{font-size:12.5px}
+.ws-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;align-items:start;margin-bottom:12px}
+.ws-list:empty{display:none}
+.ws-p{padding:18px 20px}
+.ws-t{margin:0;font:600 15px/1.35 var(--sans);letter-spacing:-.01em}
+.ws-what{margin:4px 0 0;font-size:13px;color:var(--ink2)}
+.ws-what b{font-weight:600;color:var(--ink)}
+.ws-p .past-list{margin:10px -12px 0}
+.ws-n{font-size:13px;font-variant-numeric:tabular-nums}
+/* with them the row is full: its buttons take what they need, so the line of words stays on two lines at most */
+@media (min-width:861px){.ushell .titlerow .ctrls{flex:0 1 auto;min-width:0}}
+/* six places in the Usage tab and four in History: on a narrow screen with large text they stand in two rows of three */
+@media (max-width:640px){.use-switch{container-type:inline-size}.past > .titlerow{container-type:inline-size}}
+@container (max-width:310px){.use-switch .seg{flex-wrap:wrap;border-radius:20px}.use-switch .seg-b{flex:1 1 30%}
+ .past-seg{flex:1 1 100%;flex-wrap:wrap;border-radius:20px}.past-seg .seg-b{flex:1 1 40%}}
+/* PC */
+.pc-bar{align-items:center;justify-content:space-between}
+.pc-line{flex:1 1 260px;min-width:0;margin:0;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.pc-line[data-level=danger]{color:var(--badfg)}
+.pc-line[data-level=warn]{color:var(--warnfg)}
+.pc-say:not(:empty){margin-bottom:12px}
+.pc-sums{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pc-sum .meter{margin:2px 0 4px}
+.pc-sum[data-level=warn] .meter > i{background:var(--orange)}
+.pc-sum[data-level=danger] .meter > i{background:var(--red)}
+.pc-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 8px}
+.pc-head[hidden],.pc-list[hidden]{display:none}
+.pc-head .sect{margin:0}
+.pc-list{list-style:none;margin:0 0 12px;padding:8px}
+.pc-row,.pc-in li{display:grid;grid-template-columns:minmax(0,1fr) 72px 72px 14px;align-items:center;gap:2px 10px;width:100%;padding:8px 12px;border:0;border-radius:12px;background:none;color:var(--ink);font-size:13.5px;text-align:left}
+.pc-row{min-height:44px;cursor:pointer}
+.pc-row:hover{background:var(--soft)}
+.pc-n{display:grid;min-width:0;overflow-wrap:anywhere}
+.pc-n b{font-weight:600}
+.pc-n .muted{font-size:12px;font-variant-numeric:tabular-nums}
+.pc-v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pc-c{display:grid;font-size:14px;color:var(--mute);justify-self:center}
+.pc-row[aria-expanded=true] .pc-c{transform:rotate(180deg)}
+.pc-in{margin:0 0 8px;padding:2px 0 6px;border-radius:12px}
+.pc-in ul{list-style:none;margin:0 0 6px;padding:0}
+.pc-in li{padding:4px 12px 4px 24px;font-size:13px}
+.pc-in li b{font-weight:500}
+.pc-in > :is(p,.btn){margin:4px 24px}
+/* read aloud: Listen beside Copy; the one that reads keeps its Stop in sight */
+.msg .copy.aloud.on{opacity:1;background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--bluefg)}
+/* a phone: the parts stand in one row that breaks where it must; the buttons are always in sight, and pressed 4 px round them */
+@media (max-width:640px){.msg-h{justify-content:flex-start;gap:4px 8px}.msg-h > .msg-end{display:contents}.msg .copy:not(#_){opacity:1;min-height:24px;padding:2px 10px}}
+/* a code block's Copy in the reader is the same pill */
+.rd-body .copy{border:0;border-radius:99px;padding:1px 8px;background:var(--fill);color:var(--ink2);font-size:11px;font-weight:500;cursor:pointer}
+.rd-body .copy:hover{background:var(--ctlh);color:var(--ink)}
+@media (max-width:640px){
+ .pc-sums{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pc-sums > :last-child{grid-column:1 / -1}
+ .pc-row,.pc-in li{grid-template-columns:minmax(0,1fr) auto auto 12px;gap:2px 8px;padding-left:8px;padding-right:8px}
+ .pc-in > :is(p,.btn){margin-left:8px}
+ .day-name{min-width:0}
+ .rp-four{gap:6px 18px}
+}

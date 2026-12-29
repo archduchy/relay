@@ -1,0 +1,82 @@
+/* Hook route: Away switch and the "Waiting for your answer" cards. Tokens come from app.css. */
+.away{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mute)}
+.away[hidden],.prompts[hidden],.pr-note-row[hidden]{display:none}
+.away.on{color:var(--warnfg)}
+.away .sw:disabled{opacity:.45;cursor:default}
+
+/* turning it on (js/away.js): until when, the code, and under the buttons what the hub could check of the PC */
+.away-until{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:32px;margin-top:12px}
+.away-until select{width:auto}
+#away-says{min-height:1.45em;margin-top:6px}
+.away-ready{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.away-ready-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px}
+.away-ready-h h3{margin:0;font-size:14px;font-weight:600;color:var(--ink);text-transform:none;letter-spacing:-.01em}
+#away-sum{font-size:12.5px;color:var(--mute)}
+#away-sum.bad{color:var(--warnfg)}
+#away-items{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;font-size:13px}
+#away-items li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:9px;color:var(--ink);overflow-wrap:anywhere}
+#away-items p{margin:0;line-height:18px}
+#away-items .todo{font-size:12.5px;color:var(--mute)}
+#away-items .ico{width:18px;height:18px;border-radius:50%;background:var(--soft);color:var(--mute);font-size:11px;font-weight:700;line-height:18px;text-align:center}
+#away-items [data-ok=yes] .ico{background:var(--okbg);color:var(--okfg)}
+#away-items [data-ok=no] .ico{background:var(--warnbg);color:var(--warnfg)}
+#away-items [data-ok=wait]{color:var(--mute)}
+
+.prompts{margin:0 0 14px}
+.prompts > h2{font-size:17px;margin:0 0 14px}
+.prompts.in-panel{margin:0 0 14px}
+.prompts.in-panel > h2{font-size:13px;text-transform:none}
+.pr-list{display:flex;flex-direction:column;gap:10px}
+
+/* a waiting prompt is a soft tile with Overarch's orange "needs you" edge (05-today.css .wfneed) inside its card */
+.pr-card:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+.pr-card{background:var(--soft);border-radius:12px;padding:14px 16px;box-shadow:inset 3px 0 0 var(--orange);display:flex;flex-direction:column;gap:8px;min-width:0}
+.pr-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 10px}
+/* a card title, not a group label: undo the uppercase h3 look (Overarch .chead h3 / .wtitle) */
+.pr-title{font-size:14px;font-weight:600;margin:0;overflow-wrap:anywhere;text-transform:none;letter-spacing:-.01em;color:var(--ink)}
+.pr-meta{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--mute)}
+.pr-kind,.pr-label,.pr-hint{margin:0;font-size:12px;color:var(--mute)}
+.pr-note{margin:0;font-size:12.5px;color:var(--ink2)}
+.pr-note.warn{color:var(--warnfg)}
+.pr-pre{margin:2px 0 0;padding:8px 10px;border-radius:10px;background:var(--soft);color:var(--ink);font:12.5px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-height:none;overflow:visible}
+/* The shown text is always shown in full: no inner scrolling, nothing can sit below a fold. */
+.pr-where{margin:0;display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:var(--mute)}
+.pr-cwd{font-family:var(--mono);overflow-wrap:anywhere;min-width:0}
+.pr-actions{display:flex;flex-wrap:wrap;gap:8px}
+.pr-note-row{display:flex;flex-wrap:wrap;gap:8px}
+.pr-note-row input{flex:1 1 180px;min-width:0}
+
+.pr-q{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:4px}
+.pr-q legend{padding:0;margin-bottom:4px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.pr-qh{font-size:11px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--soft);color:var(--mute2)}
+.pr-meta .badge:not(.accent){color:var(--mute2)}
+.pr-qt{font-size:14px;color:var(--ink);overflow-wrap:anywhere;margin:0}
+/* options are Overarch's list rows (.lrow): soft on hover, the picked one tinted blue like a picked session */
+.pr-opt{display:flex;align-items:flex-start;gap:10px;min-height:31px;padding:4px 8px;margin:0 -8px;border-radius:12px;cursor:pointer;color:var(--ink);font-size:13.5px;font-weight:400;transition:background .2s var(--ease)}
+.pr-opt:hover{background:var(--soft)}
+.pr-opt:has(input:checked){background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.pr-opt-t{display:flex;flex-direction:column;min-width:0}
+.pr-opt-l{overflow-wrap:anywhere}
+.pr-opt-d{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.pr-opt input[type=radio]{-webkit-appearance:none;appearance:none;position:relative;flex:none;width:17px;height:17px;margin:1px 0 0;border:0;border-radius:50%;background:var(--fill);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent);cursor:pointer;transition:background-color .2s var(--ease)}
+.pr-opt input[type=radio]:checked{background:var(--blue);box-shadow:none}
+.pr-opt input[type=radio]::after{content:"";position:absolute;left:5.5px;top:5.5px;width:6px;height:6px;border-radius:50%;background:#fff;transform:scale(0);transition:transform .2s var(--spring)}
+.pr-opt input[type=radio]:checked::after{transform:scale(1)}
+.pr-opt input[type=radio]:not(:checked):focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+.pr-opt input[type=checkbox]{margin-top:1px}
+.pr-q > input[type=text]{margin-left:27px;width:calc(100% - 27px)}
+
+@media (pointer:coarse){
+  .pr-opt{min-height:44px;align-items:center}
+  .pr-opt input[type=radio]{width:22px;height:22px}
+  .pr-opt input[type=radio]::after{left:7px;top:7px;width:8px;height:8px}
+  .pr-q > input[type=text],.pr-note-row input{font-size:16px}
+}
+@media (max-width:640px){
+  /* the time list has its own line there: kept free, so nothing moves when it is wanted */
+}
+@media (max-width:480px){
+  .top-row .end{flex-wrap:wrap;justify-content:flex-end}
+  .pr-actions .btn{flex:1 1 auto}
+}
+@media (prefers-reduced-motion:reduce){.pr-card,.pr-card *{animation:none!important;transition:none!important}}

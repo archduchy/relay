@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Relay · Usage</title>
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/img/control-hub-icon-small.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="page-usage">
+  <svg class="lgdefs" width="0" height="0" aria-hidden="true" focusable="false"><filter id="lg" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".011 .016" numOctaves="1" seed="4" result="t"/><feGaussianBlur in="t" stdDeviation="1.5" result="tb"/><feDisplacementMap in="SourceGraphic" in2="tb" scale="14" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+  <div class="chromebar" id="chromebar">
+    <header class="top">
+      <div class="brand"><span class="wlogo" role="img" aria-label="Relay"><i class="oam"></i><i class="oaw"></i></span></div>
+      <nav class="tabs" id="tabs" aria-label="Pages">
+        <span class="lens" aria-hidden="true"></span>
+        <a href="/usage.html" aria-current="page">Usage</a>
+        <a href="/">Board</a>
+        <a href="/devices.html">Devices</a>
+        <a href="/audit.html" id="audit-link">Security log</a>
+      </nav>
+      <div class="tright"></div>
+    </header>
+  </div>
+  <main class="shell ushell">
+    <div class="titlerow">
+      <h1 id="use-title">Usage</h1>
+      <!-- "Limits | Resets | History | Tokens | Waste | PC" (js/usage-views.js): .lim, .res, .his, .tok, .wst and .pcs show with their own one -->
+      <span id="use-switch" class="use-switch"></span>
+      <!-- a limit that got close (js/usage-alert.js): it takes the place of the sentence, so nothing moves -->
+      <button id="uhealth" class="health" type="button" hidden><span class="dot" aria-hidden="true"></span><span class="h-text"></span><span class="h-more"></span></button>
+      <span class="cmp lim" title="Estimated times use the pace of the last readings and assume it stays the same. They are worked out on this PC from figures the hub already has.">How much of each plan's limits is used, and when it runs out (estimated).</span>
+      <span class="cmp res">When each limit starts over, soonest first.</span>
+      <span class="cmp his">How full each limit was, from the readings on this PC.</span>
+      <span class="cmp tok">Tokens in Claude's replies, counted by the hub itself.</span>
+      <span class="cmp wst">Sessions that used more tokens than their work needed, and what to do about it.</span>
+      <span class="cmp pcs">What the live sessions take of this PC.</span>
+      <div class="ctrls">
+        <span id="soonest" class="pill soonest lim" hidden></span>
+        <span class="badge viewonly-badge">View only</span>
+        <button id="usage-all" class="btn lim" type="button" title="Read every account's newest figure from this PC again" data-send>Refresh all</button>
+      </div>
+    </div>
+    <p id="use-status" class="status lim" role="status" aria-live="polite"></p>
+    <div id="ucards" class="ucards ustrip lim" role="group" aria-label="Plan usage per account"></div>
+    <p id="use-empty" class="empty card lim">Loading usage…</p>
+    <!-- which account next (F18): a hint, it changes nothing -->
+    <p id="use-next" class="unext lim" hidden><b id="use-next-name"></b><span id="use-next-why"></span></p>
+    <p class="uhow lim">For newer figures, right-click that account's Claude icon by the clock. Its app then records usage every 15 minutes for a day. The main account has no such record.</p>
+    <section class="res" aria-label="Reset calendar">
+      <p id="rs-empty" class="empty card">Loading resets…</p>
+      <div id="rs-table" class="table-wrap rs-table" role="region" aria-label="Reset calendar" tabindex="0" hidden></div>
+      <p id="rs-note" class="uhow" hidden></p>
+    </section>
+    <section class="his" aria-label="Usage history">
+      <div id="hs-bar" class="hs-bar"></div>
+      <p id="hs-status" class="status" role="status" aria-live="polite"></p>
+      <p id="hs-empty" class="empty card">Loading history…</p>
+      <h2 id="hs-cap" class="sr" aria-live="polite"></h2>
+      <div id="hs-chart" class="card hs-chart" role="group" aria-labelledby="hs-cap" hidden></div>
+      <div id="hs-table" class="table-wrap hs-table" role="region" aria-labelledby="hs-cap" tabindex="0" hidden></div>
+      <p id="hs-note" class="uhow" hidden></p>
+    </section>
+    <section class="tok" aria-label="Token count">
+      <div id="tk-bar" class="tk-bar"></div>
+      <p id="tk-status" class="status" role="status" aria-live="polite"></p>
+      <div id="tk-prog" class="tk-prog" hidden>
+        <p id="tk-ptext"></p>
+        <div id="tk-meter" class="meter" role="progressbar" aria-label="First count" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      </div>
+      <div id="tk-sums" class="tk-sums" hidden></div>
+      <p id="tk-empty" class="empty card">Loading tokens…</p>
+      <h2 id="tk-cap" class="sr" aria-live="polite"></h2>
+      <div id="tk-table" class="table-wrap tk-table" role="region" aria-labelledby="tk-cap" tabindex="0" hidden></div>
+      <p id="tk-note" class="uhow" hidden></p>
+    </section>
+    <section class="wst" aria-label="Where tokens are wasted"><div id="ws-body"></div></section>
+    <section class="pcs" aria-label="What slows this PC"><div id="pc-body"></div></section>
+  </main>
+  <script type="module" src="/js/usage.js" blocking="render"></script>
+</body>
+</html>
