@@ -20,9 +20,9 @@ export async function freePort(from, to) {
 
 const FROM = 4410 + (Number(process.env.HUB_UI_OFFSET) || 0) + 3 * (Number(process.env.HUB_UI_LANE) || 0); // HUB_UI_OFFSET=10: ports from 4420 (and 9420), beside another run
 const HISTORIES = () => ({ at: Date.now(), projects: [
-  { project: 'RPG Game', files: 412, bytes: 3.1e9, oldestAt: Date.now() - 80 * 86400000, newestAt: Date.now() },
+  { project: 'Sample Game', files: 412, bytes: 3.1e9, oldestAt: Date.now() - 80 * 86400000, newestAt: Date.now() },
   { project: '<b>shop</b> ' + WORD, files: 3, bytes: 5.2e6, oldestAt: Date.now() - 9 * 86400000, newestAt: Date.now() - 86400000 },
-], largest: [{ project: 'RPG Game', title: '<img src=x onerror=window.__pwn=1> ' + LONG, bytes: 2.4e8, lastAt: Date.now() - 3600000 }, { project: 'RPG Game', title: 'Session 4', bytes: 9000, lastAt: Date.now() - 7200000 }] });
+], largest: [{ project: 'Sample Game', title: '<img src=x onerror=window.__pwn=1> ' + LONG, bytes: 2.4e8, lastAt: Date.now() - 3600000 }, { project: 'Sample Game', title: 'Session 4', bytes: 9000, lastAt: Date.now() - 7200000 }] });
 const uid = (i) => '00000000-0000-4000-8000-' + String(i).padStart(12, '0');
 const ACC = ['main', 'account2', 'account3', 'account4', 'account5'];
 const LABEL = (a) => (a === 'main' ? 'Main account' : 'Account ' + a.slice(7));

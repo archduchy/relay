@@ -2236,7 +2236,7 @@ for (const [w, theme] of [[375, 'light'], [1280, 'dark']]) def('G40@' + w, 'hist
   await click(p, 'document.querySelector(".sizes-card .btn")'); await sleep(300); const busy = await p.eval('document.querySelector(".sizes-card").innerText'); await p.waitFor('!document.querySelector(".sizes").hidden'); await sleep(150);
   await p.eval('document.querySelector(".sizes-card").scrollIntoView({block:"center"})'); if (SHOTS) await p.shot(SHOTS + '/G40-' + w + '-' + theme + '.png');
   const r = await p.eval('({t:document.querySelector(".sizes-card").innerText,html:document.querySelectorAll(".sizes b b,.sizes img").length+(window.__pwn||0),over:[...document.querySelectorAll(".sizes-card *")].filter(n=>n.scrollWidth>n.clientWidth+1&&getComputedStyle(n).display!=="inline").length,page:document.documentElement.scrollWidth-innerWidth})');
-  return [asked === 0 && /Counting/.test(busy) && /3\.1 GB in 415 files/.test(r.t) && /RPG Game/.test(r.t) && /240 MB/.test(r.t) && /<img src=x/.test(r.t) && /cannot delete/.test(r.t) && !r.html && !r.over && r.page <= 0, { asked, r: { ...r, t: r.t.slice(0, 140) } }];
+  return [asked === 0 && /Counting/.test(busy) && /3\.1 GB in 415 files/.test(r.t) && /Sample Game/.test(r.t) && /240 MB/.test(r.t) && /<img src=x/.test(r.t) && /cannot delete/.test(r.t) && !r.html && !r.over && r.page <= 0, { asked, r: { ...r, t: r.t.slice(0, 140) } }];
 });
 def('G40@old', 'a hub that cannot count says so and the button works again', async ({ open }) => {
   const p = await open('/', SET()); await openSet(p); await rule(p, { m: 'GET', has: '/api/histories', status: 404, body: { error: 'not_found' } }); await click(p, 'document.querySelector(".sizes-card .btn")');
