@@ -33,7 +33,7 @@ test('config: versions live in <project>/backups/versions and the real project i
 test('paths: only fixed roots, no traversal, no caches', () => {
   for (const ok of ['src/cli.js', 'package.json', 'ControlHub.pyw', 'CLAUDE.md', 'public/js/util.js', 'logo/png/a b.png']) assert.ok(validRel(ok), ok);
   for (const no of ['../x', 'src/../data/secret.key', 'data/secret.key', 'backups/x/a.js', 'src\\cli.js', '/src/cli.js', 'src//a', 'C:/x',
-    'desktop/__pycache__/a.pyc', 'desktop/a.pyc', 'desktop/.webview/x', 'src/node_modules/a.js', 'HANDOFF.md', 'SRC/cli.js', 'src/a.', 'src/ a', 'src', '', 'src/a:b', 'src/a\u0000b']) {
+    'desktop/__pycache__/a.pyc', 'desktop/a.pyc', 'desktop/.webview/x', 'desktop/.window/x', 'src/node_modules/a.js', 'HANDOFF.md', 'SRC/cli.js', 'src/a.', 'src/ a', 'src', '', 'src/a:b', 'src/a\u0000b']) {
     assert.equal(validRel(no), false, no);
   }
   assert.deepEqual(needsOf(['docs/a.md', 'public/x.js', 'src/a.js', 'desktop/a.py']), ['reload', 'hub_restart', 'app_restart']);
@@ -47,7 +47,7 @@ test('paths: only fixed roots, no traversal, no caches', () => {
 test('a backup holds the code and never data, backups, caches, other files or what a link points to', (t) => {
   const p = tempProject(t, {
     'data/secret.key': 'SECRET', 'data/audit.log': 'log', 'backups/2026-12-20-motion/CLAUDE.md': 'hand copy',
-    'desktop/__pycache__/hub_app.cpython-310.pyc': 'x', 'desktop/stray.pyc': 'x', 'data/desktop/.webview/x': 'x',
+    'desktop/__pycache__/hub_app.cpython-310.pyc': 'x', 'desktop/stray.pyc': 'x', 'data/desktop/.webview/x': 'x', 'desktop/.window/Preferences': 'x',
     'src/node_modules/m/index.js': 'x', 'HANDOFF.md': 'notes', 'other.txt': 'x', 'CLAUDE.md': '# hub',
   });
   const outside = path.join(p.dir, 'outside');

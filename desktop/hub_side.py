@@ -1,9 +1,9 @@
 """Hub helpers for the Control Hub desktop app (hub_app.py): start the hub if needed, prove the listener is our hub,
-sign a pywebview window in, stop only what we started.
+sign the window in, stop only what we started.
 
 Standard library only. No side effects at import. Port 4317, or HUB_PORT; data folder `data`, or HUB_DATA_DIR (both as
 the hub's own src/config.js reads them). No function raises into the caller. Nothing here prints, logs or stores the
-sign-in code. Only `hub.pid` (a process id and port, no secret) is read from the data folder.
+sign-in code, nor the sign-in itself: the window's cookie lives in memory only (login field `window`). Only `hub.pid` (a process id and port, no secret) is read from the data folder.
 """
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ _OURS: dict = {"proc": None}  # the hub process this module started in this run,
 _START = threading.Lock()  # prestart and ensure_hub never start two
 # how often a sign-in code was fetched / the hub was verified / a page left a script call unanswered (self-test)
 _STATS: dict = {"codes": 0, "verify": 0, "timeouts": 0}
+LAST: dict = {"why": ""}
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
 
 
@@ -391,14 +392,15 @@ class Job:
 
 
 def _code(env: dict | None) -> str | None:
-    """The current 7-digit code from the hub's own CLI. Kept only in a local variable."""
+    """A 7-digit code nobody has used yet, from the hub's own CLI: when this step's was already used (the window was opened
+    twice within 30 seconds) it waits for the next one, so the hub never counts a wrong try. Kept only in a local variable."""
     try:
         node = _node()
         if not node:
             return None
         _STATS["codes"] += 1
-        r = subprocess.run([node, "src/cli.js", "code", "--once"], cwd=HUB_ROOT, env=env or os.environ.copy(),
-                           capture_output=True, text=True, timeout=25, creationflags=_NO_WINDOW)
+        r = subprocess.run([node, "src/cli.js", "code", "--once", "--unused"], cwd=HUB_ROOT, env=env or os.environ.copy(),
+                           capture_output=True, text=True, timeout=95, creationflags=_NO_WINDOW)
         c = (r.stdout or "").strip()
         return c if re.fullmatch(r"\d{7}", c) else None
     except Exception:
@@ -406,19 +408,18 @@ def _code(env: dict | None) -> str | None:
 
 
 # Each script sets window[KEY] when done; Python polls it. No eval inside, so the hub's CSP allows them.
-_STATE_JS = """(async()=>{const r={};try{const s=await(await fetch('/api/auth/state',{credentials:'same-origin',cache:'no-store',
-headers:{Accept:'application/json'}})).json();r.state=s.authenticated?'in':s.pending?'pending':s.lockedForSec>0?'locked':'out';
+_STATE_JS = """(async()=>{const r={};try{const a=await fetch('/api/auth/state',{credentials:'same-origin',cache:'no-store',
+headers:{Accept:'application/json'}}),s=await a.json();r.knows=a.headers.get('X-Hub-Window')==='1';r.state=s.authenticated?'in':s.pending?'pending':s.lockedForSec>0?'locked':'out';
 r.expired=!!s.expired;r.csrf=s.csrfToken||''}catch(e){r.state='error'}window.KEY=r})();0"""
 _LOGIN_JS = """(async()=>{const r={};try{const h={Accept:'application/json','Content-Type':'application/json'};if(CSRF)h['X-CSRF-Token']=CSRF;
 const res=await fetch('/api/auth/login',{method:'POST',credentials:'same-origin',cache:'no-store',headers:h,
-body:JSON.stringify({code:CODE,deviceName:NAME,remember:true})});r.status=res.status}catch(e){r.status=0}window.KEY=r})();0"""
+body:JSON.stringify({code:CODE,deviceName:NAME,remember:true,window:true})});r.status=res.status}catch(e){r.status=0}window.KEY=r})();0"""
 
 
 def _run(window, js: str, wait: float = 10.0):
-    """run_js when the window has it (no eval: works under the hub's CSP); else evaluate_js. Never waits longer than
-    `wait` s: pywebview's own call has no limit and never returns when the page process dies while it is pending."""
-    fn = getattr(window, "run_js", None) or getattr(window, "evaluate_js")
-    box: dict = {}
+    """The value of `js` in the page (window.run_js: no eval, so it works under the hub's CSP). Never waits longer than
+    `wait` s, also when the page process dies while the call is pending."""
+    fn, box = window.run_js, {}
 
     def go():
         try:
@@ -451,6 +452,17 @@ def _page(window, js: str, wait: float = 10.0):
 def sign_in(window, retries: int = 2, env: dict | None = None, device_name: str = DEVICE_NAME,
             only_expired: bool = False, page: str = START_PAGE) -> bool:
     'Sign a window that shows a hub page in as device `device_name` (remember on), then show the tab `page`.'
+    LAST["why"] = ""
+    ok = _sign_in(window, retries, env, device_name, only_expired, page)
+    if not ok:
+        try:
+            _run(window, "if(location.pathname==='/login.html'&&location.hash==='#window')location.hash='';0")
+        except Exception:
+            pass
+    return ok
+
+
+def _sign_in(window, retries: int, env: dict | None, device_name: str, only_expired: bool, page: str) -> bool:
     try:
         for attempt in range(retries + 1):
             if not verify_hub(env)["ok"]:
@@ -462,6 +474,9 @@ def sign_in(window, retries: int = 2, env: dict | None = None, device_name: str 
             if st.get("state") != "out":  # pending, locked or unreachable: leave the page as it is
                 return False
             if only_expired and not st.get("expired"):
+                return False
+            if st.get("knows") is not True:
+                LAST["why"] = "old hub"
                 return False
             if not verify_hub(env)["ok"]:
                 return False

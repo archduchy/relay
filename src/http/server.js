@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { dataPath } from '../config.js';
 import { ensureDataDir, loadOrCreateKey, writeNewKey } from '../auth/secretstore.js';
 import { TotpVerifier } from '../auth/totp.js';
-import { DeviceStore, DEVICE_ID_RE, ROLES, roleOf, roleAllows, isLockMinutes, isLoopback } from '../auth/devices.js';
+import { DeviceStore, DEVICE_ID_RE, ROLES, roleOf, roleAllows, isLockMinutes, isLoopback, DESKTOP_NAME } from '../auth/devices.js';
 import { LoginThrottle } from '../auth/ratelimit.js';
 import { AuditLog } from '../auth/audit.js';
 import { Outbox, RESULT_STATUSES } from '../outbox.js';
@@ -412,16 +412,18 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
   const ID = { id: DEVICE_ID_RE };
   const SID = { id: SESSION_ID_RE };
 
+  // X-Hub-Window: this hub knows the login field `window` (its cookie stays in memory). The desktop app types no code without it.
+  const WINDOW_SAFE = { 'X-Hub-Window': '1' };
   api.add('GET', '/api/auth/state', { auth: 'none', whileLocked: true }, async (ctx) => {
     const d = ctx.device;
     if (!d) {
       const lock = throttle.check(ctx.ip);
       // expired: this window's own sign-in ran out by itself, so the desktop app may sign itself in again (never after a log-out)
       const ran = devices.ranOut(readSessionToken(ctx.req.headers.cookie)) ? { expired: true } : {};
-      return [200, lock.locked ? { authenticated: false, lockedForSec: lock.retryAfterSec, ...ran } : { authenticated: false, ...ran }];
+      return [200, lock.locked ? { authenticated: false, lockedForSec: lock.retryAfterSec, ...ran } : { authenticated: false, ...ran }, WINDOW_SAFE];
     }
-    if (d.pending) return [200, { authenticated: false, pending: true, csrfToken: csrfToken(csrfKey, d.id) }];
-    return [200, { authenticated: true, ...(lockedNow(d, ctx.ip) ? { locked: true } : {}), device: brief(d), csrfToken: csrfToken(csrfKey, d.id) }];
+    if (d.pending) return [200, { authenticated: false, pending: true, csrfToken: csrfToken(csrfKey, d.id) }, WINDOW_SAFE];
+    return [200, { authenticated: true, ...(lockedNow(d, ctx.ip) ? { locked: true } : {}), device: brief(d), csrfToken: csrfToken(csrfKey, d.id) }, WINDOW_SAFE];
   });
 
   api.add('POST', '/api/auth/login', { auth: 'none' }, async (ctx) => {
@@ -435,8 +437,12 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
       }
       const body = await ctx.body();
       const name = cleanName(body.deviceName, L.deviceNameChars);
-      if (body.remember !== undefined && typeof body.remember !== 'boolean') throw bad();
+      for (const k of ['remember', 'window']) if (body[k] !== undefined && typeof body[k] !== 'boolean') throw bad();
       const remember = body.remember === true;
+      // the hub's own window: its cookie stays in memory, so it signs in at every start and takes its device up again, also
+      // after a sign-in by hand in it (whatever name the form sent: under another one it would be a second, lockable device)
+      const inWindow = body.window === true;
+      const own = inWindow && isLoopback(ctx.ip);
       // One attempt at a time: check → verify → record, with the lock checked again right before the code.
       const outcome = await serialLogin(() => {
         const lockNow = throttle.check(ctx.ip);
@@ -450,11 +456,13 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
           return { denied: true };
         }
         throttle.success(ctx.ip);
-        if (ctx.device && devices.get(ctx.device.id)) {
+        const again = own ? devices.desktopDevice() : null;
+        if (ctx.device && devices.get(ctx.device.id) && ctx.device.id !== (again && again.id)) {
           devices.revoke(ctx.device.id);
           audit.append('device_revoked', { deviceId: ctx.device.id, ip: ctx.ip, detail: { reason: 'replaced_by_new_sign_in' } });
         }
-        return devices.create({ name, ip: ctx.ip, userAgent: ctx.userAgent, remember, loopback: isLoopback(ctx.ip) });
+        if (again) return devices.renew(again.id, { ip: ctx.ip, userAgent: ctx.userAgent, remember });
+        return devices.create({ name: own ? DESKTOP_NAME : name, ip: ctx.ip, userAgent: ctx.userAgent, remember, loopback: isLoopback(ctx.ip), desktop: own });
       });
       if (outcome.locked) {
         await pad();
@@ -468,15 +476,15 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
         await pad();
         return [401, { error: 'denied' }];
       }
-      const { device, token, dropped } = outcome;
+      const { device, token, dropped, replaced } = outcome;
       if (dropped) audit.append('device_revoked', { deviceId: device.id, ip: ctx.ip, detail: { target: dropped.id, name: dropped.name, reason: 'too_many_devices' } });
       // logged before the answer is held back (pad): a stop in between saved the device but lost its line
       if (device.pending) audit.append('device_pending', { deviceId: device.id, ip: ctx.ip, detail: { name: device.name } });
-      else audit.append('login_ok', { deviceId: device.id, ip: ctx.ip, detail: { name: device.name, role: device.role, remember } });
+      else audit.append('login_ok', { deviceId: device.id, ip: ctx.ip, detail: { name: device.name, role: device.role, remember, ...(replaced ? { renewed: true, replaced } : {}) } });
       awayNeedsControl(); // a sign-in may have replaced the last control device
       // the cookie outlives the device by a day: a browser that dropped it at the same moment could not be told
       // `expired: true`. How long a device is accepted is decided by devices.js alone, never by the cookie
-      const cookie = sessionCookie(token, { remember, maxAgeSec: config.devices.absoluteMs / 1000 + 86400, tls });
+      const cookie = sessionCookie(token, { remember: remember && !inWindow, maxAgeSec: config.devices.absoluteMs / 1000 + 86400, tls });
       await pad();
       if (device.pending) return [202, { pending: true }, { 'Set-Cookie': cookie }];
       return [200, { device: brief(device), csrfToken: csrfToken(csrfKey, device.id) }, { 'Set-Cookie': cookie }];

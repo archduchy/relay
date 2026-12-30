@@ -134,8 +134,8 @@ export async function startHub(t, { overrides = {}, sessions = stubSessions(), n
   }
 
   /** Create a device directly in the store with the given role. */
-  function makeDevice(role = 'control', name = 'Made') {
-    const { device, token } = hub.devices.create({ name, ip: '127.0.0.1', userAgent: 'test', remember: true, loopback: true });
+  function makeDevice(role = 'control', name = 'Made', desktop = false) {
+    const { device, token } = hub.devices.create({ name, ip: '127.0.0.1', userAgent: 'test', remember: true, loopback: true, desktop });
     hub.devices.setRole(device.id, role);
     return { id: device.id, cookie: `hub_session=${token}`, csrf: csrfToken(hub.csrfKey, device.id) };
   }

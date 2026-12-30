@@ -6,7 +6,7 @@ export const VERSION_ID_RE = /^\d{8}-\d{6}-[0-9a-f]{4}$/;
 export const ROOT_DIRS = ['public', 'src', 'desktop', 'docs', 'test', 'logo'];
 export const ROOT_FILES = ['package.json', 'ControlHub.pyw', 'CLAUDE.md'];
 export const KINDS = new Set(['manual', 'auto', 'pre-revert']);
-const SKIP_DIRS = new Set(['__pycache__', '.webview', 'node_modules', '.git', 'data', 'backups', '.pytest_cache']);
+const SKIP_DIRS = new Set(['__pycache__', '.window', '.webview', 'node_modules', '.git', 'data', 'backups', '.pytest_cache']);
 const TEMP_RE = /\.hub-restore-[0-9a-f]{8}$/;
 const SKIP_FILE = /(\.py[co]$|^~\$|\.hub-restore-[0-9a-f]{8}$|^desktop\.ini$|^thumbs\.db$|^\.ds_store$)/i;
 const SEG_RE = /^[A-Za-z0-9_ .()+,@&'=#~!-]{1,128}$/;

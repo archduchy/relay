@@ -107,7 +107,7 @@ def frame_plan(t_ms: float, dur: float, ready_at: float | None, have_new: bool, 
 
 
 class Run:
-    """The state of one switch (pure bookkeeping; the stage thread drives it). seq ties it to hub_app.py's _FS seq."""
+    """The state of one switch (pure bookkeeping; the stage thread drives it). seq ties it to the window's own count (kit/suitewin.py, full.seq)."""
 
     def __init__(self, seq: int, r0, anim: bool = True, now: float | None = None):
         self.seq, self.r0, self.r1, self.anim = seq, tuple(r0), None, anim
@@ -155,7 +155,7 @@ class Run:
 
 # ---------------------------------------------------------------------------------------------- Win32 (the stage)
 def _api():
-    """Private user32/gdi32/dwmapi handles with full signatures (never the shared windll ones: pywebview uses those)."""
+    """Private user32/gdi32/dwmapi handles with full signatures (never the shared windll ones: other code sets its own there)."""
     a = getattr(_api, "ns", None)
     if a is not None:
         return a
@@ -281,7 +281,7 @@ def union_rect(a, b) -> tuple | None:
 
 
 def dpi_path(system: int, monitors) -> str:
-    """Which path a switch takes (review 2026-12-20, finding 5): pywebview is only system-DPI-aware, so on a monitor
+    """Which path a switch takes (review 2026-12-20, finding 5): the app is only system-DPI-aware, so on a monitor
     whose scaling differs from the system's the pictures would be mis-sized; then the cloak alone, as with
     HUB_STAGE=0. 'stage', or 'cloak: ...' with the reason."""
     ms = [int(m) for m in (monitors or []) if m]
@@ -386,10 +386,10 @@ def snapshot(h: int, client: bool = True, size=None) -> tuple[Picture | None, fl
 
 class Stage:
     """The stage thread: owns the stage window S, the two picture windows and their thumbnails, and runs the morph.
-    on_end(seq): called on the stage thread when the hand-over picture covers the new rect at scale 1; hub_app.py posts to
-    its UI thread, which uncloaks the window, puts the taskbar right and calls handed(seq).
+    on_end(seq): called on the stage thread when the hand-over picture covers the new rect at scale 1; the kit then
+    shows the window, puts the taskbar right and calls handed(seq).
     taskbar_over(): is the taskbar above the app (full screen only); checked before the stage goes.
-    reveal(seq): show the real window now (hub_app.py's _fs_reveal); called when the hand-over is not taken in time, so a
+    reveal(seq): show the real window now (the kit's reveal); called when the hand-over is not taken in time, so a
     busy UI thread never leaves the app invisible after the stage has gone (review 2026-12-20, finding 1).
 
     One thread owns the run's state (review finding 2): the stage thread changes it inside self.lock (an RLock: the
@@ -835,14 +835,14 @@ class Stage:
         self.run, self.hand, self.handed_at = None, None, None
 
     def _abort(self, why: str):
-        """Last resort: the real window is shown (hub_app.py's reveal) and the stage goes, whatever state it is in."""
+        """Last resort: the real window is shown (the kit's reveal) and the stage goes, whatever state it is in."""
         if self.run is not None and self.hand is None:
             seq = self.run.seq
             self.hand, self.handed_at, self.hand_flushes = (seq, time.perf_counter()), None, 0
             self.run = None
             self._ev("abort", why=why)
             try:
-                self.on_end(seq)  # hub_app.py reveals; handed() follows
+                self.on_end(seq)  # the kit reveals; handed() follows
             except Exception:  # noqa: BLE001
                 self._finish(why)
             return
@@ -853,7 +853,7 @@ class Stage:
         self.P_old, self.P_new = self.P_new, self.P_old
         self.T_old, self.T_new = self.T_new, self.T_old
 
-    # ---- called from hub_app.py
+    # ---- called from kit/suitewin.py
     def begin(self, app: int, seq: int, why: str) -> bool:
         """UI thread, just before the cloak. Fresh: picture of the app now, stage up on the old rect, one composition.
         During a run: re-aim it (no waiting). False: no stage (the cloak alone)."""
@@ -980,7 +980,7 @@ class Stage:
         self._wake()
 
     def revealed(self, seq: int, why: str) -> None:
-        """Any thread: hub_app.py showed the window by itself (its timer): the stage goes two compositions later."""
+        """Any thread: the kit showed the window by itself (its timer): the stage goes two compositions later."""
         if why == "stage":
             return
         with self.lock:
@@ -1001,7 +1001,7 @@ class Stage:
 
     def cancel(self, why: str) -> bool:
         """UI thread: the stage goes now, whatever state it is in (minimize or close during a morph; review finding 8).
-        hub_app.py shows the real window first. True when a run or hand-over was ended."""
+        The kit shows the real window first. True when a run or hand-over was ended."""
         if not (self.ok and self.tid) or (self.run is None and self.hand is None and not self.shown):
             return False
 

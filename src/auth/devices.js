@@ -9,7 +9,7 @@ export const DEVICE_ID_RE = /^[A-Za-z0-9_-]{16}$/;
 export const ROLES = new Set(['view', 'answer', 'control']); // each may do what the ones before it may
 const LEVELS = [...ROLES];
 export const LOCK_MINUTES_MAX = 240;
-// The hub's own window signs itself in under this name (desktop/hub_side.py), so a screen lock on it would open itself.
+// The name of the hub's own window. It signs itself in (desktop/hub_side.py), so a screen lock on it would open itself.
 export const DESKTOP_NAME = 'Desktop app';
 
 /** A role as it counts: anything that is not one of the three is `view`. */
@@ -19,6 +19,8 @@ export const roleOf = (v) => (ROLES.has(v) ? v : 'view');
 export function roleAllows(role, need) {
   return ROLES.has(need) && LEVELS.indexOf(roleOf(role)) >= LEVELS.indexOf(need);
 }
+
+const IN_USE_MS = 5 * 60 * 1000; // a sign-in seen this lately was still in use when another took its place
 
 export const isLockMinutes = (v) => Number.isInteger(v) && v >= 1 && v <= LOCK_MINUTES_MAX;
 
@@ -113,8 +115,11 @@ export class DeviceStore {
     return Math.min(d.lastSeenAt + idle, d.createdAt + this.opts.absoluteMs);
   }
 
-  /** Create a device after a valid code. Returns { device, token, dropped } (dropped: the device signed out to make room, or null). */
-  create({ name, ip, userAgent, remember, loopback }) {
+  /**
+   * Create a device after a valid code. Returns { device, token, dropped } (dropped: the device signed out to make room, or null).
+   * `desktop`: the sign-in came from the hub's own window. It counts on this PC only, and no name ever sets it.
+   */
+  create({ name, ip, userAgent, remember, loopback, desktop = false }) {
     const now = this.now();
     // Make room: drop expired devices, then refuse if still full.
     this.purgeExpired();
@@ -140,7 +145,7 @@ export class DeviceStore {
       lastIp: ip,
       userAgent,
       remember: Boolean(remember),
-      desktop: name === DESKTOP_NAME && Boolean(loopback),
+      desktop: desktop === true && Boolean(loopback),
       lockMinutes: null, // screen lock: minutes without use, null = off
       activeAt: now, // last use the page reported, the sign-in or the last unlock
       lockedAt: null, // set while the screen is locked, kept across restarts
@@ -150,6 +155,29 @@ export class DeviceStore {
     this.byHash.set(d.tokenHash, id);
     this.save();
     return { device: d, token, dropped };
+  }
+
+  /** The hub's own window's device: the one used last, or null. Signed out (here or by another device) it is gone. */
+  desktopDevice() {
+    this.purgeExpired();
+    return [...this.devices.values()].filter((d) => d.desktop && !d.pending).sort((a, b) => b.lastSeenAt - a.lastSeenAt)[0] || null;
+  }
+
+  /**
+   * A valid code from the hub's own window, which keeps its token in memory only: the same device goes on with a new
+   * token (the old one is refused from now on). Its id, name and role stay, so replies meant for later stay too.
+   * `replaced`: 'in use' when the sign-in it takes the place of was used in the last 5 minutes, else 'idle'.
+   */
+  renew(id, { ip, userAgent, remember }) {
+    const d = this.devices.get(id);
+    const now = this.now();
+    const token = crypto.randomBytes(32).toString('base64url');
+    const replaced = now - d.lastSeenAt < IN_USE_MS ? 'in use' : 'idle';
+    this.byHash.delete(d.tokenHash);
+    Object.assign(d, { tokenHash: hashToken(token), createdAt: now, lastSeenAt: now, lastWrittenAt: now, activeAt: now, lastIp: ip, userAgent, remember: Boolean(remember) });
+    this.byHash.set(d.tokenHash, id);
+    this.save();
+    return { device: d, token, dropped: null, replaced };
   }
 
   /** Look up a device by cookie token; enforces expiry and refreshes last-seen (a page's `background` read is nobody's activity: only its address and browser are kept). */

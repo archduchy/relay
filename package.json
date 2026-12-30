@@ -1,6 +1,6 @@
 {
   "name": "claude-control-hub",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Relay: a local-only hub for Claude Code sessions on this PC.",

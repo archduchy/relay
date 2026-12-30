@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Hub commands: start | stop | code [--once] | lock | approve [deviceId] | wait
+// Hub commands: start | stop | code [--once [--unused]] | lock | approve [deviceId] | wait
 //               result <id> <delivered|held|failed> [detail...] | chat <text...>
 //               backup [label...] | backups | revert <id>   (code versions, src/backups.js)
 import fs from 'node:fs';
@@ -235,9 +235,23 @@ function loadSecretForDisplay() {
   return loadOrCreateKey(dataPath(config, 'secret'), config.totp.secretBytes);
 }
 
-function cmdCode(args) {
+/** The step of the code used last, as the hub wrote it down. Only reads: a damaged file is the hub's to deal with. */
+function lastUsedStep() {
+  try {
+    const step = JSON.parse(fs.readFileSync(dataPath(config, 'devices'), 'utf8')).totpLastStep;
+    return Number.isInteger(step) ? step : -1;
+  } catch {
+    return -1;
+  }
+}
+
+async function cmdCode(args) {
   const opts = { digits: config.totp.digits, stepSec: config.totp.stepSec, algorithm: config.totp.algorithm };
   if (args.includes('--once')) {
+    // --unused (the hub's own window): a code works once, so when this one was used already it waits for the next.
+    // Further ahead than that the clock was put back: no code can be right then, and the hub says so itself.
+    const step = config.totp.stepSec * 1000, ahead = lastUsedStep() - Math.floor(Date.now() / step);
+    if (args.includes('--unused') && (ahead === 0 || ahead === 1)) await sleep((lastUsedStep() + 1) * step - Date.now() + 50);
     console.log(totpAt(loadSecretForDisplay(), Date.now(), opts));
     return;
   }
@@ -569,7 +583,7 @@ const commands = {
   revert: cmdRevert,
 };
 if (!commands[cmd]) {
-  console.error('usage: node src/cli.js start | stop | code [--once] | lock | approve [deviceId] | wait | result <id> <delivered|held|failed> [detail...] | chat <text...> | usage <account> (JSON on stdin) | backup [label...] | backups | revert <id>');
+  console.error('usage: node src/cli.js start | stop | code [--once [--unused]] | lock | approve [deviceId] | wait | result <id> <delivered|held|failed> [detail...] | chat <text...> | usage <account> (JSON on stdin) | backup [label...] | backups | revert <id>');
   process.exitCode = 1;
 } else {
   Promise.resolve(commands[cmd](rest)).catch((err) => {

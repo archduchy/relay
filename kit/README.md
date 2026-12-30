@@ -69,13 +69,14 @@ Stays here: `sync.py`, `test_winmotion.py`, `logo.py`, `check/` (`compare.mjs`: 
 --ic-calendar | --ic-clock)`. Another icon: a line in `make-lucide.mjs`, run it, copy the result here. Never draw one by hand.
 
 Messages: `win_state`, `win_min`, `win_zoom`, `win_close`, `win_fullscreen` (no arguments), `win_drag(edge)`,
-`win_frame(width, height, full)`, `win_theme("dark" | "light")`, `win_motion(true | false)`. Nothing else is added.
+`win_frame(width, height, full)`, `win_theme("dark" | "light")`, `win_motion(true | false)`. Nothing else is added,
+unless the app asks for parts (`TAKE-IN.md` in short, `shell/README.md`, "Parts", in full; per app `for-<app>.md`).
 
 ## Suite, in short
 
 | Call | Does |
 |---|---|
-| `init({cards, onSettings, beforeClose})` | builds the bar and Settings. `cards`: functions giving `Suite.card(...)` nodes; `beforeClose` is awaited (3 s at most) before the red button closes |
+| `init({cards, onSettings, beforeClose, keys, back, settingsKey, search, slash})` | the last five: `shell/README.md`, "Parts". Builds the bar and Settings. `cards`: functions giving `Suite.card(...)` nodes; `beforeClose` is awaited (3 s at most) before the red button closes |
 | `card(title, nodes)`, `row(label, control, hint)` | parts of a Settings page |
 | `settings(on)`, `busy()` | open or close Settings; true while a menu, a dialog or Settings is open: the app's own keys should rest then |
 | `call(name, ...args)`, `ready(run)` | the Python side; `call` gives `null` on any failure and after 15 s; `callLong(name, ...args)` has no limit |
@@ -89,6 +90,7 @@ Messages: `win_state`, `win_min`, `win_zoom`, `win_close`, `win_fullscreen` (no 
 | `outline(node, fromRect, back)` | the base of all of these: a panel opening out of a rect, or going back into it |
 | `pick(group, button)`, `seg(choices, value, run, label)`, `toggle(on, run, label)` | the lens in `.tabs` and `.seg`, a new segmented control, a switch |
 | `when(seconds)` | a date as `2026-12-22 5:31 PM` (`when(seconds, true)` with seconds) |
+| `keys()`, `keyList()`, `keep(name, value)`, `kept(name, known)`, `dragOut(node, ids)` | parts an app asks for: `shell/README.md`, "Parts" |
 | `arrow()` | the double arrow at the end of a button that opens a list of choices (`btn.append(Suite.arrow())`), as a `<select>` has it; the single `down` is only for something that folds open |
 
 The bar under the title bar is 50.85 px high whatever is in it (Keystone's height with its tabs; with the title bar 92.85 px): put
@@ -103,6 +105,8 @@ An element in motion gets a neighbour `<i class="rim">`: leave it out of `:nth-c
 
 ## Checks
 
+- `python check/parts_check.py`: the parts of `shell/README.md`, and that an app without them behaves as with the kit before
+  (`OLD_KIT=<folder>` names the one to compare with)
 - `python test_winmotion.py`
 - `node check/compare.mjs <dark.html> <light.html>`: the app's page as files (Overarch: `python tests/shots.py <folder>
   --pages`) against Keystone's real page, about 130 values per theme and kind. `check/explained.json` lists the wanted

@@ -1401,7 +1401,7 @@ if (HAS_DOC) {
     hlEv = e;
     if (!hlRaf) hlRaf = requestAnimationFrame(hlDraw);
   }, { passive: true });
-  // refraction through the page's #lg filter, Chromium and WebView2 only (bible_page.html 1134)
+  // refraction through the page's #lg filter, Chromium only (bible_page.html 1134)
   try {
     if (window.CSS && CSS.supports('backdrop-filter', 'url(#lg) blur(1px)') && /Chrome\/|Edg\//.test(navigator.userAgent) && document.getElementById('lg')) document.documentElement.classList.add('lgref');
   } catch (e) { /* no refraction */ }
@@ -2457,6 +2457,7 @@ function showView(v, push = true) {
   if (s.title) document.title = s.title;
   if (sc && sc.scrollTop !== (s.y || 0)) sc.scrollTop = s.y || 0;
   if (push) history.pushState({ view: v }, '', VPATH[v]);
+  bridge('win_state'); // the hub's own window notes the tab, to come back to it (hub_app.py look_at_page)
   tabsLens();
   // lenses and fades measured while the view was hidden are placed again (as when Settings closes)
   for (const fn of closeListeners) { try { fn(); } catch (e) { fail('view', e); } }

@@ -49,3 +49,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Spelling word list: English (US) from SCOWL
+
+`kit/shell/words/en_US.dic` and `en_US.aff` are the English Hunspell dictionary made from SCOWL, as LibreOffice ships it.
+Copyright 2000-2018 by Kevin Atkinson and others. All notices and permissions are in `kit/shell/words/README_en_US.txt`,
+which has to stay next to the two files.

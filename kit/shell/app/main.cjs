@@ -21,12 +21,13 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }]);
 Menu.setApplicationMenu(null);
 
+let parts = null, handAsked = false, askAgain = false; // parts.cjs, for an app that asks for something in it
 let pipe = null, win = null, cfg = null, html = '', nextId = 1, over = false, letClose = false, asking = false, going = false;
 const waiting = new Map();
 const say = (o) => { if (pipe && !pipe.destroyed) pipe.write(JSON.stringify(o) + '\n'); };
 const lap = (name) => say({ ev: 'lap', name, ms: Date.now() - born });
 const end = () => { // the last lines still go out
-  if (over) return; over = true;
+  if (over) return; over = true; if (parts) parts.end();
   if (pipe.destroyed) return app.exit(0);
   setTimeout(() => app.exit(0), 1000); pipe.end(() => app.exit(0));
 };
@@ -109,8 +110,8 @@ function open() {
     width: cfg.width - EDGE[0], height: cfg.height - EDGE[1], minWidth: cfg.min[0] - EDGE[0], minHeight: cfg.min[1] - EDGE[1], useContentSize: false,
     titleBarStyle: 'hidden', backgroundColor: cfg.back, opacity: cfg.hidden ? 0 : 1, skipTaskbar: !!cfg.hidden, focusable: !cfg.hidden, alwaysOnTop: !!cfg.top,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false,
-      navigateOnDragDrop: false, spellcheck: false, devTools: !!cfg.hidden, backgroundThrottling: !cfg.hidden, autoplayPolicy: 'no-user-gesture-required',
-      additionalArguments: [`--shell-api=${cfg.api.join(',')}`, `--shell-origin=${cfg.origin}`, `--shell-local=${(cfg.local || []).join(',')}`] },
+      navigateOnDragDrop: false, spellcheck: false, devTools: !!cfg.hidden, backgroundThrottling: !cfg.hidden, autoplayPolicy: 'no-user-gesture-required', ...(cfg.parts && cfg.parts.size && { zoomFactor: cfg.parts.size / 100 }),
+      additionalArguments: [`--shell-api=${cfg.api.join(',')}`, `--shell-origin=${cfg.origin}`, `--shell-local=${(cfg.local || []).join(',')}`, ...(cfg.parts && cfg.parts.words ? ['--shell-words=1'] : [])] },
   });
   if (p.rect) win.setBounds(screen.screenToDipRect(win, { x: p.rect[0], y: p.rect[1], width: p.rect[2] - p.rect[0], height: p.rect[3] - p.rect[1] }));
   if (cfg.app_id && !cfg.hidden) win.setAppDetails({ appId: cfg.app_id, appIconPath: cfg.icon, appIconIndex: 0, relaunchCommand: cfg.relaunch || '', relaunchDisplayName: cfg.title });
@@ -119,17 +120,20 @@ function open() {
   say({ ev: 'window', hwnd, pid: process.pid });
   for (const msg of cfg.messages || []) win.hookWindowMessage(msg, (wp) => say({ ev: 'message', msg, wp: Number(wp.readBigUInt64LE(0)) }));
   const wc = win.webContents;
+  if (cfg.parts) { parts = require('./parts.cjs')({ win, cfg, say, ask, button: () => { const h = held; held = false; return h; } }); for (const k of Object.keys(parts.DO)) { if (Object.hasOwn(DO, k)) throw new Error(k); DO[k] = parts.DO[k]; } }
   for (const [ev, name] of [['maximize', 'maximize'], ['unmaximize', 'restore'], ['minimize', 'minimize'], ['restore', 'restore'], ['enter-full-screen', 'full'], ['leave-full-screen', 'unfull'],
     ['focus', 'focus'], ['blur', 'blur'], ['session-end', 'session-end']]) win.on(ev, () => say({ ev: name }));
   win.on('close', async (e) => {
     if (letClose || over) return;
-    e.preventDefault(); if (asking) return; // one question at a time
-    asking = true; const yes = await ask({ ev: 'closing' }); asking = false;
-    if (yes !== true || !win) return;
+    const hand = !!parts && parts.wasByHand();
+    e.preventDefault(); if (asking) { if (handAsked && !hand) askAgain = true; return; } // one question at a time; a real end is not lost behind a press on the X
+    asking = true; handAsked = hand; const yes = await ask({ ev: 'closing', ...(hand && { hand }) }); asking = handAsked = false;
+    const more = askAgain; askAgain = false;
+    if (yes !== true || !win) { if (more && win) win.close(); return; }
     letClose = true; ses.flushStorageData(); win.close();
     setTimeout(() => { if (win) win.destroy(); }, 5000); // a page that hangs
   });
-  win.on('closed', () => { say({ ev: 'closed' }); win = null; });
+  win.on('closed', () => { if (parts) parts.end(); say({ ev: 'closed' }); win = null; });
   win.on('page-title-updated', (e) => e.preventDefault());
   wc.on('input-event', (_e, i) => { if (i.type === 'mouseDown' || i.type === 'gestureTap' || (/^(raw)?keydown$/i.test(i.type) && /^(Enter| |Space)$/.test(i.key))) pressed = Date.now();
     if (i.type === 'mouseDown') held = i.button === 'left'; else if (i.type === 'mouseUp') held = false; });
@@ -147,9 +151,11 @@ const EDGE = [16, 8];
 const load = (url) => { win.loadURL(url).catch(() => {}); }; // did-fail-load tells it
 let up = false;
 function show(max) { // once: with the first picture, or when the first page can't be loaded
-  if (up || !win) return; up = true;
-  if (max) win.maximize();
-  if (cfg.hidden) win.showInactive(); else if (!max) win.show(); else win.focus();
+  if (up || !win || (parts && parts.holdBack(() => show(max)))) return; up = true;
+  if (cfg.hidden) { // a check: maximize() on a window not yet shown would make it the active one. Afterwards Windows does it only while the window is switched on
+    win.showInactive(); // 'app': the Python side does it, on the switched-off window; an older copy of the kit says true
+    if (max && max !== 'app') { win.setEnabled(true); win.maximize(); win.setEnabled(false); }
+  } else if (max) { win.maximize(); win.focus(); } else win.show();
   lap('shown'); say({ ev: 'shown' });
 }
 const TYPES = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg' };
@@ -183,11 +189,13 @@ const DO = { // what the Python side may ask of its window
   see: (m) => win.setOpacity(m.on && !cfg.hidden ? 1 : 0),
   max: () => win.maximize(), restore: () => (win.isMinimized() ? win.restore() : win.unmaximize()), min: () => win.minimize(), full: (m) => win.setFullScreen(!!m.on),
   state: () => ({ max: win.isMaximized(), min: win.isMinimized(), full: win.isFullScreen(), focus: win.isFocused() }),
-  forward: () => { if (cfg.hidden) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); },
+  forward: () => { if (parts) parts.back(); if (cfg.hidden) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); },
   held: () => { const h = held; held = false; return h; }, // one press starts one drag: Windows takes the button from there
   // For checks only: a hidden window never has the keyboard, and a page without it can't copy. This makes the page believe it has.
   focused: async () => { if (!cfg.hidden) throw new Error('checks only'); const d = win.webContents.debugger; if (!d.isAttached()) d.attach(); await d.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }); },
-  close: () => { win.close(); }, back: (m) => win.setBackgroundColor(m.color), title: (m) => win.setTitle(m.title), top: (m) => win.setAlwaysOnTop(!!m.on),
+  // Gives the keyboard to the next visible window below this one: the app that Overarch opens has been put there. Too late: nothing.
+  blur: (m) => { if (!cfg.hidden && Date.now() < m.until) win.blur(); },
+  close: (m) => { if (parts && m.hand) parts.hand(); win.close(); }, back: (m) => win.setBackgroundColor(m.color), title: (m) => win.setTitle(m.title), top: (m) => win.setAlwaysOnTop(!!m.on),
   minsize: (m) => win.setMinimumSize(m.w - EDGE[0], m.h - EDGE[1]), icon: (m) => win.setOverlayIcon(m.png ? nativeImage.createFromDataURL(m.png) : null, m.text || ''),
   ask: async (m) => (cfg.hidden ? m.options.cancelId : (await dialog.showMessageBox(win, m.options)).response),
   dialog: async (m) => { const f = m.kind === 'save' ? dialog.showSaveDialog : dialog.showOpenDialog; const r = await f(win, m.options || {}); return r.canceled ? null : m.kind === 'save' ? r.filePath : r.filePaths; },

@@ -119,7 +119,7 @@ class NOTIFYICONDATAW(ctypes.Structure):
 
 
 def _api():
-    """Private handles with full signatures (never the shared windll ones: pywebview uses those)."""
+    """Private handles with full signatures (never the shared windll ones: other code sets its own there)."""
     a = getattr(_api, "ns", None)
     if a is not None:
         return a
@@ -443,14 +443,15 @@ class Shell:
             self.notices.pending = None
 
     def close(self, wait: float = 2.0) -> None:
-        """The icon and the badge go, then the thread. The icon is taken down from here if the thread is stuck."""
-        if self.closed:
-            self.gone.wait(wait)
-            return
-        self.closed = True
-        self._do(self._end, last=True)
-        if threading.current_thread() is not self.thread and not self.gone.wait(wait):
-            self._delete()
+        """The icon and the badge go, then the thread; returns when it has ended, so the program may end too. The icon is taken
+        down from here if the thread is stuck."""
+        if not self.closed:
+            self.closed = True
+            self._do(self._end, last=True)
+        if threading.current_thread() is not self.thread:
+            self.thread.join(wait)
+            if self.thread.is_alive():
+                self._delete()
 
     def _do(self, fn, last: bool = False) -> None:
         if self.closed and not last:

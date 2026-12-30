@@ -134,7 +134,7 @@ export async function startHub({ variant = 'full', sessions: n, prompts = true, 
   }
   const hub = server.hub;
   const device = (role, name) => {
-    const { device: d, token } = hub.devices.create({ name, ip: '127.0.0.1', userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/140 Edg/140', remember: true, loopback: true });
+    const { device: d, token } = hub.devices.create({ name, ip: '127.0.0.1', userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/140 Edg/140', remember: true, loopback: true, desktop: name === 'Desktop app' });
     hub.devices.setRole(d.id, role);
     return { id: d.id, token };
   };

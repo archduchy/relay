@@ -157,7 +157,7 @@ test('while locked its minutes cannot be raised or taken away, by anyone; shorte
 test('the desktop window cannot be locked; its name on another device changes nothing', async (t) => {
   const h = await startHub(t);
   const c = clock(h);
-  const win = h.makeDevice('control', 'Desktop app');
+  const win = h.makeDevice('control', 'Desktop app', true);
   const d = h.makeDevice('control', 'Phone');
   for (const m of [5, null]) assert.deepEqual((await setLock(h, d, win.id, m)).json, { error: 'not_for_desktop' });
   assert.equal((await h.as(win, 'POST', '/api/screen/lock')).json.error, 'not_for_desktop');
@@ -175,7 +175,9 @@ test('the desktop window cannot be locked; its name on another device changes no
   assert.equal(again.status, 423);
   assert.equal((await unlock(h, d, h.currentCode())).status, 200);
   assert.equal(await board(h, d), 200);
-  assert.equal(h.hub.devices.create({ name: 'Desktop app', ip: '10.0.0.1', loopback: false }).device.desktop, false);
+  // only a sign-in in the window sets the mark, and only on this PC
+  assert.equal(h.hub.devices.create({ name: 'Desktop app', ip: '127.0.0.1', loopback: true }).device.desktop, false);
+  assert.equal(h.hub.devices.create({ name: 'Desktop app', ip: '10.0.0.1', loopback: false, desktop: true }).device.desktop, false);
 });
 
 test('what was asked for before the lock is not shown after it; nothing is queued either', async (t) => {

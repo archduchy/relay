@@ -1,7 +1,8 @@
 # What the window offers the pages
 
 The hub's own window gives its page `window.pywebview.api`. In a browser that object does not exist, and an older window
-lacks the newer methods, so check each one by itself, once pywebview is ready:
+lacks the newer methods, so check each one by itself, once it is ready (the names are the ones all the owner's apps use;
+the window itself is the shared Electron window since 1.2.0, `desktop/kit/`):
 
 ```js
 const has = (name) => typeof window.pywebview?.api?.[name] === 'function';
@@ -9,8 +10,8 @@ const has = (name) => typeof window.pywebview?.api?.[name] === 'function';
 ```
 
 Every method returns a promise. It resolves to `{ok: true, …}`, or to `{ok: false}` when the window could not do it.
-**A call with wrong arguments gets no answer at all:** the window drops it unread and the promise stays open. So keep to the
-limits below, and never wait for an answer without a time limit of your own.
+**A call with wrong arguments is refused:** the promise rejects with the error `refused` (up to 1.1.2 it stayed open for
+ever). So keep to the limits below, catch the error, and never wait for an answer without a time limit of your own.
 
 | Method | Arguments | Answer |
 |---|---|---|
@@ -19,7 +20,7 @@ limits below, and never wait for an answer without a time limit of your own.
 | `win_mini(on)` | `true` or `false`, nothing else | `{ok}`: accepted. The change itself follows at once |
 | `win_state()` | none | as before, plus `mini: true/false` |
 
-The other six (`win_min`, `win_zoom`, …) are as they were. Lengths count like Python's `len` (an emoji is 1).
+The other six (`win_min`, `win_zoom`, `win_close`, `win_drag`, `win_fullscreen`, `win_frame`) are as they were. Lengths count like Python's `len` (an emoji is 1).
 
 ## win_badge
 - The number of sessions that need the owner, on the taskbar button; `0` takes it away, above 9 it says `9+`. The tray icon's

@@ -9,6 +9,8 @@ The window's own checks: `work/shell/tests/shell_check.py` (parts `plain talk si
 | `app/` | the window program (Electron main and preload). One copy for all apps: `D:\claude\overarch\shell\runtime\resources\app`, put there by `python sync.py --program` |
 | `shellwin.py` | starts the window program as a child, talks to it over a private pipe (`Shell`) |
 | `suitewin.py` | the kit's `Window` and `WinApi` for this window; same names as before |
+| `suiteparts.py`, `app/parts.cjs` | what an app can ask for beyond that, see "Parts" |
+| `spelling.py`, `words/` | the word list for the red lines and its reader |
 
 ## Steps
 1. Put `shellwin.py` into the app's package, then `python sync.py <app folder>`: `suitewin.py` becomes the new one.
@@ -23,7 +25,7 @@ The window's own checks: `work/shell/tests/shell_check.py` (parts `plain talk si
    window program died; write it down, nothing that waits. The box for the owner comes after `show_window` has returned and the
    app's lock is free: `self.lost` says why (Checkpoint: end of `run()`).
 4. Python to page: `self.shell.js(code)` (value back), `self.shell.do("dialog", kind="open"|"save", options={...})` for file
-   dialogs, `"title"`, `"load"`, `"html"`, `"top"`, `"minsize"`, `"icon"` (badge). Options of `show_window`: `downloads=True`,
+   dialogs, `"title"`, `"load"`, `"html"`, `"top"`, `"minsize"`, `"icon"` (badge), `"blur"` (`until=` in ms: gives the keyboard to the window below; Overarch uses it). Options of `show_window`: `downloads=True`,
    `permissions=[...]`, `media={"name": folder}` (`media://name/file`, pictures, sound and video of that one folder).
 5. Page: nothing changes (`window.pywebview.api.<name>` is still there, a refused call now throws). Drop `'unsafe-eval'` from
    the content security policy; it was only there for pywebview.
@@ -78,7 +80,72 @@ with it; `self.shell.post("html", html=...)` shows it again at any time, `self.s
   link per press, and never in a hidden window. Never pass an address to `os.startfile` or `webbrowser` yourself.
 - Answers must be plain JSON: NaN or Infinity makes that call fail in the page (and is logged).
 - `OVERARCH_SHELL` (another copy of the window program) counts in hidden windows only.
+- A hidden window that starts maximized is shown first and made large afterwards, while it is switched off, so that it never takes the
+  keyboard: wait for `IsZoomed`, don't ask once. Check: `python check/shell_check.py front`.
 - The window program is tied to the app's process: it ends when the app ends, also when either of them hangs.
 - **File dialogs.** What a program of the window's job starts through Windows' "open" joins the job and is ended with the app
   (tried 2026-12-27 with our own Python, not with a dialog). So something he starts from the right-click menu of
   `shell.do("dialog")` most likely goes when the app is closed. Try it before moving an app with dialogs, or open them from Python.
+
+## Parts
+Each is off unless the app asks for it; an app that asks for nothing loads neither `suiteparts.py` nor `parts.cjs`. To begin: put
+`shell/suiteparts.py` into the app's package (for red lines `shell/spelling.py` too), then `python sync.py <app folder>`; the
+app's release list has to name the new files (`words/*` as well). In short, with what to test: `../TAKE-IN.md`; per app: `../for-<app>.md`. An unknown name or a part without the one it needs is a
+`ValueError` at the start.
+
+```python
+class Hub(suitewin.Window):
+    parts = {"text": True, "tray": True}      # only what this app wants
+```
+```js
+Suite.init({ back: () => goBack(), search: '#q' });     // what needs nothing from Python
+```
+
+| Part | Switched on by | What the app adds |
+|---|---|---|
+| Right-click in text | `"text": True` | nothing. The app's own menu wins if it calls `preventDefault()` or opens `Suite.menu` at once (not after an `await`). `data-secret` on a field: Paste only, as in password and one-time-code fields |
+| All keys with `?` | `init({keys: [['Anywhere', [['Ctrl K', 'Jump']]]]})` | its own list; the kit adds its own active keys. `Suite.keyList()` gives it to a check |
+| Where one left off | `"keep": {"tab": ("home", "list"), "scroll": range(0, 100000), "open": "id", "wide": bool}` | `Suite.keep('tab', 'list')`; at the start `await Suite.kept('open', id => items.has(id))`, `undefined` if it is gone. Never typed text. In `left.json` |
+| Back | `init({back: fn})` | `fn`. Alt+Left (not in a field) and the mouse's side button; Settings closes first. Remove an own Alt+Left |
+| Settings, search | `init({settingsKey: true, search: '#q'})` | Ctrl+, / Ctrl+F and `/`. `slash: false`: no `/`. `search` may be a function that gives the field |
+| Text size | `"size": True` | nothing. Ctrl with + − 0, 80 to 150 %, a row in Settings. Look at the app at 150 % once. Not for an app that zooms something itself |
+| Red lines | `"words": True` | `spellcheck="true"` on each field that wants them; brings the text menu along. Own words in `words.json`, or per book: `own_words()`, `own_word(word, add)`, and `self.more.new_words()` when another book opens |
+| Files dragged out | `"drag": True` | `drag_file(id) -> Path or None`, `drag_folders() -> [Path]`; in the page `Suite.dragOut(node, () => id)` or a list of ids |
+| Icon beside the clock | `"tray": True`, `icon=` in `show_window` | optional: `tray_menu()`, `tray_click(id)`, `self.more.put(tip=..., icon=...)` |
+| Start with Windows | `"startup": True` with tray, `relaunch=` in `show_window` | the app must accept the argument `--quiet-start` (`suiteparts.QUIET`) and open its window as usual: the kit holds it back |
+| Hotkey | `"hotkey": "Super+Alt+O"` with tray | `init({search})`, so that it opens ready to search |
+
+Settings gets the card "This app" with the switches of the parts that are on.
+
+**With the icon, "closed" has two meanings.**
+- The X, Alt+F4 and the taskbar's Close only put the window away. `on_close` is **not** called then; `window_event` gets `away`, and
+  `back` when it returns. Work that must be saved: do it on `away` too. The first time, a message says so and offers "Quit instead".
+- A plain close message from another program (`_start_again`, Overarch's Close, the tests) and `self.quit()` end the app as ever,
+  `on_close` included, also while the window is away. So a restart never leaves two programs. If `on_close` refuses or takes longer
+  than 1.5 seconds, the window comes back, as it may be asking something.
+- Away it stays loaded, draws nothing, and the page's timers run once a second at most. Python goes on: stop your own asking on `away`.
+- A window that is away or was never shown is not visible to Windows (`IsWindowVisible`): whoever looks for the app's window must
+  not leave out hidden ones. Overarch's `hub/winapi.py` does today, so it would take Overarch or Tether for closed.
+- A quiet start sends `quiet` and calls `started_quietly()` if the app has it. If the icon can't be made, the window comes after all.
+
+**Start with Windows** writes one value, named after `self.title`, under the owner's own `...\CurrentVersion\Run`, only by the switch,
+and deletes it again by the switch. Switched off in Task Manager it shows as off and is never forced. A session of the Claude app
+writes to a copy of the registry of its own: switch it on in the app itself. A check names a made-up key
+(`check_run_key = r"Software\MyCheck-123"`) and removes it; without one a hidden window writes nothing.
+
+**Hotkey**: two of Super (Win), Ctrl, Alt, Shift and a letter, digit, F key or Space; never Ctrl+Alt without Win (AltGr). Taken: it is
+said in Settings, and asked for again for a minute, as the old program still has it during a restart.
+
+**Red lines**: `words/en_US.dic` and `.aff`, version 2020.12.07 of the English Hunspell list (SCOWL, Kevin Atkinson), copied unchanged from
+the LibreOffice installed on this PC. Free to use, copy, change, sell and pass on as long as `README_en_US.txt` with its notices stays
+beside it. Chromium's own checker stays off; nothing goes online. Chromium looks at no word before the first real key or click in the window. A
+field the page itself focuses shows its old mistakes from the first word typed; one the owner clicks into shows them at once. After "Add to my words"
+and the like the kit has the field looked at again by itself (`again` in `parts.cjs`; the caret goes one step and back). That
+works only while the owner's own focus is in the field, so the text menu leaves it there (`stay: true` in `Suite.menu`). After a focus
+given back by the page an added word stays marked until the next word is typed; no other mark is lost. American spelling: "colour" is marked.
+
+**Checks**: `python check/parts_check.py [part...]`, under the lock, about ten minutes for all. In a hidden window the clipboard, icon, hotkey and drag
+are stand-ins: `self.shell.do("stand", what="menu" | "click" | "pick" | "press" | "state", ...)`. `check_parts` (a dict) and
+`check_full_screen` change what a check starts with; both count in hidden windows only.
+`python check/shell_check.py [part...]` is the check of the window itself (the same as `work/shell/tests/shell_check.py`) with this
+folder's `shell/app`: run both after any change in `shell/`. Each makes a copy of the shared program out of links and removes it.

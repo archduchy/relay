@@ -11,6 +11,22 @@ const card = $('card');
 // every message reshapes the card in place (its outline warps to the new height) while the line opens out of a bar
 const say = (n, m, err) => morphSelf('card', card, () => sayLine(n, m, err));
 openWhole(card);
+// the hub's own window signs itself in (desktop/hub_side.py): it opens this page as /login.html#window and shows the
+// form only when that did not work. It then says so by taking the #window away; without a word from it, after 100 s
+const WINDOW = '#window';
+const signingIn = () => location.hash === WINDOW && !!window.pywebview;
+if (signingIn()) {
+  document.body.classList.add('signing');
+  const shut = () => {
+    if (!document.body.classList.contains('signing')) return;
+    document.body.classList.remove('signing');
+    history.replaceState(null, '', location.pathname);
+    codeEl.focus();
+  };
+  addEventListener('hashchange', () => { if (!signingIn()) shut(); });
+  setTimeout(shut, 100000);
+  setTimeout(() => { document.querySelector('.login-busy p').textContent = 'Waiting for a new code. This takes up to 30 seconds.'; }, 5000);
+}
 let lockTimer = null;
 let pollTimer = null;
 let lockUntil = 0;
@@ -83,7 +99,8 @@ form.addEventListener('submit', async (e) => {
     const res = await request(
       'POST',
       '/api/auth/login',
-      { code: codeEl.value, deviceName: $('device').value.trim() || 'Unnamed device', remember: $('remember').checked },
+      { code: codeEl.value, deviceName: $('device').value.trim() || 'Unnamed device', remember: $('remember').checked,
+        ...(window.pywebview ? { window: true } : {}) }, // in the hub's own window the sign-in stays in memory only
       { noRedirect: true }
     );
     if (res && res.pending) return startPolling();
@@ -102,7 +119,7 @@ form.addEventListener('submit', async (e) => {
 (async () => {
   try {
     const s = await authState();
-    if (s.authenticated) return go();
+    if (s.authenticated) return signingIn() ? undefined : go(); // the window goes to the tab it was on itself
     if (s.lockedForSec > 0) startLock(s.lockedForSec);
   } catch (e) {
     say(msg, friendly(e), true);

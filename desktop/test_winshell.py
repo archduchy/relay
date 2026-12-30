@@ -133,6 +133,19 @@ class Arguments(unittest.TestCase):
         self.assertFalse(ok("win_stop", []))
 
 
+class Close(unittest.TestCase):
+    def test_close_returns_when_the_thread_has_ended_and_the_icon_is_gone(self):
+        for i in range(20):  # its window is never shown and the taskbar calls are the stand-in's
+            fake = ws.FakeCalls()
+            sh = ws.Shell(0, "", lambda *a: None, lambda: False, fake, self.fail, "Test")
+            self.assertTrue(sh.ready.wait(5))
+            self.assertTrue(fake.icon_there)
+            sh.close(wait=10)
+            self.assertFalse(sh.thread.is_alive(), i)
+            self.assertFalse(fake.icon_there)
+            self.assertEqual(len(fake.of("delete")), 1)
+
+
 class Leftovers(unittest.TestCase):
     """A self-test that is ended in the middle leaves no node process behind; one that a job does not hold is not touched."""
     CODE = ("import sys,subprocess,time;sys.path.insert(0,sys.argv[1]);import hub_side as h;j=h.Job();"

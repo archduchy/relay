@@ -1,0 +1,305 @@
+"The desktop window's parts without a window:"
+import ast
+import json
+import re
+import shutil
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import carry  # noqa: E402
+import hub_app  # noqa: E402
+import hub_side  # noqa: E402
+from kit import suitewin  # noqa: E402
+
+
+def kit_folder():
+    """The master copy, also from a build folder inside the project."""
+    return next((p / "kit" / "shell" for p in HERE.parents if (p / "kit" / "shell" / "suitewin.py").is_file()), None)
+
+
+class Files(unittest.TestCase):
+    def test_kit_copies_are_the_kits(self):
+        kit = kit_folder()
+        self.assertIsNotNone(kit, "the kit's folder is gone")
+        for name in ("shellwin.py", "suitewin.py"):
+            self.assertEqual((HERE / "kit" / name).read_bytes(), (kit / name).read_bytes(),
+                             f"desktop/kit/{name} differs from {kit}: copy it again, never change it here")
+
+    def test_a_new_start_waits_longer_than_a_closed_window_takes(self):
+        from kit import shellwin
+        self.assertGreater(hub_app.FIRST_LIMIT, shellwin.CALL_LIMIT + shellwin.END_LIMIT + shellwin.KILL_LIMIT)
+
+    def test_a_forced_stop_in_the_log_is_seen(self):
+        import selftest
+        names = ("secondLaunch", "moved", "movedAgain", "restore", "restoreOffScreen", "miniClosed", "miniReopened",
+                 "noGateApi", "noGateOther", "noGateGuard", "noGateGuardYes", "noHub", "foreign", "oldHub")
+        moved = "--- 2026-01-01 10:00:00 [MainThread]\nthe page's settings moved along from the old window (3 files)\n"
+        out = {k: {"lastLog": moved if k == "moved" else ""} for k in names}
+        self.assertTrue(selftest._logs_quiet(out))
+        for k in names:
+            stopped = "--- 2026-01-01 10:00:00 [MainThread]\nwindow: its program had not ended after 30 s and was stopped\n"
+            self.assertFalse(selftest._logs_quiet({**out, k: {"lastLog": stopped}}), k)
+        self.assertFalse(selftest._logs_quiet({**out, "restore": {}}))
+
+    def test_the_kit_uses_relays_own_morph(self):
+        import winmotion
+        self.assertIs(suitewin.winmotion, winmotion)
+
+    def test_nothing_needs_edge_any_more(self):
+        """No WebView2, pywebview, WinForms or Edge in what runs. carry.py only names the old profile's folder."""
+        for p in [*HERE.glob("*.py"), *(HERE / "kit").glob("*.py"), HERE.parent / "ControlHub.pyw"]:
+            if p.name == Path(__file__).name:
+                continue
+            text = p.read_text(encoding="utf-8")
+            mods = {a.name.split(".")[0] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Import) for a in n.names}
+            mods |= {(n.module or "").split(".")[0] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.ImportFrom)}
+            self.assertFalse(mods & {"webview", "clr", "System", "clr_loader", "pythonnet"}, p.name)
+            if p.parent == HERE:  # the kit's own words say what it replaces
+                self.assertIsNone(re.search(r"(?i)msedge|webview2|coreweb", text), p.name)
+
+    def test_no_code_or_token_in_any_program_argument(self):
+        """hub_side starts node with fixed words only."""
+        text = (HERE / "hub_side.py").read_text(encoding="utf-8")
+        calls = re.findall(r"\[node, ([^\]]*)\]", text)
+        self.assertEqual(sorted(calls), ['"src/cli.js", "code", "--once", "--unused"', '"src/cli.js", "start"', '"src/cli.js", "stop"'])
+
+
+class Rig(unittest.TestCase):
+    """A Relay object without its window; what it would tell the window program is written down."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="relay-window-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.said, self.logged = [], []
+        keep = {k: dict(getattr(hub_app, k)) for k in ("_CFG", "_GATE", "_W", "_HIDDEN", "_MINI")}
+
+        def back():
+            for k, v in keep.items():
+                getattr(hub_app, k).clear()
+                getattr(hub_app, k).update(v)
+        self.addCleanup(back)
+        hub_app._HIDDEN["on"] = True
+        hub_app._CFG.update(dir=self.tmp, log=self.tmp / "app.log")
+        for k in hub_app._GATE:
+            hub_app._GATE[k] = True
+        hub_app._W.update(asked=hub_app.collections.Counter(), nav_blocked=[], blocked=[], new_windows=0, refused=False, failed=False,
+                          loaded=threading.Event(), wake=threading.Event(), ours_at=0.0, page=None, closed=False, shell=None, shut=None)
+        self.w = hub_app.Relay(hub_side)
+        self.w.shell = mock.Mock()
+        self.w.shell.post.side_effect = lambda do, **kw: self.said.append([do, kw]) or True
+
+    def hub(self, why):
+        p = mock.patch.object(hub_side, "verify_hub", lambda env=None, port=None: {"ok": why == "ours", "why": why, "reason": "", "pid": 1})
+        p.start()
+        self.addCleanup(p.stop)
+
+
+class Guard(Rig):
+    AT = hub_side.HUB_ORIGIN
+
+    def test_yes_only_for_our_hub(self):
+        self.hub("ours")
+        for path in ("/", "/usage.html", "/api/auth/state", "/js/util.js"):
+            self.assertIs(self.w.may_ask(self.AT + path, path.endswith("html")), True, path)
+
+    def test_no_while_one_gate_is_closed(self):
+        self.hub("ours")
+        for k in hub_app._GATE:
+            hub_app._GATE[k] = False
+            for page in (True, False):
+                self.assertIs(self.w.may_ask(self.AT + "/", page), False, k)
+            hub_app._GATE[k] = True
+
+    def test_no_for_a_stranger_on_the_port(self):
+        for why in ("port owned by another process", "no hub.pid", "hub.pid process is not node", "hub.pid process not running",
+                    "connection held by another process", "listener table unreadable"):
+            with self.subTest(why):
+                self.hub(why)
+                hub_app._W["ours_at"] = 0.0
+                for path, page in (("/usage.html", True), ("/api/auth/login", False), ("/js/util.js", False)):
+                    self.assertIs(self.w.may_ask(self.AT + path, page), False, path)
+                self.assertTrue(hub_app._W["refused"] and hub_app._W["wake"].is_set())
+
+    def test_no_other_address(self):
+        self.hub("ours")
+        for url in ("https://example.com/", "http://127.0.0.1:1/", f"http://localhost:{hub_side.HUB_PORT}/", f"http://a@127.0.0.1:{hub_side.HUB_PORT}/",
+                    f"https://127.0.0.1:{hub_side.HUB_PORT}/", f"ws://127.0.0.1:{hub_side.HUB_PORT}/", "file:///C:/x", ""):
+            self.assertIs(self.w.may_ask(url, True), False, url)
+
+    def test_the_probe_is_never_let_through(self):
+        self.hub("ours")
+        self.assertIs(self.w.may_ask(self.AT + hub_app.PROBE, False), False)
+        self.assertIs(self.w.may_ask(self.AT + hub_app.PROBE + "?x=1", False), False)
+        self.assertEqual(hub_app._W["asked"]["probe"], 2)
+
+    def test_an_api_request_is_never_answered_from_memory(self):
+        self.hub("ours")
+        self.assertTrue(self.w.may_ask(self.AT + "/js/util.js", False))
+        self.hub("port owned by another process")
+        self.assertFalse(self.w.may_ask(self.AT + "/api/board", False))
+
+
+class Links(Rig):
+    def link(self, url, gesture=True):
+        self.said.clear()
+        n = hub_app._W["new_windows"]
+        with mock.patch.object(suitewin.os, "startfile", create=True) as opened:
+            self.w.window_event({"ev": "link", "url": url, "gesture": gesture})
+        self.assertFalse(opened.called)  # a hidden window opens nothing
+        return hub_app._W["new_windows"] - n, list(self.said)
+
+    def test_the_hubs_own_address_stays_in_the_window(self):
+        url = hub_side.HUB_ORIGIN + "/devices.html"
+        self.assertEqual(self.link(url), (0, [["load", {"url": url}]]))
+        hub_app._GATE["guard"] = False
+        self.assertEqual(self.link(url), (1, []))
+
+    def test_a_clicked_link_goes_to_the_browser_and_nothing_else(self):
+        self.assertEqual(self.link("https://example.com/a"), (0, []))
+        for url, click in (("https://example.com/a", False), ("https://user@example.com/", True), ("https://example.com/\u202e", True), ("https:///x", True)):
+            self.assertEqual(self.link(url, click), (1, []), url)
+
+    def test_the_browser_is_opened_for_a_real_window(self):
+        self.w.hidden, done, got = False, threading.Event(), []
+        with mock.patch.object(suitewin.os, "startfile", lambda u: (got.append(u), done.set()), create=True):
+            self.w.window_event({"ev": "link", "url": "https://example.com/a", "gesture": True})
+            self.assertTrue(done.wait(5))
+        self.assertEqual(got, ["https://example.com/a"])
+
+
+class Page(Rig):
+    def test_a_failed_page_of_a_shut_window_becomes_ours_again(self):
+        hub_app._W["shut"] = "<p>shut"
+        with mock.patch.object(hub_app, "_show_local") as show:
+            self.w.window_event({"ev": "load-failed", "code": -20})
+            for _ in range(100):
+                if show.called:
+                    break
+                threading.Event().wait(0.02)
+        self.assertEqual(show.call_args[0][1], "<p>shut")
+
+    def test_theme_and_tab_are_taken_from_a_hub_page_only(self):
+        for got, theme, page in ((None, "dark", None), (["light", hub_side.HUB_ORIGIN + "/devices.html"], "light", "/devices.html"),
+                                 (["pink", hub_side.HUB_ORIGIN + "/login.html"], "light", "/devices.html")):
+            with mock.patch.object(hub_side, "_run", lambda *a, **k: got), mock.patch.object(self.w, "tint"):
+                self.w._look()
+            self.assertEqual((self.w.theme, hub_app._W["page"]), (theme, page))
+        self.assertEqual(json.loads((self.tmp / "theme.json").read_text()), {"theme": "light"})
+        self.assertEqual(self.said, [["back", {"color": suitewin.BACK["light"]}]])
+
+
+class Tray(unittest.TestCase):
+    def test_whoever_closes_second_waits_until_the_icon_is_gone(self):
+        begun, go, gone = threading.Event(), threading.Event(), []
+
+        class Slow:
+            def close(self):
+                begun.set()
+                go.wait(5)
+                gone.append(1)
+        with mock.patch.dict(hub_app._W, {"shell": Slow()}):
+            first = threading.Thread(target=hub_app._shell_stop, daemon=True)
+            first.start()
+            self.assertTrue(begun.wait(5))
+            threading.Timer(0.2, go.set).start()
+            hub_app._shell_stop()  # the main thread: the program ends after this
+            self.assertEqual(gone, [1])
+            first.join(5)
+
+
+class Place(Rig):
+    def put(self, d):
+        (self.tmp / "window.json").write_text(d if isinstance(d, str) else json.dumps(d), encoding="utf-8")
+        hub_app._W.update(state_ignored=None, state_applied=None)
+        return self.w.place()
+
+    def test_the_place_of_the_old_window_is_understood(self):
+        mon = hub_app._monitor_rect(0)
+        r = [mon.left + 60, mon.top + 60, mon.left + 60 + 900, mon.top + 60 + 620]
+        self.assertEqual(self.put({"rect": r, "max": False}), {"rect": r, "max": False})
+        self.assertEqual(self.put({"rect": r, "max": True, "mini": [1, 2, 300, 200]}), {"rect": r, "max": True})
+
+    def test_a_bad_place_is_left_out(self):
+        for d, why in (({"rect": [-40000, -40000, -39000, -39300]}, "off every monitor"), ({"rect": [0, 0, 5, 5]}, "bad size"),
+                       ({"rect": "x"}, "bad size"), ({"rect": [0, 0, 900]}, "bad size"), ("{nonsense", "unreadable")):
+            self.assertIsNone(self.put(d), d)
+            self.assertEqual(hub_app._W["state_ignored"], why, d)
+        self.assertEqual((self.tmp / "window.json.damaged").read_text(), "{nonsense")
+
+    def test_a_file_that_cannot_be_read_is_not_saved_over(self):
+        (self.tmp / "theme.json").write_text('{"theme": "light", "more": 1}', encoding="utf-8")
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError), mock.patch.object(hub_app.time, "sleep"):
+            self.assertFalse(self.w.look_save(theme="dark"))
+        self.assertEqual(json.loads((self.tmp / "theme.json").read_text()), {"theme": "light", "more": 1})
+
+
+class Carry(unittest.TestCase):
+    """With made-up files; that Electron really reads what Chromium has written is tried in the self-test (`moved`)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="relay-carry-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.old, self.new, self.log = self.tmp / carry.OLD, self.tmp / ".window", []
+        self.old.mkdir(parents=True)
+        for name in ("CURRENT", "MANIFEST-000001", "000003.log", "LOCK", "LOG"):
+            (self.old / name).write_text(name, encoding="utf-8")
+        cookies = self.old.parents[1] / "Network"
+        cookies.mkdir()
+        (cookies / "Cookies").write_text("sign-in", encoding="utf-8")
+
+    def go(self, limit=0.6):
+        return carry.carry(self.tmp, self.new, self.log.append, limit)
+
+    def test_only_the_settings_move_and_once(self):
+        before = {str(p): p.read_bytes() for p in self.tmp.rglob("*") if p.is_file()}
+        self.assertTrue(self.go()["moved"])
+        self.assertEqual(sorted(p.relative_to(self.new).as_posix() for p in self.new.rglob("*") if p.is_file()),
+                         [f"Local Storage/leveldb/{n}" for n in ("000003.log", "CURRENT", "MANIFEST-000001")])
+        for p, data in before.items():
+            self.assertEqual(Path(p).read_bytes(), data)
+        (self.new / "Local Storage" / "leveldb" / "CURRENT").write_text("newer", encoding="utf-8")
+        self.assertEqual(self.go()["why"], "done before")
+        self.assertEqual((self.new / "Local Storage" / "leveldb" / "CURRENT").read_text(), "newer")
+
+    def test_nothing_there_is_done_too(self):
+        shutil.rmtree(self.old)
+        self.assertEqual(self.go()["why"], "nothing to move")
+        self.assertTrue((self.tmp / carry.MARK).is_file())
+
+    def test_a_storage_in_use_is_tried_again(self):
+        with mock.patch.object(carry, "_in_use", lambda d: True):
+            got = self.go()
+        self.assertFalse(got["moved"])
+        self.assertFalse((self.tmp / carry.MARK).exists() or (self.new / "Local Storage").exists() or (self.new / "Local Storage.part").exists())
+        self.assertIn("next start tries again", self.log[0])
+        (self.new / "Local Storage" / "leveldb").mkdir(parents=True)
+        (self.new / "Local Storage" / "leveldb" / "CURRENT").write_text("written meanwhile", encoding="utf-8")
+        self.assertTrue(self.go()["moved"])
+        kept = list(self.new.glob("Local Storage.before-*"))
+        self.assertEqual((kept[0] / "leveldb" / "CURRENT").read_text(), "written meanwhile")
+
+    def test_a_storage_that_changes_is_not_taken_half(self):
+        real, n = carry._files, []
+
+        def files(d):
+            n.append(1)
+            got = real(d)
+            return {**got, "CURRENT": (0, len(n))} if d == self.old else got
+        with mock.patch.object(carry, "_files", files):
+            self.assertFalse(self.go()["moved"])
+        self.assertFalse((self.new / "Local Storage").exists())
+
+    def test_the_log_names_no_content(self):
+        self.go()
+        self.assertEqual(len(self.log), 1)
+        self.assertNotIn("sign-in", self.log[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

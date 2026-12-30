@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { DESKTOP_NAME } from '../../src/auth/devices.js';
 import { startHub } from './helpers.js';
 import { dataPath } from '../../src/config.js';
 
@@ -296,4 +300,158 @@ test('the device signed out to make room for a new one is in the security log', 
   const { device } = await h.login('New');
   const e = h.hub.audit.read(10).entries.find((x) => x.event === 'device_revoked');
   assert.deepEqual([e.deviceId, e.detail], [device.id, { target: a.id, name: 'Oldest', reason: 'too_many_devices' }]);
+});
+
+/** Sign in as the hub's own window does: its cookie stays in memory (window: true), and it signs in at every start. */
+async function windowLogin(h, extra = {}, headers = {}) {
+  h.hub.verifier.lastUsedStep = -1;
+  const r = await h.request('POST', '/api/auth/login', { headers, body: { code: h.currentCode(), deviceName: DESKTOP_NAME, remember: true, window: true, ...extra } });
+  return { r, set: r.headers['set-cookie']?.[0] || '', cookie: (r.headers['set-cookie']?.[0] || '').split(';')[0], device: r.json?.device };
+}
+
+test('the hub\'s own window: a cookie with no lifetime, so no browser writes it to disk', async (t) => {
+  const h = await startHub(t);
+  const { r, set, device } = await windowLogin(h);
+  assert.equal(r.status, 200);
+  assert.match(set, /^hub_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Strict$/);
+  assert.equal(h.hub.devices.get(device.id).remember, true); // the hub keeps it as long as a remembered one
+  const bad = await h.request('POST', '/api/auth/login', { body: { code: h.currentCode(), deviceName: DESKTOP_NAME, window: 'yes' } });
+  assert.equal(bad.status, 400);
+});
+
+test('the hub\'s own window signs in again: the same device goes on, its old token is refused', async (t) => {
+  const h = await startHub(t);
+  const other = h.makeDevice('control', 'Phone');
+  const a = await windowLogin(h);
+  h.hub.devices.setRole(a.device.id, 'answer');
+  h.hub.devices.rename(a.device.id, 'My window');
+  const b = await windowLogin(h);
+  assert.equal(b.r.status, 200);
+  assert.equal(b.device.id, a.device.id);
+  assert.notEqual(b.cookie, a.cookie);
+  const d = h.hub.devices.get(a.device.id);
+  assert.deepEqual([d.role, d.name, d.desktop], ['answer', 'My window', true]);
+  assert.equal(h.hub.devices.list().length, 2);
+  const state = async (cookie) => (await h.request('GET', '/api/auth/state', { headers: { Cookie: cookie } })).json;
+  assert.deepEqual(await state(a.cookie), { authenticated: false }); // and not `expired`: it may not sign itself in on that
+  assert.equal((await state(b.cookie)).authenticated, true);
+  assert.equal((await state(other.cookie)).authenticated, true);
+  // the same while it still sends its old cookie (a page of it that is open), and after a restart of the hub's store
+  const c = await windowLogin(h, {}, { Cookie: b.cookie });
+  assert.equal(c.device.id, a.device.id);
+  const stored = fs.readFileSync(dataPath(h.config, 'devices'), 'utf8');
+  for (const x of [a, b, c]) assert.ok(!stored.includes(x.cookie.split('=')[1]));
+  // logged out it is gone: the next start is a new device
+  h.hub.devices.revoke(a.device.id);
+  assert.notEqual((await windowLogin(h)).device.id, a.device.id);
+});
+
+test('only the hub\'s own window takes its device up again', async (t) => {
+  const h = await startHub(t);
+  const own = await windowLogin(h);
+  const m = await windowLogin(h, { window: undefined }); // a browser that calls itself that
+  assert.equal(m.r.status, 200);
+  assert.notEqual(m.device.id, own.device.id);
+  assert.equal(m.device.desktop, false);
+  h.hub.verifier.lastUsedStep = -1;
+  const wrong = await h.request('POST', '/api/auth/login', { body: { code: h.wrongCode(), deviceName: DESKTOP_NAME, remember: true, window: true } });
+  assert.equal(wrong.status, 401);
+  assert.equal((await h.request('GET', '/api/auth/state', { headers: { Cookie: own.cookie } })).json.authenticated, true);
+});
+
+test('a sign-in by hand in the window is the window\'s own device: no screen lock, and no second device after the next start', async (t) => {
+  const h = await startHub(t);
+  const boss = h.makeDevice('control', 'Phone');
+  const first = await windowLogin(h);
+  const signOut = await h.request('POST', '/api/auth/logout', { headers: { Cookie: first.cookie, 'X-CSRF-Token': first.r.json.csrfToken } });
+  assert.equal(signOut.status, 204);
+  // the form sends the browser's guessed name
+  const hand = await windowLogin(h, { deviceName: 'Chrome on Windows', remember: false });
+  assert.deepEqual([hand.r.status, hand.device.desktop, hand.device.name], [200, true, DESKTOP_NAME]);
+  assert.ok(!/Max-Age|Expires/i.test(hand.set));
+  const lock = await h.as(boss, 'POST', `/api/devices/${hand.device.id}`, { body: { lockMinutes: 5 } });
+  assert.equal(lock.json.error, 'not_for_desktop');
+  const self = await h.request('POST', '/api/screen/lock', { headers: { Cookie: hand.cookie, 'X-CSRF-Token': hand.r.json.csrfToken } });
+  assert.equal(self.json.error, 'not_for_desktop');
+  // closed and opened again: the same device; and by hand once more while it is there
+  const again = await windowLogin(h);
+  const more = await windowLogin(h, { deviceName: 'Chrome on Windows' });
+  assert.deepEqual([again.device.id, more.device.id], [hand.device.id, hand.device.id]);
+  assert.deepEqual(h.hub.devices.list().map((d) => d.id).sort(), [boss.id, hand.device.id].sort());
+  // its role is the one it had, never a higher one
+  h.hub.devices.setRole(hand.device.id, 'view');
+  assert.equal((await windowLogin(h, { deviceName: 'Chrome on Windows' })).device.role, 'view');
+});
+
+test('from another address `window: true` gives nothing: no device taken over, no mark, it waits for approval', async (t) => {
+  const h = await startHub(t);
+  const own = await windowLogin(h);
+  h.server.prependListener('connection', (s) => Object.defineProperty(s, 'remoteAddress', { value: '192.168.1.5' }));
+  const { r } = await windowLogin(h);
+  assert.deepEqual([r.status, r.json], [202, { pending: true }]);
+  const [far] = h.hub.devices.pending();
+  assert.deepEqual([far.lastIp, far.role, far.desktop, far.id === own.device.id], ['192.168.1.5', 'view', false, false]);
+  assert.equal(h.hub.devices.desktopDevice().id, own.device.id);
+  assert.equal(h.hub.devices.authenticate(own.cookie.split('=')[1])?.id, own.device.id); // still signed in
+});
+
+test('the security log says when the window\'s sign-in took the place of another, and whether that one was in use', async (t) => {
+  const h = await startHub(t);
+  const last = () => h.hub.audit.read(20).entries.filter((e) => e.event === 'login_ok').sort((a, b) => b.at - a.at)[0].detail;
+  const a = await windowLogin(h);
+  const plain = { name: DESKTOP_NAME, role: 'control', remember: true };
+  assert.deepEqual(last(), plain);
+  await windowLogin(h);
+  assert.deepEqual(last(), { ...plain, renewed: true, replaced: 'in use' });
+  h.hub.devices.get(a.device.id).lastSeenAt -= 6 * 60 * 1000;
+  await windowLogin(h);
+  assert.deepEqual(last(), { ...plain, renewed: true, replaced: 'idle' });
+});
+
+test('code --once --unused waits for the next code when this one was used', async (t) => {
+  const h = await startHub(t);
+  const cli = fileURLToPath(new URL('../../src/cli.js', import.meta.url));
+  const run = (...args) => new Promise((resolve) => {
+    const p = spawn(process.execPath, [cli, 'code', '--once', ...args], { env: { ...process.env, HUB_DATA_DIR: h.config.dataDir }, windowsHide: true });
+    let out = '';
+    p.stdout.on('data', (c) => { out += c; });
+    p.on('close', () => resolve({ code: out.trim(), at: Date.now() }));
+  });
+  const step = () => Math.floor(Date.now() / 30000);
+  const codes = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => h.currentCode((from + i) * 30000));
+  // not used yet: at once
+  let from = step();
+  let got = await run('--unused');
+  assert.ok(codes(from, step()).includes(got.code));
+  // used: the next one, which the hub takes at the first try
+  while (30000 - (Date.now() % 30000) < 8000) await new Promise((r) => setTimeout(r, 200)); // room to use it in its own step
+  const used = await h.request('POST', '/api/auth/login', { body: { code: h.currentCode(), deviceName: 'a' } });
+  assert.equal(used.status, 200);
+  const last = h.hub.verifier.lastUsedStep;
+  got = await run('--unused');
+  assert.ok(Math.floor(got.at / 30000) > last);
+  assert.ok(codes(last + 1, step()).includes(got.code));
+  assert.equal((await h.request('POST', '/api/auth/login', { body: { code: got.code, deviceName: 'b' } })).status, 200);
+  // the clock was put back far: no wait, the hub itself says so; and the file is only read
+  const file = dataPath(h.config, 'devices');
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const text = JSON.stringify({ ...data, totpLastStep: step() + 1000 });
+  fs.writeFileSync(file, text);
+  const t0 = Date.now();
+  assert.match((await run('--unused')).code, /^\d{7}$/);
+  assert.ok(Date.now() - t0 < 20000);
+  fs.writeFileSync(file, '{damaged');
+  assert.match((await run('--unused')).code, /^\d{7}$/);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{damaged');
+  assert.deepEqual(fs.readdirSync(path.dirname(file)).filter((n) => n.includes('damaged')), []);
+});
+
+test('/api/auth/state tells the desktop app that this hub keeps its cookie in memory, whatever the state', async (t) => {
+  const h = await startHub(t);
+  const own = await windowLogin(h);
+  for (const cookie of ['', own.cookie, 'hub_session=nonsense']) {
+    const r = await h.request('GET', '/api/auth/state', { headers: cookie ? { Cookie: cookie } : {} });
+    assert.equal(r.headers['x-hub-window'], '1', cookie.slice(0, 12));
+  }
+  assert.equal((await h.request('GET', '/login.html')).headers['x-hub-window'], undefined);
 });

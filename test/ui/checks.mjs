@@ -3074,9 +3074,9 @@ for (const [w, ts] of [[1280, 100], [1280, 140], [1920, 140], [375, 140]]) for (
   const big = r.filter((x) => x.long); if (SHOTS) await p.shot(`${SHOTS}/peer-${w}-${ts}-${two}.png`);
   return [big.length === (two === 2 && await p.eval(visible('#side')) ? 2 : 1) && r.every((x) => x.lines <= 1.3 && x.head <= (w === 375 ? 4.8 : 2.6) && x.text >= 99 && !x.over) && big.every((x) => x.peer && x.wide >= 99 && x.dots === 'ellipsis' && x.title === 'From ' + LONGN), r];
 });
-// The same questions as the desktop window's own self-test asks (hub_app.py, usageFitsFive and usageSameBoxes), with its own
+// The same questions as the desktop window's own self-test asks (desktop/selftest.py, usageFitsFive and usageSameBoxes), with its own
 // measuring scripts and the same figures, at each of its window sizes less the frame: this run misses nothing it would find.
-const DESKPY = (name) => { const s = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'desktop', 'hub_app.py'), 'utf8'), m = new RegExp('^' + name + ' = """([\\s\\S]*?)"""', 'm').exec(s); if (!m) throw new Error(name + ' is not in hub_app.py'); return m[1].replace(/\\\\/g, '\\'); };
+const DESKPY = (name) => { const s = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'desktop', 'selftest.py'), 'utf8'), m = new RegExp('^' + name + ' = """([\\s\\S]*?)"""', 'm').exec(s); if (!m) throw new Error(name + ' is not in selftest.py'); return m[1].replace(/\\\\/g, '\\'); };
 const fitSeed = (hub) => {
   const now = Date.now(), H = HOUR, D = 24 * H, iso = (t) => new Date(t).toISOString().slice(0, 19) + 'Z', five = '5-hour', week = 'Weekly · all models', fable = 'Weekly · Fable', opus = 'Weekly · Opus', read = now - 3000e3;
   const seed = { main: ['Ultra', read, [[five, 62, 3 * H, [H, 40]], [week, 49.5, 5 * D, [23 * H, 30]], [fable, 37.5, 3 * D, [20 * H, 37.5]], [opus, 84, 3 * D]]], account2: ['Max', now - H - 60e3, [[five, 90, 2 * H], [week, 9.8, D, [20 * H, 9.5]], [fable, 44, null]]], account3: [null, read, [[five, 81, -300e3], [week, 99, 4 * D, [H, 20]]]] };
@@ -3086,7 +3086,7 @@ const fitSeed = (hub) => {
   const root = path.join(hub.dir, 'local'), pad = (n) => String(n).padStart(2, '0'), stamp = (t) => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
   fs.rmSync(root, { recursive: true, force: true }); for (const [n, at, u, t, say] of [[2, now - 360e3, { fh: 100, sd: 10 }, now - 2 * H, 'background poll resumed'], [5, now - 2 * D, { sd: 71 }, now - D, 'background poll paused']]) { const d = path.join(root, 'Claude-Account' + n); fs.mkdirSync(path.join(d, 'logs'), { recursive: true }); fs.writeFileSync(path.join(d, 'plan-usage-history.json'), JSON.stringify({ version: 2, samples: [{ t: Math.round(at), u }] })); fs.writeFileSync(path.join(d, 'logs', 'main.log'), stamp(t) + ' [info] [plan-usage] ' + say + '\n'); }
 };
-/** What makes the five tiles differ (hub_app.py _same_why). */
+/** What makes the five tiles differ (selftest.py _same_why). */
 const sameWhy = ({ tiles: ms = [], page = [] }) => {
   const far = (v, d = 1) => Math.max(...v) - Math.min(...v) > d, why = []; if (ms.length !== 5) return [ms.length + ' tiles'];
   for (const [i, k] of [[2, 'width'], [3, 'height'], [1, 'top']]) if (far(ms.map((m) => m.box[i]))) why.push(k + 's ' + ms.map((m) => m.box[i]));
