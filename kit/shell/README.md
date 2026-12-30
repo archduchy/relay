@@ -2,7 +2,7 @@
 
 Why: the owner wants no Microsoft Edge in any app, and WebView2 is Edge's engine. pywebview goes; Python stays the app.
 Pattern to copy: Checkpoint (`marquee/window.py`, `tests/window_check.py`). State of the whole job: `work/shell/HANDOFF.md`.
-The window's own checks: `check/shell_check.py` (parts `plain talk signout guard killed ways local front through`). After a change there: `sh work/shell/sync.sh` copies it everywhere.
+The window's own checks: `check/shell_check.py` (parts `plain talk signout guard killed ways local front through`). After a change there: `python sync.py --program`, then `python sync.py <app folder>` with each app's next version.
 
 | File | What it is |
 |---|---|

@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { warnOnce } from '../warn.js';
 
@@ -21,6 +21,21 @@ $r = @($p | ForEach-Object {
 })
 ConvertTo-Json -InputObject $r -Compress
 `;
+
+/**
+ * The same query for a PowerShell that stays open: one list for each line on its stdin, until that closes. A command line
+ * never changes, so Windows is asked again only when a claude.exe came or went, or after a minute.
+ */
+export const LIST_LOOP = `
+$was = ''; $age = [Diagnostics.Stopwatch]::StartNew()
+while ($null -ne [Console]::In.ReadLine()) {
+  $now = @(Get-Process claude -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.StartTime.Ticks)" } | Sort-Object) -join ';'
+  if (-not $now -or $now -ne $was -or $age.ElapsedMilliseconds -gt 60000) {
+    $list = & {${PS_SCRIPT}}
+    $was = $now; $age.Restart()
+  }
+  $list
+}`;
 
 // G38/G39: every process with what it has used, for one look. CPU is the difference of the processes' own CPU time
 // between two samples. The command line never leaves PowerShell here either: only the file name of the script it runs.
@@ -111,6 +126,7 @@ export function readTable(run = execFile, script = tableScript()) {
 const TTL_MS = 5000;
 const OLD_MS = 30000; // a list older than this is waited for, not shown first
 const WAIT_MS = 6000; // but no page waits longer than this
+const SHELL_IDLE_MS = 60000; // the open PowerShell ends after this long without a question
 
 export function accountFromPath(exePath) {
   const p = String(exePath || '');
@@ -174,21 +190,65 @@ function askWorker(kind = 'list') {
 }
 
 if (!isMainThread && workerData === WORKER_TAG) {
+  const listShell = createListShell();
   parentPort.on('message', (kind) => {
-    (kind === 'table' ? readTable() : runPowerShell()).then(
+    (kind === 'table' ? readTable() : runPowerShell(listShell, LIST_LOOP)).then(
       (value) => parentPort.postMessage({ kind, ok: true, value }),
       () => parentPort.postMessage({ kind, ok: false }),
     );
   });
 }
 
+/**
+ * Keeps one PowerShell open for LIST_LOOP. What it returns is called like execFile, one question at a time. A shell
+ * that ends, takes longer than `timeout`, prints anything but one line of JSON or gets no question for `idleMs` is ended;
+ * the next question starts another.
+ */
+export function createListShell(start = spawn, idleMs = SHELL_IDLE_MS) {
+  let shell = null; // { child, out, done, timer }
+  const later = (s, ms) => { clearTimeout(s.timer); s.timer = setTimeout(() => drop(s), ms); s.timer.unref(); };
+  const answer = (s, err, line) => { const { done } = s; s.done = null; done?.(err, line); };
+  function drop(s) {
+    if (shell === s) shell = null;
+    clearTimeout(s.timer);
+    s.child.kill();
+    answer(s, new Error('process list failed'), '');
+  }
+  function open(file, args, maxBuffer, opts) {
+    const s = { child: start(file, args, { ...opts, stdio: ['pipe', 'pipe', 'ignore'] }), out: '', done: null, timer: null };
+    s.child.on('error', () => drop(s));
+    s.child.on('close', () => drop(s));
+    s.child.stdin.on('error', () => drop(s));
+    s.child.stdin.unref();
+    s.child.stdout.setEncoding('utf8');
+    s.child.stdout.on('data', (text) => {
+      s.out += text;
+      if (!s.done || s.out.length > maxBuffer) return drop(s);
+      if (!s.out.endsWith('\n')) return;
+      const line = s.out;
+      s.out = '';
+      try { JSON.parse(line); } catch { return drop(s); }
+      later(s, idleMs);
+      answer(s, null, line);
+    });
+    return s;
+  }
+  return (file, args, { timeout, maxBuffer, ...opts }, done) => {
+    const s = shell ??= open(file, args, maxBuffer, opts);
+    s.done = done;
+    later(s, timeout);
+    s.child.stdin.write('\n');
+    return s.child;
+  };
+}
+
 /** One look at every process, started off the main thread. Callers share it in src/process-report.js. */
 export const readProcessTable = () => askWorker('table');
 
 // Rejects when the list could not be read, so the lister keeps the last good one (an empty list means "nothing runs").
-export function runPowerShell(run = execFile) {
+export function runPowerShell(run = execFile, script = PS_SCRIPT) {
   return new Promise((resolve, reject) => {
-    const encoded = Buffer.from(PS_SCRIPT, 'utf16le').toString('base64');
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
     try {
       const child = run(
         'powershell.exe',

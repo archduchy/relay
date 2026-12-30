@@ -114,20 +114,31 @@ const AGENTS_FOLLOWED = 60; // the newest histories of one session: some session
 const AGENTS_SHOWN = 30;
 const AGENT_RUNNING_MS = 10 * 60 * 1000;
 const META_BYTES = 64 * 1024;
+const AGENT_OLD_MS = 60 * 60 * 1000; // quiet this long: looked at every AGENT_OLD_EVERY_MS, the others on every reading
+const AGENT_OLD_EVERY_MS = 15000;
 const subCache = new Map();
 async function listSubagents(projectDir, id, now) {
   const hit = subCache.get(id);
-  if (hit && hit.projectDir === projectDir && Date.now() - hit.at < 5000) return hit;
+  const same = hit?.projectDir === projectDir;
+  if (same && Date.now() - hit.at < 5000) return hit;
+  const seen = new Map(); // file name -> { row, at }: when its size and time were read
   let list = [];
   const dir = path.join(projectDir, id, 'subagents');
   try {
     const names = (await fs.readdir(dir)).filter((f) => f.endsWith('.jsonl'));
-    const stats = await Promise.all(names.map((f) => fs.stat(path.join(dir, f)).catch(orNull('an agent history was left out'))));
-    list = names.flatMap((name, i) => (stats[i] ? [{ id: `${id}/${name}`, file: path.join(dir, name), size: stats[i].size, mtimeMs: stats[i].mtimeMs }] : []));
+    await Promise.all(names.map(async (name) => {
+      const old = same && hit.seen.get(name);
+      if (old && now - old.row.mtimeMs > AGENT_OLD_MS && Date.now() - old.at < AGENT_OLD_EVERY_MS) { seen.set(name, old); return; }
+      const file = path.join(dir, name);
+      const at = Date.now();
+      const st = await fs.stat(file).catch(orNull('an agent history was left out'));
+      if (st) seen.set(name, { row: { id: `${id}/${name}`, file, size: st.size, mtimeMs: st.mtimeMs }, at });
+    }));
+    list = names.flatMap((name) => seen.get(name)?.row ?? []);
   } catch (err) { warnUnlessMissing('the agents of a session were not listed', err); }
   list.sort((a, b) => b.mtimeMs - a.mtimeMs);
   const n = list.filter((s) => now - s.mtimeMs <= AGENT_RUNNING_MS).length;
-  const made = { at: Date.now(), projectDir, n, list: list.slice(0, AGENTS_FOLLOWED) };
+  const made = { at: Date.now(), projectDir, n, list: list.slice(0, AGENTS_FOLLOWED), seen };
   subCache.set(id, made);
   return made;
 }
@@ -152,6 +163,7 @@ let scannedAt = 0;
 const KNOWN_MAX = 2000;
 const known = new Map(); // session id -> { account, parentId, title }
 /** Resolves when the followers have nothing left to read (tests, measurements). */
+let stops = 0; // how often the reading was ended (stopReading): a reading from before starts no agents after it
 export const followerIdle = () => follower.idle().then(() => agents.idle());
 
 /** The live session that last ran the operator's `cli.js wait`, or null (none, or not read yet). */
@@ -339,7 +351,8 @@ export async function scanSessions(opts = {}) {
   follower.follow(files); // starts the reading, never waited for
   // the sessions' own histories first: the hundreds of subagent files must not hold them up
   const subList = [...parents.keys()].flatMap((id) => seenLive.get(id)?.subs || []);
-  follower.idle().then(() => agents.follow(working ? subList : []));
+  const before = stops;
+  follower.idle().then(() => { if (before === stops) agents.follow(working ? subList : []); });
   // all from what is in memory already
   if (working) trimEdits([...seenLive].flatMap(([id, seen]) => [follower.get(id)?.files, ...(seen.subs || []).map((s) => agents.get(s.id)?.files)]));
   const live = [...parents.values()];
@@ -516,6 +529,9 @@ export async function readSessionDoc(sessionId, name, { claudeDir } = {}) {
 
 /** The hub is stopping: what is being read is dropped. */
 export function stopReading() {
+  stops++;
+  follower.follow([]);
+  agents.follow([]);
   stories?.stop();
   families?.stop();
   stories = null;

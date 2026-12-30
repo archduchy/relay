@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import types
 from pathlib import Path
 
@@ -79,7 +80,7 @@ def calls():
 
 def ending():
     """A program that doesn't end by itself, in place of the window program, with short limits."""
-    logs, was = [], (shellwin.END_LIMIT, shellwin.KILL_LIMIT)
+    logs, was = [], (shellwin.END_LIMIT, shellwin.KILL_LIMIT, shellwin.ALONE_LIMIT)
     sh = shellwin.Shell(log=logs.append)
     sh.proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], creationflags=0x08000000)
     sh.job, sh.closed, sh.ended_itself = types.SimpleNamespace(active=lambda: 0, close=lambda: None), True, True
@@ -94,8 +95,16 @@ def ending():
         sh.job.active, shellwin.KILL_LIMIT = lambda: 1, 0.3
         sh.finish()
         check("still there after it was stopped: said too", len(logs) == 2 and "still there" in logs[1], logs)
+        begun = time.monotonic()
+        sh.proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], creationflags=0x08000000)
+        shellwin.END_LIMIT, shellwin.ALONE_LIMIT = 30.0, 0.5
+        sh.job.active = lambda: 0 if sh.proc.returncode is not None else 2 if time.monotonic() - begun < 2 else 1
+        del logs[:]
+        sh.finish()
+        took = time.monotonic() - begun
+        check("it waits as long as helpers are there, then only a little", 2.4 < took < 8 and len(logs) == 1 and "was stopped" in logs[0], (took, logs))
     finally:
-        shellwin.END_LIMIT, shellwin.KILL_LIMIT = was
+        shellwin.END_LIMIT, shellwin.KILL_LIMIT, shellwin.ALONE_LIMIT = was
         if sh.proc.poll() is None:
             sh.proc.kill()
         sh.proc.wait()
