@@ -4,6 +4,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { dayOf } from './tokens-store.js';
+import { codeOf } from './warn.js';
 
 const TAG = 'hub-tokens-query';
 const ROWS = 20;
@@ -79,8 +80,8 @@ if (!isMainThread && workerData?.tag === TAG) {
   const { file, kind, args } = workerData.opts;
   try {
     parentPort.postMessage({ result: queryTokens(file, kind, args) });
-  } catch {
-    parentPort.postMessage({ result: null }); // not there, damaged or held: the figures are not known
+  } catch (err) {
+    parentPort.postMessage({ result: null, failed: codeOf(err) }); // the figures are not known
   }
   parentPort.close();
 }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { redact } from './redact.js';
 import { TAIL_STEPS, UUID_RE, readTail, parseLines, deriveState, safeLine, projectName, homeDir } from './transcript.js';
 import { lastRecap } from './recap.js';
+import { orNull, warnUnlessMissing } from '../warn.js';
 
 export const ENDED_MAX = 200;
 const AT_ONCE = 8; // the polls read files through the same few threads
@@ -16,15 +17,15 @@ const turn = () => new Promise((r) => setImmediate(r));
 export async function mainHistories(claudeDir, since) {
   const root = path.join(claudeDir, 'projects');
   let dirs = [];
-  try { dirs = (await fs.readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()); } catch { /* none */ }
+  try { dirs = (await fs.readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()); } catch (err) { warnUnlessMissing('the folder of the session histories was not read', err); }
   const found = [];
   for (const d of dirs) {
     let entries;
-    try { entries = await fs.readdir(path.join(root, d.name), { withFileTypes: true }); } catch { continue; }
+    try { entries = await fs.readdir(path.join(root, d.name), { withFileTypes: true }); } catch (err) { warnUnlessMissing('a folder of session histories was left out', err); continue; }
     const files = entries.filter((e) => e.isFile() && e.name.endsWith('.jsonl') && UUID_RE.test(e.name.slice(0, -6)));
     for (let i = 0; i < files.length; i += AT_ONCE) {
       const part = files.slice(i, i + AT_ONCE).map((e) => path.join(root, d.name, e.name));
-      const stats = await Promise.all(part.map((f) => fs.stat(f).catch(() => null)));
+      const stats = await Promise.all(part.map((f) => fs.stat(f).catch(orNull('a session history was left out'))));
       stats.forEach((st, n) => {
         if (st && st.mtimeMs >= since) found.push({ id: path.basename(part[n], '.jsonl').toLowerCase(), file: part[n], dir: d.name, mtimeMs: st.mtimeMs });
       });
@@ -43,7 +44,7 @@ export async function lookAt(h) {
   let said = null;
   let recap = null;
   for (const step of TAIL_STEPS.slice(0, 2)) {
-    const tail = await readTail(h.file, step);
+    const tail = await readTail(h.file, step).catch(orNull('an ended session was left out: its history was not read'));
     if (!tail) return null;
     const entries = parseLines(tail.text);
     state = deriveState(entries);

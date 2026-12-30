@@ -2,6 +2,7 @@
 // in this browser only, like the quick replies. Picking one fills the form in and does nothing else: Start is his.
 import { el, say } from './util.js';
 import { menu, sheet } from './marks-menu.js';
+import { noStore } from './fault.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'hub-templates', MOST = 20, LEN = { name: 40, cwd: 400, model: 40, prompt: 4000 };
@@ -12,7 +13,7 @@ function load() {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) || '[]');
     return Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && str(x.name, LEN.name).trim()).slice(0, MOST).map(clean) : [];
-  } catch (e) { return []; }
+  } catch (e) { noStore(e); return []; }
 }
 function store(list) {
   try { localStorage.setItem(KEY, JSON.stringify(list)); return true; } catch (e) { return false; }

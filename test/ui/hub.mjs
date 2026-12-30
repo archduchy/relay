@@ -104,8 +104,10 @@ export async function startHub({ variant = 'full', sessions: n, prompts = true, 
     } }));
   }
   let port = await freePort(FROM, 4429);
+  const link = path.join(dir, 'link');
   const mkcfg = () => loadConfig({}, { port, dataDir: data, loginMinMs: 0, usage: { root: usageRoot, cooldownMs: 1000 },
     prompts: { orphanMs: 3600000 }, outbox: { waitingCheckMs: Number(process.env.HUB_UI_WAIT_MS) || 300 }, backups: { root: project, autoAtStart: false, cooldownMs: 100 },
+    questions: { dir: path.join(link, 'questions') }, orders: { dir: path.join(link, 'orders'), queue: path.join(link, 'queue.json') }, // (not there until a check makes them)
     // batch 6: what the hub says of itself comes from this throwaway project, never from the real settings or powercfg
     health: { codeDir: path.join(project, 'src'), settingsFile: path.join(dir, 'settings.json'), powercfg: () => null } });
   let config = mkcfg();
@@ -168,12 +170,12 @@ export async function startHub({ variant = 'full', sessions: n, prompts = true, 
   };
   if (prompts) ask();
   return {
-    port, url: 'http://127.0.0.1:' + port, data, dir, project, hub, state, control, view, ask, uid,
+    link, port, url: 'http://127.0.0.1:' + port, data, dir, project, hub, state, control, view, ask, uid,
     // a sign-in code of this throwaway hub, never printed: each works once, so a check has two of them in half a minute
     code: (prev = false) => totpAt(readExistingKey(dataPath(config, 'secret')), Date.now() - (prev ? 30000 : 0)),
     // made when a check first asks for it, so the others see the same devices as before
     get answer() { return answer ||= device('answer', 'Phone that may answer'); },
     get second() { return second ||= device('control', 'Second PC'); },
-    async stop() { clearInterval(beat); const closed = new Promise((r) => { server.once("close", r); setTimeout(r, 3000); }); hub.shutdown(); await closed; fs.rmSync(dir, { recursive: true, force: true }); },
+    async stop() { clearInterval(beat); const closed = new Promise((r) => { const t = setTimeout(() => { console.error('throwaway hub did not close in 3 s'); r(); }, 3000); server.once('close', () => { clearTimeout(t); r(); }); }); hub.shutdown(); await closed; fs.rmSync(dir, { recursive: true, force: true }); },
   };
 }

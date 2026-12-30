@@ -3,6 +3,7 @@
 // A poll only starts it (follow); it never waits for it, and there is no timer.
 import fs from 'node:fs/promises';
 import { readForward, parseLines } from './transcript.js';
+import { warnOnce, warnUnlessMissing } from '../warn.js';
 
 export const WINDOW_BYTES = 8 * 1024 * 1024; // how far back the first visit starts
 export const PIECE_BYTES = 1024 * 1024; // the event loop gets a turn between two pieces
@@ -24,11 +25,11 @@ export function createFollower({ reducers, head = null, windowBytes = WINDOW_BYT
     let e = live.get(id);
     if (e.ready && e.seen && e.seen.size === e.size && e.seen.mtimeMs === e.mtimeMs) return;
     let st;
-    try { st = await fs.stat(e.file); } catch { return; }
+    try { st = await fs.stat(e.file); } catch (err) { warnUnlessMissing('the history of a running session was not read', err); return; }
     if (st.size < e.size) { e = fresh(e.file); live.set(id, e); } // rewritten shorter: start again
     else if (e.ready && st.size === e.size && st.mtimeMs === e.mtimeMs) return;
     if (head && e.states.head === undefined) {
-      try { e.states.head = await head(e.file); } catch { /* next time */ }
+      try { e.states.head = await head(e.file); } catch (err) { warnOnce('the start of a history was not read', err); }
     }
     if (e.offset === null) {
       // one byte early: what is dropped up to the first line break is then never a whole wanted line
@@ -46,7 +47,7 @@ export function createFollower({ reducers, head = null, windowBytes = WINDOW_BYT
       }
       for (const entry of parseLines(text)) {
         for (const [name, r] of Object.entries(reducers)) {
-          try { r.line(e.states[name], entry); } catch { /* one odd line must not stop the rest */ }
+          try { r.line(e.states[name], entry); } catch (err) { warnOnce(`a line of a history was left out (${name})`, err); }
         }
       }
       e.offset = part.next;
@@ -62,7 +63,7 @@ export function createFollower({ reducers, head = null, windowBytes = WINDOW_BYT
     await turn(); // the caller's answer goes first
     // a Map's iteration also reaches what is added while it runs, and skips what was dropped
     for (const id of live.keys()) {
-      try { await visit(id); } catch { /* next time */ }
+      try { await visit(id); } catch (err) { warnOnce('the history of a running session was not read', err); }
       await turn();
     }
   }

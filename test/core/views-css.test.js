@@ -5,6 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PAGES } from '../../src/http/static.js';
 
+// The tabs as views of one document (public/js/util.js "the tabs as views"): app.css shows only the current view's
+// parts. A view with no hide rule shows every view's parts at once, the board's first.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 

@@ -1,0 +1,39 @@
+--- backups/2026-12-30-before-menu-outline/suite.js	2026-12-29 11:53:51.082299000 -0500
++++ suite.js	2026-12-30 01:42:51.542699900 -0500
+@@ -52,7 +52,7 @@
+     return { left: l, right: r, top: t, bottom: b };
+   }
+   const bar = (G) => { const m = (G.top + G.bottom) / 2, h = Math.min(10, G.height) / 2; return { left: G.left, right: G.right, top: m - h, bottom: m + h }; };
+-  // from: the rect it opens out of (or, with back, goes into). Resolves when it is over.
++  // from: the rect it opens out of (or, with back, goes into). Resolves when it is over, or at once when the panel is hidden or taken away meanwhile.
+   function outline(node, from, back) {
+     const G = node.getBoundingClientRect(), was = moving.get(node), at = was && was.rim.getBoundingClientRect();
+     if (was) was.stop();
+@@ -67,8 +67,9 @@
+     const o = { duration: back ? T.exit : T.warp, easing: EASE, fill: 'both' };
+     const anims = [node.animate([{ clipPath: clip(A) }, { clipPath: clip(B) }], o), rim.animate([box(A), box(B)], o)];
+     return new Promise((done) => {
+-      const stop = () => { if (moving.get(node) !== me) return; moving.delete(node); anims.forEach((a) => a.cancel()); rim.remove(); done(); };
++      const stop = () => { if (moving.get(node) !== me) return; moving.delete(node); eye.disconnect(); anims.forEach((a) => a.cancel()); rim.remove(); done(); };
+       const me = { rim, stop }; moving.set(node, me);
++      const eye = new ResizeObserver(() => { if (!node.getClientRects().length) stop(); }); eye.observe(node); // asked before the frame is painted: no outline without its panel
+       if (back) node.style.clipPath = clip(B); // stays shut until the caller takes it away
+       anims[0].onfinish = stop;
+     });
+@@ -157,6 +158,7 @@
+   function menu(at, items, o = {}) {
+     if (shutOn === at && performance.now() - shutAt < 400) { shutOn = null; return Promise.resolve(); } // the press that closed it
+     if (open) open.close();
++    for (const n of document.querySelectorAll('.menu.leaving')) { outline(n, null); n.remove(); } // one that is still closing makes room at once
+     const ctl = at instanceof Element, A = ctl ? at.getBoundingClientRect() : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0, height: 0 };
+     const m = el('div', 'menu'), kind = o.list ? ['listbox', 'option'] : ['menu', 'menuitem'], back = document.activeElement;
+     m.tabIndex = -1; m.setAttribute('role', kind[0]); if (o.label) m.setAttribute('aria-label', o.label);
+@@ -205,7 +207,7 @@
+       }
+     }
+     const away = (e) => { if (m.contains(e.target)) return; if (ctl && at.contains(e.target)) { shutOn = at; shutAt = performance.now(); } close(); };
+-    const gone = (e) => { if (!m.contains(e.target)) close(); };
++    const gone = (e) => { if (!(e.target instanceof Node && m.contains(e.target))) close(); }; // the window itself is no node
+     function close(v) {
+       if (open !== me) return;
+       open = null; removeEventListener('keydown', key, true); removeEventListener('pointerdown', away, true); removeEventListener('blur', gone); removeEventListener('resize', gone); removeEventListener('scroll', gone, true);

@@ -122,6 +122,7 @@ export async function requireAuth(waiting) {
 const WHY = {
   last_control: 'This is the only device with control. Give another device control first.',
   too_long: 'That text is too long. Shorten it and try again.',
+  unreadable: 'The hub could not read a file it needs. Nothing was changed.',
   cooldown: 'That was just done. Wait a few seconds and try again.',
   busy: 'The hub is still busy with the last one. Try again in a moment.',
   outbox_full: 'Too many requests are waiting for the operator. Try again when some of them are done.',
@@ -151,6 +152,11 @@ const WHY = {
   stuck_unavailable: 'The hub could not save that. Try again in a moment.',
   too_many_folders: 'Too many folders have a time of their own. Set one back to the usual time first.',
   not_for_desktop: "The hub's own window signs itself in, so it has no screen lock.",
+  unknown_question: 'That question is no longer there.',
+  answered: 'That question was already answered.',
+  withdrawn: 'The session took that question back.',
+  bad_choice: 'Pick one of the listed answers.',
+  questions_unavailable: 'The answer could not be saved. Try again in a moment.',
   device_locked: 'That device is locked right now. Unlock it there first.',
 };
 export function friendly(err) {

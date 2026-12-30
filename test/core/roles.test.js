@@ -188,7 +188,7 @@ test('a role changed in the file by hand is view only', (t) => {
   assert.equal(roleAllows('admin', 'answer'), false);
 });
 
-test('a held prompt: an answer device may answer it (owner, 2026-12-23) unless the config says no; its Away and codes never', async (t) => {
+test('a held prompt: an answer device may answer it unless the config says no; its Away and codes never', async (t) => {
   for (const on of [false, true]) {
     const h = await startHub(t, on ? {} : { overrides: { prompts: { answerDevices: false } } });
     const c = h.makeDevice('control');

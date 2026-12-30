@@ -1,3 +1,4 @@
+// The hub never prompts Claude for usage. These fail if any path queues a usage request to a session or the operator.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

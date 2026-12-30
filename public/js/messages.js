@@ -6,6 +6,7 @@ import { withNewLine, newLine } from './panel-bits.js';
 import { markSeen } from './row-bits.js';
 import { formatted } from './format.js';
 import { aloudBtn } from './aloud.js';
+import { noStore } from './fault.js';
 
 const $ = (id) => document.getElementById(id);
 const LATEST = 30, EARLIER = 50, EMPTY = 5, KEEP = 600;
@@ -22,14 +23,14 @@ export const loaded = () => ({ list: M.list, older: M.older, keyed: M.keyed, bus
 // ---------- only the answers ----------
 const ONLY = 'hub-answers';
 let only = false;
-try { only = localStorage.getItem(ONLY) === '1'; } catch (e) { only = false; }
+try { only = localStorage.getItem(ONLY) === '1'; } catch (e) { noStore(e); }
 const isTalk = (m) => m.role === 'user' || m.role === 'assistant';
 /** Is this message in view, or is it left out by "Only the answers"? */
 export const inView = (m) => !only || isTalk(m);
 export const onlyAnswers = () => only;
 function setOnly(v) {
   only = v;
-  try { localStorage.setItem(ONLY, v ? '1' : '0'); } catch (e) { /* this page only */ }
+  try { localStorage.setItem(ONLY, v ? '1' : '0'); } catch (e) { noStore(e); }
   if (M.id && !$('msgs').querySelector('.loading')) draw();
 }
 
@@ -197,7 +198,7 @@ export async function loadMsgs(force) {
     if ($('msgs').querySelector('.loading')) $('msgs').replaceChildren(el('p', { class: 'muted loading' }, ...trouble('Could not read the messages', 'Trying again…')));
   }
 }
-// a read that failed says so until the next one works (the line used to stay after the hub was back)
+// a read that failed says so until the next one works
 export function loadErr(n, e) { n._load = true; say(n, friendly(e), true); }
 export function clearLoadErr(n) { if (n._load) { n._load = false; say(n, ''); } }
 

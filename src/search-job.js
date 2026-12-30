@@ -6,6 +6,7 @@ import { bare, checkOf } from './sessions/pages.js';
 import { titleOf } from './sessions/ended.js';
 import { redact } from './sessions/redact.js';
 import { LINE_CAP } from './sessions/scan.js';
+import { warnOnce } from './warn.js';
 
 const TAG = 'hub-search-job';
 export const PIECE_BYTES = 1024 * 1024;
@@ -90,29 +91,29 @@ export function hitsOfLine(raw, start, needle, since) {
   return out;
 }
 
-/** Main histories changed at or after `since`, newest first. Links are not followed. */
-function histories(claudeDir, since) {
+/** Main histories changed at or after `since`, newest first. Links are not followed. `failed(err)`: one that could not be read. */
+function histories(claudeDir, since, failed) {
   const root = path.join(claudeDir, 'projects');
   let dirs = [];
-  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { /* none */ }
+  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch (err) { failed(err); }
   const found = [];
   for (const d of dirs) {
     let entries;
-    try { entries = fs.readdirSync(path.join(root, d.name), { withFileTypes: true }); } catch { continue; }
+    try { entries = fs.readdirSync(path.join(root, d.name), { withFileTypes: true }); } catch (err) { failed(err); continue; }
     for (const e of entries) {
       if (!e.isFile() || !e.name.endsWith('.jsonl') || !UUID_RE.test(e.name.slice(0, -6))) continue;
       const file = path.join(root, d.name, e.name);
       try {
         const st = fs.statSync(file);
         if (st.mtimeMs >= since) found.push({ id: e.name.slice(0, -6).toLowerCase(), file, dir: d.name, mtimeMs: st.mtimeMs });
-      } catch { /* gone */ }
+      } catch (err) { failed(err); }
     }
   }
   return found.sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
 /** Title and project, from the end of the history. */
-function about(h) {
+function about(h, failed) {
   let state = null;
   let fd;
   try {
@@ -126,7 +127,7 @@ function about(h) {
       state = deriveState(parseLines(buf.toString('utf8', from, got)));
       if (state.title || state.agentName || n === size) break;
     }
-  } catch { /* told as unknown */ } finally {
+  } catch (err) { failed(err); } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
   if (!state) return { title: '', project: redact(h.dir) };
@@ -134,14 +135,14 @@ function about(h) {
 }
 
 /** The newest hits of one history: `{ hits, dropped }`. */
-async function searchFile(h, { needle, anchor, since, pieceBytes, lineCap, pause }) {
+async function searchFile(h, { needle, anchor, since, pieceBytes, lineCap, pause, failed }) {
   const hits = []; // oldest first, at most PER_SESSION
   let dropped = false;
   const take = (data, offset) => {
     for (const [a, b] of candidates(data, anchor)) {
       if (b - a > lineCap) continue;
       let found = [];
-      try { found = hitsOfLine(data.subarray(a, b), offset + a, needle, since); } catch { /* one odd line must not stop the rest */ }
+      try { found = hitsOfLine(data.subarray(a, b), offset + a, needle, since); } catch (err) { warnOnce('search: a line of a history was left out', { code: err.name }); }
       for (const hit of found) {
         hits.push(hit);
         if (hits.length > PER_SESSION) { hits.shift(); dropped = true; }
@@ -189,7 +190,7 @@ async function searchFile(h, { needle, anchor, since, pieceBytes, lineCap, pause
       await pause();
     }
     if (carry.length) take(Buffer.concat(carry), lineStart); // a last line without its break
-  } catch { /* gone, or not readable */ } finally {
+  } catch (err) { failed(err); } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
   return { hits: hits.reverse(), dropped };
@@ -197,7 +198,8 @@ async function searchFile(h, { needle, anchor, since, pieceBytes, lineCap, pause
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Posts `{ done, total, hits, more }` (the hits new since the last one) and at the end `finished: true`. */
+/** Posts `{ done, total, hits, more, unread }` (the hits new since the last one; `unread`: folders and histories that
+ *  could not be read) and at the end `finished: true`. */
 export async function runSearch({ claudeDir, q, since, sliceMs, rest, pieceBytes = PIECE_BYTES, lineCap = LINE_CAP }, post) {
   const needle = fold(q);
   const anchor = anchorOf(needle);
@@ -207,8 +209,14 @@ export async function runSearch({ claudeDir, q, since, sliceMs, rest, pieceBytes
   let count = 0;
   let more = false;
   let total = 0;
+  let unread = 0;
+  const failed = (err) => {
+    if (err.code === 'ENOENT') return; // gone since it was listed
+    unread++;
+    warnOnce('search: a history or a folder was not read', { code: err.code || err.name });
+  };
   const tell = (finished = false) => {
-    post({ done, total, more, hits: fresh, ...(finished ? { finished: true } : {}) });
+    post({ done, total, more, unread, hits: fresh, ...(finished ? { finished: true } : {}) });
     fresh = [];
   };
   async function pause() {
@@ -218,18 +226,18 @@ export async function runSearch({ claudeDir, q, since, sliceMs, rest, pieceBytes
     await sleep(Math.min(REST_MAX_MS, (t - worked) * rest));
     worked = performance.now();
   }
-  const list = histories(claudeDir, since);
+  const list = histories(claudeDir, since, failed);
   total = list.length;
   tell();
   for (const h of list) {
     if (count >= MAX_HITS) { more = true; break; }
-    const got = await searchFile(h, { needle, anchor, since, pieceBytes, lineCap, pause });
+    const got = await searchFile(h, { needle, anchor, since, pieceBytes, lineCap, pause, failed });
     done++;
     if (got.dropped) more = true;
     if (got.hits.length) {
       const room = MAX_HITS - count;
       if (got.hits.length > room) more = true;
-      const meta = about(h);
+      const meta = about(h, failed);
       for (const hit of got.hits.slice(0, room)) fresh.push({ sessionId: h.id, ...meta, ...hit });
       count += Math.min(room, got.hits.length);
     }
@@ -241,6 +249,6 @@ export async function runSearch({ claudeDir, q, since, sliceMs, rest, pieceBytes
 if (!isMainThread && workerData?.tag === TAG) {
   try {
     await runSearch(workerData.opts, (m) => parentPort.postMessage(m));
-  } catch { /* never the message: it can name a path or hold the words */ }
+  } catch (err) { parentPort.postMessage({ failed: err.code || err.name }); } // never the message: it can name a path or hold the words
   parentPort.close();
 }

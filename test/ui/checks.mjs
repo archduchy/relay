@@ -7,21 +7,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fork } from 'node:child_process';
+import { deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { startHub, startBrowser, openPage, closePage, sleep, CODE } from './lib.mjs';
 
 // page side: slow down, fail or watch requests; pretend the window is hidden
-const NET = `;(()=>{const N=window.__net={rules:[],log:[]};const real=window.fetch.bind(window);
+const NET = `;(()=>{const N=window.__net={rules:[],log:[],held:[],free(){for(const f of N.held.splice(0))f()}};const real=window.fetch.bind(window);
 window.fetch=async(u,o={})=>{const url=String(u),m=o.method||'GET';const e={m,url,h:o.headers||{},a:performance.now(),b:0};N.log.push(e);
 const r=N.rules.find(x=>x.m===m&&url.includes(x.has)&&(x.times===undefined||x.times-->0));
-if(r&&r.before)await new Promise(f=>setTimeout(f,r.before));if(r&&r.hang)return new Promise((_,j)=>o.signal.addEventListener('abort',()=>j(o.signal.reason)));if(r&&r.down){e.b=performance.now();throw new TypeError('down')}
+if(r&&r.before)await new Promise(f=>setTimeout(f,r.before));if(r&&r.hold)await new Promise(f=>N.held.push(f));if(r&&r.hang)return new Promise((_,j)=>o.signal.addEventListener('abort',()=>j(o.signal.reason)));if(r&&r.down){e.b=performance.now();throw new TypeError('down')}
 if(r&&r.status){e.b=performance.now();return new Response(JSON.stringify(r.body||{}),{status:r.status,headers:{'Content-Type':'application/json'}})}
 const q=await real(u,o);if(r&&r.after){e.got=1;await new Promise(f=>setTimeout(f,r.after))}e.b=performance.now();return q};
 window.__hid=false;Object.defineProperty(Document.prototype,'hidden',{configurable:true,get(){return window.__hid}});
 window.__hide=(v)=>{window.__hid=v;document.dispatchEvent(new Event('visibilitychange'))};
 window.__toasts='';new MutationObserver((l)=>{for(const m of l)for(const n of m.addedNodes)if(n.nodeType===1&&n.classList.contains('toast'))window.__toasts+=n.textContent+'\\n'}).observe(document,{childList:true,subtree:true});
 window.__sets=[];const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){window.__sets.push(k);return set.call(this,k,v)};
-window.__shift=0;try{new PerformanceObserver(l=>{for(const x of l.getEntries())if(!x.hadRecentInput)window.__shift+=x.value}).observe({type:'layout-shift',buffered:true})}catch(e){}
+window.__shift=0;try{new PerformanceObserver(l=>{for(const x of l.getEntries())if(!x.hadRecentInput)window.__shift+=x.value}).observe({type:'layout-shift',buffered:true})}catch(e){console.error('layout-shift observer: '+e)}
 })();`;
 const rule = (p, r) => p.eval(`void window.__net.rules.push(${JSON.stringify(r)})`);
 const noRules = (p) => p.eval('void (window.__net.rules.length=0)');
@@ -123,7 +124,7 @@ def('R10', 'sessions and usage are asked together, usage only every 30 s', async
   const p = await open('/', { init: ';window.__net.rules.push({m:"GET",has:"/api/sessions",after:800,times:1})' });
   await sleep(9000);
   const r = await p.eval('(()=>{const L=window.__net.log,s=L.find(x=>x.url.endsWith("/api/sessions")),u=L.filter(x=>x.url.endsWith("/api/usage"));return {together:u[0].a<s.b,usage:u.filter(x=>x.a-u[0].a<29000).length,sessions:L.filter(x=>x.url.endsWith("/api/sessions")).length}})()');
-  return [r.together && r.usage <= 2, r]; // two: the board's and the Usage tab's own, loaded ahead; counted in the page's own first 29 s (a busy PC takes far longer than 9 s here)
+  return [r.together && r.usage <= 2, r]; // two: the board's and the Usage tab's own, loaded ahead; counted in the page's first 29 s
 });
 def('R11', 'the board copy is not written on every poll', async ({ open }) => {
   const p = await open('/', { settings: { reduceMotion: true, refresh: 3 } });
@@ -322,6 +323,7 @@ def('N7', 'on a narrow window a focused tab is fully in view', async ({ open }) 
   return [r.tab <= r.strip + 1, r];
 });
 
+// ---------- Usage is the first tab and where the app opens; docs/audit-swarm/review-pages.md, hunt-2.md
 const typeReply = async (p, t) => { await p.eval('document.querySelector("#reply-text").focus()'); await p.type(t); };
 const posts = (has) => `window.__net.log.filter(x=>x.m==='POST'&&x.url.includes('${has}')).length`;
 def('TABS', 'the tabs are Usage, Board, Devices, Security log on every page, in the palette and after sign-in', async ({ open }) => {
@@ -333,7 +335,7 @@ def('TABS', 'the tabs are Usage, Board, Devices, Security log on every page, in 
   const p = await open('/audit.html');
   await p.key('K', { modifiers: 10 }); await sleep(500);
   const pal = await p.eval('[...document.querySelectorAll(".pal-i")].map(x=>x.textContent).filter(t=>/^Go to /.test(t)).map(t=>t.replace(/Alt.*/,"")).join("|")');
-  const q = await open('/login.html');
+  const q = await open('/login.html', { ready: 'location.pathname==="/usage.html"' });
   const home = await q.waitFor('location.pathname==="/usage.html"', 8000);
   const lit = { '/usage.html': 'Usage', '/': 'Board', '/devices.html': 'Devices', '/audit.html': 'Security log' };
   return [Object.entries(lit).every(([u, t]) => got[u] === want + ' @' + t) && pal === 'Go to Usage|Go to Board|Go to Devices' && home, { got, pal, home }];
@@ -429,10 +431,10 @@ def('X5', 'a hub that is away while a page starts does not mean signed out', asy
   return [ok && (await p.eval('location.pathname')) === '/', ok];
 });
 
-// ---------- the medium and low findings of the same two files
+// ---------- messages, prompts, sign-in
 const SET = (o = {}) => ({ settings: { reduceMotion: true, titleCount: true, refresh: 3, ...o } });
-// every message shown so far: one stays for 3.4 s, and on a busy PC two looks can lie further apart than that
-const toastSays = (p, re, ms = 8000) => p.waitFor(`${re}.test(window.__toasts)`, ms);
+// every message shown so far (one stays for 3.4 s)
+const toastSays = (p, re, ms = 6000) => p.waitFor(`${re}.test(window.__toasts)`, ms);
 const loaded4 = (p) => p.waitFor('document.querySelectorAll("main.shell").length===4&&document.querySelectorAll(".session").length>0', 20000);
 const goTab = (p, t) => click(p, `[...document.querySelectorAll("#tabs a")].find(a=>a.textContent.trim()===${JSON.stringify(t)})`);
 const askSend = async (p, t) => { await p.eval(`document.querySelector("#ask-text").value=${JSON.stringify(t)}`); await p.eval('document.querySelector("#ask-form").requestSubmit()'); };
@@ -442,7 +444,7 @@ const typeOther = async (p, t) => { await p.eval(`void (${QCARD}).querySelector(
 const cardsIn = 'document.querySelectorAll("#prompts-board .pr-card").length>1';
 
 def('RP6', 'a 401 leaves no kept copy of the board behind', async ({ open }) => {
-  const p = await open('/', { ...SET(), init: ';window.__had=sessionStorage.getItem("hub-board")' });
+  const p = await open('/', { ...SET(), init: ';window.__had=sessionStorage.getItem("hub-board")', meant: ['board: ApiError: unauthorized'] });
   await p.eval('window.__hide(true)'); await p.eval('window.__hide(false)');
   const kept = await p.eval('!!sessionStorage.getItem("hub-board")');
   await rule(p, { m: 'GET', has: '/api/sessions', status: 401, body: { error: 'unauthorized' } });
@@ -637,7 +639,7 @@ def('X23', '"Can\'t reach the hub" under the ask bar goes when the chat is close
   return [shown && !left && q, { shown, left, q }];
 });
 def('X26', 'a first usage read that fails does not promise "last figures"', async ({ open }) => {
-  const p = await open('/usage.html', { ...SET(), init: ';window.__net.rules.push({m:"GET",has:"/api/usage",down:true})' });
+  const p = await open('/usage.html', { ...SET(), init: ';window.__net.rules.push({m:"GET",has:"/api/usage",down:true})', meant: ['usage: ApiError: network'], ready: 'document.querySelector("#use-status").textContent!==""' });
   const t = await p.eval('document.querySelector("#use-status").textContent');
   return [/Trying again/.test(t) && !/last figures/.test(t), t];
 });
@@ -732,7 +734,7 @@ def('X49', 'a hub restart that drops waiting messages is said, also with panel a
   return [said, said];
 });
 def('Sb', 'a hub that takes a request and never answers is said, and the board goes on', async ({ open, hub }) => {
-  const p = await open('/', { ...SET(), init: ';{const f=AbortSignal.timeout.bind(AbortSignal);window.__ms=[];AbortSignal.timeout=(ms)=>{window.__ms.push(ms);return f(1500)}}' });
+  const p = await open('/', { ...SET(), init: ';{const f=AbortSignal.timeout.bind(AbortSignal);window.__ms=[];AbortSignal.timeout=(ms)=>{window.__ms.push(ms);return f(1500)}}', meant: ['board: ApiError: network'] });
   await rule(p, { m: 'GET', has: '/api/sessions', hang: true, times: 1 });
   const said = await p.waitFor('/reach the hub/.test(document.querySelector("#conn").textContent)', 9000);
   hub.state.list[0].title = 'After the hang';
@@ -755,7 +757,7 @@ def('W1', 'figures that land while the Usage tab comes in are drawn after the ch
       setTimeout(()=>{freed=lay();f()},120);setTimeout(()=>done({never:true}),8000)})`);
     const tiles = await p.waitFor('document.querySelectorAll(".utile").length===5', 5000);
     return [up && r.freedMid === true && r.mid === false && tiles, { up, ...r, tiles }];
-  } finally { await closePage(br, p).catch(() => {}); }
+  } finally { await closePage(br, p).catch((e) => console.error('page not closed: ' + e.message)); }
 });
 def('W2', 'coming back to Devices does not build the same cards anew', async ({ open }) => {
   const p = await open('/usage.html', { settings: {} }); await loaded4(p);
@@ -784,7 +786,7 @@ def('W4', 'Settings opened again keeps the same version rows; another version ge
   return [same === 0 && built === 2 && was !== now && now.includes('100003'), { same, built, was, now }];
 });
 
-// ---------- features, batch 1 (docs/features-build.md): the ids are the feature ids
+// ---------- features of docs/features-build.md: the ids are the feature ids
 const item = (hub, o) => hub.hub.outbox.add({ type: 'reply', targetId: hub.uid(1), targetTitle: 'x', cwd: undefined, model: undefined, ...o });
 const li = (i) => row(i) + '.parentNode';
 const flagOf = (i) => `((n)=>[n.querySelector('.word').textContent,n.dataset.need||''].join('|'))(${row(i)}.querySelector('.flag'))`;
@@ -871,7 +873,7 @@ def('F16', 'a nearly full session can be asked to hand off with one tap, not fro
   return [!low && line === 'Context 99% full: 238k of 240k' && sent.length === 1 && /^Your context is nearly full/.test(sent[0]) && typed === 'my own words' && off && view === 'false,false,false', { low, line, sent, typed, off, view }];
 });
 def('F3', 'half-written texts outlive a reload, go when sent and with the sign-in', async ({ open, hub }) => {
-  const p = await open('/', { ...SET(), init: ';window.__had=sessionStorage.getItem("hub-drafts")' });
+  const p = await open('/', { ...SET(), init: ';window.__had=sessionStorage.getItem("hub-drafts")', meant: ['board: ApiError: unauthorized'] });
   await openRow(p, 1); await typeReply(p, 'half a reply'); await openRow(p, 3); await typeReply(p, 'another');
   await p.eval('document.querySelector("#ask-text").focus()'); await p.type('half a question');
   await p.goto('/'); await openRow(p, 1);
@@ -1088,7 +1090,7 @@ for (const [w, ts, theme] of [[375, 100], [375, 140], [768, 100], [1280, 100], [
   return [good && page <= 1 && rows === 0 && panel.length === 0 && seen > 200 && msgs >= 150 && set <= 1, { low, bar, menuFits, page, rows, panel, folded, seen, msgs, set }];
 });
 
-// ---------- reading a session (docs/features-build.md batch 3) ----------
+// ---------- reading a session
 const talk = (n, f = (i) => 'Answer number ' + i) => Array.from({ length: n }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: f(i), at: 1700000000000 + i * 60000 }));
 const keysIn = (p) => p.eval('[...document.querySelectorAll("#msgs .msg")].filter(n=>n.getClientRects().length).map(n=>n.querySelector(".msg-t").textContent)');
 const F3K = String.fromCharCode(96).repeat(3), TICK = String.fromCharCode(96);
@@ -1311,7 +1313,7 @@ def('K5', 'nothing counted, a count turned off, a stopped count and a hub that d
   const off = await again(tkBody({ phase: 'off', first: true }, { ...none, completeSince: null }));
   const err = await again(tkBody({ phase: 'error', error: 'EACCES', restarted: Date.now(), unread: 2 }));
   const down = await again({ error: 'internal' }, 500);
-  return [/No replies from Claude in the histories/.test(a.empty) && today.empty === 'No replies from Claude yet today.' && /turned off/.test(off.empty) && !off.note.includes('since') && /count stopped.*EACCES.*tries again.*last figures/.test(err.status) && err.rows.length === 3 && /damaged.*started again.*2 histories could not be read/.test(err.note) && /last figures/.test(down.status) && down.rows.length === 3,
+  return [/No replies from Claude in the histories/.test(a.empty) && today.empty === 'No replies from Claude yet today.' && /turned off/.test(off.empty) && !off.note.includes('since') && /count stopped.*EACCES.*tries again.*last figures/.test(err.status) && err.rows.length === 3 && /damaged.*started again.*2 histories or folders could not be read/.test(err.note) && /last figures/.test(down.status) && down.rows.length === 3,
     { a: a.empty, today: today.empty, off: off.empty, err: err.status, note: err.note, down: down.status }];
 });
 def('K6', 'the page never scrolls at 1280x800: sixty projects scroll inside their own box, also with a progress line or an error', async ({ open }) => {
@@ -1334,7 +1336,7 @@ def('K8', 'the tokens are asked for only while they show', async ({ open }) => {
   return [a === b && c === b + 1 && d === c && e === d + 1, { a, b, c, d, e }];
 });
 
-// ---------- batch 7: which account next, the alert, resets, history, the last hour (docs/features-build.md) ----------
+// ---------- which account next, the alert, resets, history, the last hour
 // five accounts: [5-hour used, resets in h, weekly used, resets in h, more windows, over]
 const plans = (list) => { const b = fakeUsage(() => ({})), now = Date.now(), at = (h) => (h === null ? null : new Date(now + h * 3600000).toISOString());
   b.accounts = b.accounts.map((a, i) => { const x = list[i] || []; return { ...a, label: 'Account ' + (i + 1), source: x.length ? 'app_file' : null, windows: !x.length ? [] : [['5-hour', x[0], x[1]], ['Weekly · all models', x[2], x[3]], ...(x[4] || [])].map(([label, percentUsed, h]) => ({ label, percentUsed, resetsAt: at(h) })), ...(x[5] || {}) }; });
@@ -1473,10 +1475,13 @@ def('F18@phone', 'the four views at 375 px, at 100 and 140 % text: nothing sidew
   return [Object.values(out).every((x) => x.side <= 0 && !x.out.length && !x.cut.length), out];
 });
 
-// ---------- answering many (docs/features-build.md batch 4) ----------
+// ---------- answering many
 const num = (id) => Number(String(id).slice(-12));
 const Q = (id) => `document.querySelector('#queue-${id}')`;
-const qShows = (p, i, ms = 8000) => p.waitFor(`document.querySelector('#queue-dialog').open&&!document.querySelector('#queue-dialog').classList.contains('rest')&&${Q('title')}.textContent===${i === null ? "''" : `(${row(i)}.querySelector('.title').textContent)`}`, ms);
+const qShows = async (p, i) => { // (a helper's session has no row of its own on the board: its title comes from the hub)
+  const title = p.hub.state.list.find((s) => s.id === p.hub.uid(i)).title;
+  if (!await p.waitFor(`document.querySelector('#queue-dialog').open&&!document.querySelector('#queue-dialog').classList.contains('rest')&&${Q('title')}.textContent===${JSON.stringify(title)}`, 8000)) throw new Error('the queue does not show session ' + i + (await p.eval('document.querySelector("#queue-dialog").open') ? '' : ': it is closed'));
+};
 const qOpen = async (p) => { await p.waitFor(`!${Q('btn')}.disabled`); await click(p, Q('btn')); await p.waitFor('document.querySelector("#queue-dialog").open&&!document.querySelector("#queue-dialog").classList.contains("rest")'); };
 const qSet = (p, t) => p.eval(`{const n=${Q('text')};n.value=${JSON.stringify(t)};n.dispatchEvent(new Event('input'))}`);
 const rested = (p) => p.waitFor('!document.querySelector("#queue-dialog").classList.contains("rest")');
@@ -1547,7 +1552,11 @@ def('G21@prompts', 'held prompts come first and are decided on their card; a dou
   await hit(1); await hit(2);
   await qShows(p, 22); await sleep(700);
   const now = await p.eval(`${Q('title')}.textContent===${row(22)}.querySelector('.title').textContent`), left = hub.hub.prompts.list().map((x) => num(x.sessionId));
-  return [seen.n === 1 && seen.q && cards === 1 && now && left.join() === '2' && replies(hub).length === 0, { seen, cards, now, left, xy, hit: await p.eval(`(()=>{const n=document.elementFromPoint(${xy.join()});return [n&&n.outerHTML.slice(0,90),window.__b.disabled,window.__b.isConnected,innerHeight].join()})()`) }];
+  const open2 = () => p.eval('document.querySelector("#queue-dialog").open'), box = await p.eval('((r)=>[r.left,r.top])(document.querySelector("#queue-dialog").getBoundingClientRect())');
+  const press = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await sleep(400); return open2(); };
+  const under = await p.eval(`(()=>{const n=document.elementFromPoint(${xy.join()});return [n&&n.outerHTML.slice(0,90),window.__b.disabled,window.__b.isConnected,innerHeight].join()})()`);
+  const edge = await press(box[0] + 4, box[1] + 60), beside = await press(box[0] - 20, box[1] + 60); // its own empty edge keeps it, the veil beside it closes it
+  return [seen.n === 1 && seen.q && cards === 1 && now && left.join() === '2' && replies(hub).length === 0 && edge && !beside, { edge, beside, seen, cards, now, left, xy, hit: under }];
 }, {});
 for (const [w, ts, theme] of [[375, 100, 'dark'], [375, 140, 'light'], [768, 100, 'light'], [1280, 140, 'dark'], [1920, 100, 'light']]) def('G21@' + w + '/' + ts + '/' + theme, 'the answer queue fits, can be read, and takes HTML in a text as text', async ({ open, hub }) => {
   const long = 'Reworking' + 'TheWholeInventoryReplicationController'.repeat(3) + ' ';
@@ -1754,7 +1763,7 @@ for (const [w, ts, theme] of [[375, 100, 'dark'], [375, 140, 'light'], [1280, 10
   res.panel = await p.eval('["#panel",".panel-body","#panel-outbox"].filter(q=>{const n=document.querySelector(q);return n.scrollWidth>n.clientWidth+1}).join()');
   await about(p); // (with large text what waits is in what the panel's one line opens)
   const low = Object.entries(await p.eval(`(${CONTRAST})(['#panel-outbox .out-wait'])`)).filter(([, v]) => v === null || v < 4.5); await shot('panel');
-  await later(p, '/^Replies for later/').catch(() => {}); await p.waitFor('/Replies for later/.test((document.querySelector("dialog[open] h2")||{}).textContent||"")');
+  await later(p, '/^Replies for later/'); await p.waitFor('/Replies for later/.test((document.querySelector("dialog[open] h2")||{}).textContent||"")');
   res.list = await fit('dialog[open]'); await shot('list');
   const all = [res.time, res.after, res.list, res.menu].join().split(',').every((x) => x === 'true') && res.row === 'true,true,true,true' && res.panel === '';
   return [all && !low.length, { ...res, low }];
@@ -1812,7 +1821,7 @@ def('RESTART', 'one taken back on another device is no restart; a hub that says 
   return [!!one && !!two && calm && old, { calm, old }];
 });
 
-// ---------- what the sessions do (docs/features-build.md batch 5, with G12) ----------
+// ---------- what the sessions do
 const LONG5 = 'Reworking' + 'TheWholeInventoryReplicationController'.repeat(3) + ' ' + HTML, mins = (n) => Date.now() - n * 60000;
 const KEY5 = (n) => String(n).padStart(16, '0');
 /** Session i with everything the hub can know: two running and three finished agents, a context with a past, files with texts. */
@@ -1967,7 +1976,7 @@ def('B5@poll', 'a poll in the middle moves nothing: the open list, its place and
   l[0].lastActivityAt = Date.now(); hub.state.detail[hub.uid(1)].files.push({ key: KEY5(90), file: 'z.js', edits: 1, lastAt: mins(90) });
   await p.waitFor(`/· 33$/.test(${G('files-toggle')}.textContent)`, 20000); const b = await p.eval(LOOK), shift = await p.eval('window.__shift');
   // the other session of the row takes nothing of it over, not even from an answer that comes late
-  await rule(p, { m: 'GET', has: hub.uid(1) + '/detail', after: 1500, times: 1 }); await p.waitFor('window.__net.log.filter(x=>x.url.includes("/detail")&&x.got).length>0', 20000).catch(() => {});
+  await rule(p, { m: 'GET', has: hub.uid(1) + '/detail', after: 1500, times: 1 }); if (!await p.waitFor('window.__net.log.filter(x=>x.url.includes("/detail")&&x.got).length>0', 20000)) throw new Error('the late /detail answer never arrived');
   await openRow(p, 3); await sleep(1800); const other = await p.eval(`[${G('panel-work')}.hidden,${G('work-files')}.hidden,${G('work-files-list')}.children.length].join()`);
   // a new edit of the open file is read
   await openRow(p, 1); await p.waitFor(visible('#files-toggle')); await click(p, G('files-toggle')); await click(p, F(1) + '.querySelector("button")'); await p.waitFor(`${F(1)}.querySelectorAll('.edit').length===20`);
@@ -2023,7 +2032,7 @@ for (const [w, ts, theme] of [[375, 100, 'dark'], [375, 140, 'light'], [768, 100
   return [h0 === h1 && !cutRow.length && wide.every((x) => x <= 1) && ok(shutH) && ok(files) && ok(agents) && !low.length && seg <= 1, { h: [h0, h1], cutRow, wide, shutH, files, agents, low, seg }];
 });
 
-// ---------- the looks of answering many (the by-eye findings of batch 4) ----------
+// ---------- the looks of answering many
 const R = (q) => `(${q}).getBoundingClientRect()`;
 for (const [w, ts, theme] of [[1280, 100, 'dark'], [375, 100, 'light'], [1280, 140, 'light']]) def('L4@queue/' + w + '/' + ts, 'the queue: one height for its top buttons, air over the first line, the texts end where the reply box ends', async ({ open }) => {
   const p = await open('/', { width: w, height: 800, theme, settings: { reduceMotion: true, refresh: 3, textSize: ts, quick: ['Go on'] } });
@@ -2083,7 +2092,7 @@ for (const [w, theme] of [[375, 'dark'], [1280, 'light']]) def('L4@templates/' +
   return [r.off <= 1 && r.in && r.left, r];
 });
 
-// ---------- batch 6: the hub's own state, leaving, quiet hours, sizes, roles, the screen lock ----------
+// ---------- the hub's own state, leaving, quiet hours, sizes, roles, the screen lock
 // The board's list as the hub gave it, with another `health` (or none: an older hub) and operator, for every poll from now on
 const H24 = 24 * 3600000;
 const asHealth = async (p, health, operator) => { await noRules(p); await p.eval(`(async()=>{const d=await (await fetch('/api/sessions')).json();delete d.health;Object.assign(d,${JSON.stringify({ ...(health === undefined ? {} : { health }), ...(operator ? { operator } : {}) })});window.__net.rules.push({m:'GET',has:'/api/sessions',status:200,body:d});window.__net.log.length=0})()`); await p.waitFor('window.__net.log.filter(x=>/\\/api\\/sessions$/.test(x.url)&&x.b).length>0', 9000); await sleep(250); };
@@ -2346,7 +2355,7 @@ def('G35@motion', 'with motion on the lock covers at once and nothing of the pag
   return [!now.length && !later2.length, { now, later2 }];
 });
 
-// ---------- look-5: what an eye found on batch 5 ----------
+// ---------- the looks of what a session does
 const STOPPED = (hub) => { hub.state.list = hub.state.list.map((s, i) => (i !== 2 ? s : { ...s, flag: 'needs_you', need: 'limit', title: 'Rework the whole inventory replication layer so that every remote validates', stopped: { kind: 'limit', at: Date.now() - 720000, text: 'You have reached your limit. '.repeat(14) }, plan: { done: 3, total: 7, current: 'running the tests' }, tools: [{ kind: 'roblox', id: 'x', name: 'A very long place name '.repeat(9), lastAt: Date.now() - 240000 }], clash: [] })); hub.state.detail[hub.uid(3)] = { agents: [{ type: 'Explore', description: 'Look', running: true, startedAt: 1, lastAt: Date.now() }], context: { compactions: [Date.now() - 9e6], perTurn: 3000, turnsLeft: 20 }, files: Array.from({ length: 12 }, (_, i) => ({ key: 'k' + i, file: 'file' + i + '.js', edits: 2, lastAt: Date.now() })) }; };
 // opens the one line that holds what stands over the messages where there is no room for it (js/panel-room.js); says if it was shut
 const about = async (p) => { const shut = await p.eval('(()=>{const n=document.querySelector("#about-toggle");return n.getClientRects().length>0&&getComputedStyle(n).visibility!=="hidden"&&n.getAttribute("aria-expanded")!=="true"})()'); if (shut) { await click(p, 'document.querySelector("#about-toggle")'); await sleep(120); } return shut; };
@@ -2395,7 +2404,7 @@ def('LK5@note', 'what a reply is takes one line, and a press says the rest', asy
   const all = await p.eval('document.querySelector(".reply-note").innerText'); return [h <= 24 && box <= 150 && /given at the PC/.test(all), { h, box }];
 });
 
-// ---------- look-6: the messages keep half of the panel; what an eye found on batch 6 ----------
+// ---------- the messages keep half of the panel
 const RUNNING = (hub) => { STOPPED(hub); hub.state.list = hub.state.list.map((s, i) => (i !== 2 ? s : { ...s, flag: 'working', need: null, stopped: null, contextTokens: 210000, contextLimit: 240000 })); hub.state.detail[hub.uid(3)].agents = Array.from({ length: 6 }, (_, i) => ({ type: 'Explore', description: 'Look at part ' + i, running: true, startedAt: i + 1, lastAt: Date.now() })); };
 const PANELAT = `[...document.querySelectorAll('#panel-body,.panel-body,#panel-first > *,#panel-facts,#work-files,#work-agents,#quick,#reply-form,#msgs')].map(n=>{const r=n.getBoundingClientRect();return Math.round(r.top)+':'+Math.round(r.height)}).join()`;
 for (const [w, h, ts, free] of [[375, 800, 140, 1], [768, 900, 140, 1], [1280, 800, 140, 1], [1280, 600, 100, 1], [375, 600, 100, 1], [375, 800, 100, 0], [1280, 800, 100, 0], [1920, 1000, 100, 0]]) for (const kind of ['stopped', 'running']) def('ROOM@' + w + 'x' + h + '/' + ts + kind[0], 'a ' + kind + ' session with everything showing: the messages keep half of the panel, also with Files or Agents open; what is folded says what it holds; the reply box and the header stay; a poll moves nothing', async ({ open, hub }) => {
@@ -2410,7 +2419,7 @@ for (const [w, h, ts, free] of [[375, 800, 140, 1], [768, 900, 140, 1], [1280, 8
   const back = await p.eval(MSGROOM); await p.eval('document.querySelector("#reply-text").focus()'); await sleep(200); const send = await p.eval('(()=>{const n=document.querySelector("#reply-form [type=submit]").getBoundingClientRect();return n.height>20&&n.bottom<=innerHeight})()'), title = await p.eval('document.querySelector("#panel-title").getBoundingClientRect().height>10');
   return [(free ? plain >= 50 && shut && opened >= 50 && (kind === 'stopped' ? /^next Stopped/ : /^next \d+% full/).test(line) && /3\/7 steps · Agents.* · Files 12$/.test(line) : !shut && !line) && says && out.files >= 50 && out.agents >= 50 && list >= 60 && still && back === plain && send && title, { plain, opened, ...out, list, line, says, still, back, send, title }];
 });
-// the figures are those of the pages before the panel was changed (batch 6)
+// was: the share of the panel the messages take, in %
 for (const [w, h, was] of [[375, 800, 41], [1280, 800, 37], [1920, 1000, 42]]) def('ROOM@normal' + w, 'with room and nothing open the panel is as it was: every part in its place, no line, the reply box in full, as much of the messages', async ({ open }) => {
   const p = await open('/', { ...SET(), width: w, height: h }); await openRow(p, 1); await sleep(500);
   const r = await p.eval(`({cls:document.querySelector('#panel').className,line:(document.querySelector('#about-toggle')||document.createElement('i')).getClientRects().length,quick:document.querySelector('#quick').getClientRects().length,note:document.querySelector('.reply-note').getClientRects().length,room:${MSGROOM}})`);
@@ -2474,7 +2483,7 @@ def('LK6@small', 'phones: a card\'s fold button beside its heading, a device\'s 
   return [chev.length > 0 && chev.every((x) => x <= 14) && hole >= 0 && hole <= 20 && pills.every((x) => x <= 1), { chev, hole, pills }];
 });
 
-// ---------- batch 8: accent (F35), panel width and two panels (F33), version compare (F36), the hub's own window (F1, F2, F27) ----------
+// ---------- accent (F35), panel width and two panels (F33), version compare (F36), the hub's own window (F1, F2, F27)
 // the window's methods, as desktop/BRIDGE.md says them; `dead`: those that never answer. The size itself is the check's to change.
 const DESK = (o = {}) => `;(()=>{const w=window.__w=Object.assign({calls:[],dead:[],mini:false},${JSON.stringify(o)});if(sessionStorage.getItem('w-mini'))w.mini=true;const f=(n,g)=>(...a)=>{w.calls.push([n,...a]);return w.dead.includes(n)?new Promise(()=>{}):Promise.resolve(g?g(...a):{ok:true})};
 const api={win_state:f('win_state',()=>({ok:true,max:false,fullscreen:false,chrome:true,mini:w.mini}))};for(const n of ['win_min','win_zoom','win_close','win_drag','win_fullscreen','win_frame'])api[n]=f(n);
@@ -2655,9 +2664,8 @@ for (const [w, ts, theme] of [[375, 100, 'dark'], [375, 140, 'light'], [768, 100
 def('F33@motion', 'with full motion the second panel opens, changes places and closes without an error', async ({ open }) => {
   const p = await open('/', { settings: { refresh: 3 }, width: 1920, height: 1000 }); await openRow(p, 1); await sleep(500); await beside(p, 3); await sleep(600); const a = await p.eval(PW); await click(p, 'document.querySelector("#side-swap")'); await sleep(600); await click(p, 'document.querySelector("#side-close")'); await sleep(700); const b = await p.eval(PW); return [!!a.side && !b.side && !!b.panel, { a, b }];
 });
-// ---------- end of batch 8 ----------
 
-// ---------- looks 7 and 8: the panel with a list open, notices, the newest pages ----------
+// ---------- the panel with a list open, notices, the newest pages
 // What stands round the messages: whole rows in the open list, whole chips, Send, and the share of the messages
 const PANEL7 = `(()=>{const q=(s)=>document.querySelector(s),R=(n)=>n.getBoundingClientRect(),vis=(n)=>!!n&&n.getClientRects().length>0&&getComputedStyle(n).visibility!=='hidden',b=R(q('.panel-body')),p=R(q('#panel')),m=R(q('#msgs'));const whole=(n)=>{if(!vis(n))return false;const r=R(n);let t=r.top,o=r.bottom;for(let x=n.parentElement;x&&x.id!=='panel';x=x.parentElement)if(getComputedStyle(x).overflowY!=='visible'){t=Math.max(t,R(x).top);o=Math.min(o,R(x).bottom)}return r.height>4&&t<=r.top+1.5&&o>=r.bottom-1.5},n=(s)=>[...document.querySelectorAll(s)].filter(whole).length,g=q('#reply-form [type=submit]'),G=R(g),a=q('#about-toggle');return {msgs:Math.round((Math.min(m.bottom,b.bottom)-Math.max(m.top,b.top))/p.height*100),files:n('#work-files-list .work-file'),agents:n('#work-agents li'),chips:['steps','agents','files'].filter(k=>whole(q('#'+k+'-toggle'))).length,send:vis(g)&&G.height>=26&&G.bottom<=innerHeight&&document.elementFromPoint(G.left+G.width/2,G.top+G.height/2)===g,line:vis(a)?a.textContent:'',cut:vis(a)?a.scrollWidth-a.clientWidth:0,open:['files','agents'].filter(k=>q('#'+k+'-toggle').getAttribute('aria-expanded')==='true').join()}})()`;
 for (const [w, h, ts, most] of [[1280, 800, 140, 3], [1280, 600, 140, 2], [1280, 600, 100, 3], [375, 800, 140, 3], [375, 600, 140, 2], [375, 600, 100, 3], [768, 900, 140, 3], [1280, 800, 100, 3]]) def('LK7@list' + w + 'x' + h + '/' + ts, 'Files or Agents open: whole rows in sight, half the panel for the messages, Send there all the time; the box written in closes nothing; the line opened shows its three chips', async ({ open, hub }) => {
@@ -2744,8 +2752,7 @@ for (const [w, h, ts, pw] of [[1220, 800, 100, 360], [1280, 800, 100], [1280, 60
   await click(p, 'document.querySelector("#side-close")'); await sleep(150); const alone = await p.eval('[document.querySelector("#panel-title").textContent,document.querySelector("#reply-form .reply-to").textContent].join("|")'); if (alone !== 'Fix the shop|To: Fix the shop') bad.push(['alone', alone]);
   return [!bad.length, { bad: bad.slice(0, 3), n: bad.length, same: [x.to, y.to], ...first }];
 });
-// ---------- end of looks 7 and 8 ----------
-// ---------- batch 9, first half: History (F12, F15, F25), the reader of the panel (G7, G10, F23), what changed while away (F14) ----------
+// ---------- History (F12, F15, F25), the reader of the panel (G7, G10, F23), what changed while away (F14)
 const EVIL = '<img src=x onerror=window.__pwn=1>', HOUR = 3600000, TIME = /\d{1,2}:\d\d\s?[AP]M/;
 const Q9 = (s) => `document.querySelector(${JSON.stringify(s)})`, T9 = (s) => `(${Q9(s)}||{textContent:''}).textContent`;
 const ended9 = (i, o = {}) => ({ id: '00000000-0000-4000-9000-' + String(i).padStart(12, '0'), title: 'Ended ' + i + ' fixed the lobby', project: 'project ' + (i % 3), cwd: 'D:\\x', account: 'main', accountLabel: 'Main account', model: 'claude-opus-5-6', endedAt: Date.now() - i * HOUR, lastText: 'The lobby works again. ' + i, recap: null, ...o });
@@ -2872,7 +2879,7 @@ def('F15@lock', 'locked: nothing of the new parts is left on the page or in the 
   return [locked && !left.length && !mine && n === 0, { locked, left, mine, n }];
 });
 
-// ---------- batch 9, the reports: a project's page (G15), the day (G44), Waste (G29), PC (G38, G39), read aloud (G49) ----------
+// ---------- reports: a project's page (G15), the day (G44), Waste (G29), PC (G38, G39), read aloud (G49)
 const FIG = (n) => ({ input: n, output: n * 2, cacheWrite: n * 3, cacheRead: n * 4, replies: 12 });
 const isoB = (back) => { const d = new Date(), x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - back); return [x.getFullYear(), String(x.getMonth() + 1).padStart(2, '0'), String(x.getDate()).padStart(2, '0')].join('-'); };
 const dayB = (hub, back = 0, o = {}) => ({ date: isoB(back), answers: 3, projects: [
@@ -2886,7 +2893,7 @@ const initB = (...rules) => rules.map((r) => ';window.__net.rules.push(' + JSON.
 const headB = (n) => `[...document.querySelectorAll('#accounts .project > .grp-h .proj-go')].find(b=>b.textContent===${JSON.stringify(n)})`;
 const SHOWB = (v) => `document.querySelector('main.ushell').getAttribute('data-show')===${JSON.stringify(v)}`;
 def('G15', 'a project\'s name on the board opens its page: running, ended, recap, tokens, handoff, as text; a session opens; back by Escape to the same name', async ({ open, hub }) => {
-  const p = await open('/', { ...SET(), init: initB(get9('/api/project?', projB(hub), { before: 700 })) }); await p.waitFor(headB('project 0') + '!==undefined'); const n0 = await p.eval(asked9('/api\\/project/')); await p.eval(`${headB('project 0')}.focus()`); await click(p, headB('project 0')); await p.waitFor(visible('#past [data-v=project].past-part')); const load = await p.eval(T9('#past [data-v=project].past-part')); await p.waitFor('document.querySelectorAll(".pj-s").length===4');
+  const p = await open('/', { ...SET(), init: initB(get9('/api/project?', projB(hub), { hold: true })) }); await p.waitFor(headB('project 0') + '!==undefined'); const n0 = await p.eval(asked9('/api\\/project/')); await p.eval(`${headB('project 0')}.focus()`); await click(p, headB('project 0')); await p.waitFor(visible('#past [data-v=project].past-part')); await p.waitFor('window.__net.held.length===1'); const load = await p.eval(T9('#past [data-v=project].past-part')); await p.eval('void window.__net.free()'); await p.waitFor('document.querySelectorAll(".pj-s").length===4');
   const t = await p.eval(T9('#past')), r = await p.eval(`({h:document.querySelector('#past-h').textContent,seg:${visible('#past .past-seg')},sub:${visible('#subrow')},url:window.__net.log.filter(x=>/api.project/.test(x.url)).at(-1).url,rows:document.querySelectorAll('.pj .past-row').length,sum:document.querySelector('.pj .rp-sum').textContent})`);
   await click(p, byText(Q9('.pj'), '/^Show 3 more/')); const all = await p.eval('document.querySelectorAll(".pj .past-row").length');
   await click(p, '[...document.querySelectorAll(".pj .past-row")].at(-1)'); await p.waitFor(visible('.ended-note')); const read = await p.eval(`!${visible('#reply-form')}`); await p.key('Escape'); await sleep(400); const still = await p.eval(visible('#past')); await p.key('Escape'); await sleep(400); const back = await p.eval(`!${visible('#past')}&&document.activeElement===${headB('project 0')}`);
@@ -2974,7 +2981,7 @@ def('G44@view', 'a view-only device sees every report and can send from none', a
   await p.goto('/usage.html'); await click(p, SEG('pc')); await p.waitFor('document.querySelectorAll(".pc-row").length>0'); await click(p, SEG('waste')); await p.waitFor('document.querySelectorAll(".ws-p").length===3'); const posts = await p.eval('window.__net.log.filter(x=>x.m==="POST"&&!/screen|auth/.test(x.url)).length');
   return [!send && posts === 0, { send, posts }];
 });
-// ---------- the look at the pages before (work/look-9a.md, by its numbers) ----------
+// ---------- History and the reader: looks
 const HITS = `[...document.querySelectorAll('#toasts .toast')].map(n=>n.getBoundingClientRect()).flatMap(r=>[[.05,.5],[.5,.5],[.95,.5]].map(([x,y])=>document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))).filter(n=>n&&n.closest('#toasts')).map(n=>n.className)`;
 const NOTE = (t) => `import('/js/util.js').then(m=>{m.toast(${JSON.stringify(t)},'warn')})`;
 def('LK9A@4', 'a notice takes no press: the board, the History parts, Usage and its places, 375 to 1920', async ({ open, hub }) => {
@@ -3003,7 +3010,7 @@ def('LK9A@9', 'a long family message ends at a whole line with its mark; a promp
   return [!cut.half.length && cut.clamp === '6' && cut.more && cut.h < 220 && /Wanted to run a command/.test(t[0]) && code === 'npm test\npath: stays in it' && /You said no: use the old one/.test(t[0]) && !/command:|description:|Bash|Denied/.test(t[0]) && /Asked you/.test(t[1]) && /You answered: The big one/.test(t[1]) && /Wanted to use run code \(studio\)/.test(t[2]) && /You said yes/.test(t[2]), { cut, t, code }];
 });
 
-// ---------- the look at the pages before (work/look-9b.md, by its numbers), and the two lines of work together ----------
+// ---------- reports and History together
 for (const [w, ts, most] of [[375, 100, 400], [375, 140, 660], [768, 100, 0], [768, 140, 0]]) def('LK9B@2-' + w + '/' + ts, 'the hub\'s own line and "while you were away" each have a row of their own under the title: whole on a phone, nothing under them moves, the first session stays high', async ({ open, hub }) => {
   const top = 'Math.round(document.querySelector(".session").getBoundingClientRect().top)', out = {}, init = away9(hub);
   for (const [k, i] of [['none', ''], ['both', init]]) { const p = await open('/', { ...SET({ textSize: ts }), width: w, height: 800, init: i }); await p.waitFor(visible('.session')); if (i) { await p.waitFor(visible('#since')); await asHealth(p, HBAD(), NOW_ON()); } await sleep(300); out[k] = await p.eval(top); if (!i) continue;
@@ -3065,7 +3072,7 @@ for (const [w, h] of [[375, 800], [768, 900], [1280, 800], [1920, 1000]]) for (c
   return [Object.keys(out).length === 8 && Object.values(out).every((x) => x.n === 2 && x.in && x.through), out];
 });
 
-// ---------- the last look (work/look-final-a.md and look-final-b.md) ----------
+// ---------- names, peers, phone head
 const LONGN = 'Rework the whole inventory replication layer: the server half and its tests and every other thing that belongs to it, in the order of the plan from last week Supercalifragilisticexpialidocious_InventoryReplicationLayer';
 const peers = (hub) => { hub.state.history = [{ role: 'user', text: 'Hi there', at: Date.now() - 9e5 }, { role: 'peer', from: LONGN, text: 'The three tabs stand and all 24 prices come from the config. '.repeat(4), at: Date.now() - 8e5 }, { role: 'peer', from: 'Icons', text: 'A short name.', at: Date.now() - 7e5 }, { role: 'assistant', text: 'Good.', at: Date.now() - 6e5 }]; };
 for (const [w, ts] of [[1280, 100], [1280, 140], [1920, 140], [375, 140]]) for (const two of w > 640 ? [1, 2] : [1]) def('PEER@' + w + '/' + ts + '/' + two, 'a message from a session with a very long name: the name is one line, cut with "…", whole in its title, and the text keeps its width', async ({ open, hub }) => {
@@ -3139,7 +3146,7 @@ def('WORDS@whole', 'small things that were cut: the names over the history table
   return [!out.half.length && out.tabs[0] === 4 && out.tabs[1] <= 1 && out.code.join() === '1' && out.bold.some((x) => /^SPAN 400 /.test(x)) && !out.bold.some((x) => /^SPAN [5-9]/.test(x)), out];
 });
 
-// ---------- the last four (settings that jolt, a plan cut, the box why it stopped, a long question) ----------
+// ---------- settings at rest, the plan on a tile, why it stopped, a long question
 for (const [w, h, ts] of [[1264, 852, 100], [1280, 800, 140], [1920, 1000, 100], [375, 800, 100], [375, 800, 140]]) def('SET@still' + w + '/' + ts, 'Settings opens at its height: from the first frame nothing in it gets higher and no switch changes or slides, also when the list of voices comes a moment later; Versions comes after the change', async ({ open }) => {
   const p = await open('/', { settings: { titleCount: true, badge: true, notices: true, refresh: 3, textSize: ts }, width: w, height: h, init: (w > 700 ? DESK() : '') + VOICES([]) });
   const r = await p.eval(`(async()=>{const seen=[],t0=performance.now();document.querySelector('#gear').click();const s=document.querySelector('#setpanel');let told=0,v=0;while(performance.now()-t0<2500){const c=s.querySelector('.ver-card');if(!c.hidden){v=Math.round(performance.now()-t0);break}
@@ -3155,8 +3162,8 @@ for (const [w, h, ts] of [[1264, 712, 100], [1280, 800, 100], [1440, 900, 100], 
     const r = await p.eval(`[...document.querySelectorAll('.utile')].map(t=>{const b=t.querySelector('.uplan .badge'),z=${ts / 100},g=document.createRange();g.selectNodeContents(b);const B=b.getBoundingClientRect(),U=t.querySelector('.uplan').getBoundingClientRect(),T=g.getBoundingClientRect(),m=t.querySelector('.usage-meta').getBoundingClientRect();return {t:b.hidden?null:b.textContent,whole:T.right<=B.right-4*z&&B.right<=U.right+.6,dots:getComputedStyle(b).textOverflow==='ellipsis'&&getComputedStyle(b).display==='block'&&B.right<=U.right+.6&&b.scrollWidth>b.clientWidth,title:b.title,meta:Math.round(m.height/z),cut:[...t.querySelectorAll('.usrc,.age,.dtoggle')].filter(n=>n.scrollWidth>n.clientWidth).map(n=>n.textContent)}})`);
     const m = JSON.parse(await p.eval(DESKPY('_SAME_JS'))); if (SHOTS && i < 2) await p.shot(`${SHOTS}/fix13-2-plan${i}-${w}x${h}-${ts}-${i ? 'dark' : 'light'}.png`);
     if (w > 1000) bad.push(...sameWhy(m).filter((x) => x !== 'meta breaks' && !(ts > 100 && x.startsWith('over ') && x.slice(5).split(',').every((y) => / over $/.test(y))) && // (two rows are allowed here; beside an empty text nothing is covered)
-      !(ts > 100 && /^cut Enterprise Premium|^cut Max|^cut Ultra|^cut Team|^cut  /.test(x)) && !(m.page[0] > m.page[1] && ts > 100 && /^not all inside/.test(x)))); // (with large text the notes under the tiles may scroll, the tiles are measured here)
-    if (w > 1000 && (!m.tiles.every((x) => x.inside) || (ts === 100 && m.page[0] > m.page[1]))) bad.push('out of view ' + m.page);
+      !(ts > 100 && /^cut Enterprise Premium|^cut Max|^cut Ultra|^cut Team|^cut  /.test(x))));
+    if (w > 1000 && (!m.tiles.every((x) => x.inside) || m.page[0] > m.page[1])) bad.push('out of view ' + m.page);
     r.forEach((x, k) => { if (names[k] === null ? x.t !== null : !(x.whole || (x.dots && w > 1000 && (ts > 100 || x.t.length > 10))) || !x.title.endsWith(names[k])) bad.push([names[k], x]); if (x.cut.length) bad.push(x.cut); }); out.push([r.map((x) => x.t + (x.whole ? '' : ' …')).join(), r[0].meta]);
   }
   return [!bad.length && out[2][1] === (ts === 100 || w === 1920 || w < 1000 ? 20 : 38) && (ts > 100 || w < 1000 || out.every((x) => x[1] === 20)), { bad: bad.slice(0, 4), out }];
@@ -3204,7 +3211,7 @@ def('SW2', 'History: the same for its buttons', async ({ open }) => {
   const r = await p.eval(SWITCH('.past-seg', rest[0], rest[rest.length - 1])); return [okSwitch(r), { vs, at, r }];
 });
 
-// ---------- 1.1.1: the last differences from Keystone ----------
+// ---------- measures as in Keystone
 async function mouse9(p, sel) { // a real press of the page's mouse, in the middle of it
   const [x, y] = await p.eval(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`);
   for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
@@ -3240,8 +3247,8 @@ def('RL3', 'one space in "+ New session", and only "New" on a phone', async ({ o
 def('RL4', 'what could not be read says so in a bold line in the trouble colour, with the reason quiet under it', async ({ open }) => {
   const look = (s) => `(()=>{const n=document.querySelector('${s}');const b=n&&n.querySelector('.oops'),w=n&&n.querySelector('.oops-why');if(!b||!w)return n?n.textContent:null;const x=getComputedStyle(b),y=getComputedStyle(w),v=document.createElement('i');n.append(v);const col=(k)=>{v.style.color='var('+k+')';return getComputedStyle(v).color},r={b:b.textContent,w:w.textContent,ok:+x.fontWeight>=600&&+y.fontWeight<=400&&x.color===col('--badfg')&&y.color===col('--mute')&&w.getBoundingClientRect().top>=b.getBoundingClientRect().bottom-.5};v.remove();return r})()`;
   const down = (has) => ';window.__net.rules.push(' + JSON.stringify({ m: 'GET', has, down: true }) + ')', out = {};
-  { const p = await open('/', { ...SET() }); await rule(p, { m: 'GET', has: '/api/sessions', down: true }); await p.waitFor('document.querySelector("#conn").textContent!==""', 20000); out.board = await p.eval(look('#conn')); }
-  { const p = await open('/usage.html', { ...SET(), init: down('/api/usage') + down('/api/tokens') + down('/api/processes') + down('/api/waste') }); out.usage = await p.eval(look('#use-status'));
+  { const p = await open('/', { ...SET(), meant: ['board: ApiError: network'] }); await rule(p, { m: 'GET', has: '/api/sessions', down: true }); await p.waitFor('document.querySelector("#conn").textContent!==""', 20000); out.board = await p.eval(look('#conn')); }
+  { const p = await open('/usage.html', { ...SET(), init: down('/api/usage') + down('/api/tokens') + down('/api/processes') + down('/api/waste'), meant: ['usage: ApiError: network'], ready: 'document.querySelector("#use-status").textContent!==""' }); out.usage = await p.eval(look('#use-status'));
     for (const [k, s] of [['tokens', '#tk-status'], ['history', '#hs-status'], ['pc', '.pc-say'], ['waste', '#ws-body .rd-say']]) { await click(p, SEG(k)); await p.waitFor(`document.querySelector('${s} .oops')`, 6000); out[k] = await p.eval(look(s)); } }
   return [Object.values(out).every((x) => x && x.ok === true && /^Could not /.test(x.b) && /reach the hub/.test(x.w)), out];
 });
@@ -3256,10 +3263,10 @@ def('RL6', 'Refresh on a narrow usage tile is as high as every other button (26 
     const p = await open('/usage.html', { ...SET({ textSize }), width: w, height: h, init: usageInit(PLANS()) }); await p.waitFor('document.querySelectorAll(".utile").length===5'); await sleep(300);
     out.push({ w, h, textSize, ...await p.eval(`(()=>{const z=document.querySelector('.utile').currentCSSZoom||1,b=[...document.querySelectorAll('.utile .uh .btn')].filter(n=>n.getClientRects().length),r=[...document.querySelectorAll('.utile')].map(n=>n.getBoundingClientRect());return {btn:b.map(n=>+(n.getBoundingClientRect().height/z).toFixed(1)),cut:b.filter(n=>n.scrollWidth>n.clientWidth+1).length,narrow:Math.round(r[0].width/z),n:r.length,tops:new Set(r.map(x=>x.top)).size,bottom:Math.round(Math.max(...r.map(x=>x.bottom)))}})()`) });
   }
-  return [out.every((x) => x.btn.length === 5 && x.btn.every((h) => (x.h <= 800 && x.textSize === 140 ? Math.abs(h - 26) < 0.6 : h >= 30.9)) && !x.cut && x.n === 5 && x.tops === 1 && (x.bottom <= x.h || (x.h === 720 && x.textSize === 140))), out]; // (140 % at 720 px never fitted: 1.1.0 ends there too, printed for comparison)
+  return [out.every((x) => x.btn.length === 5 && x.btn.every((h) => (x.h <= 800 && x.textSize === 140 ? Math.abs(h - 26) < 0.6 : h >= 30.9)) && !x.cut && x.n === 5 && x.tops === 1 && x.bottom <= x.h), out];
 });
 
-// ---------- the details that still differed from Keystone (work/look-audit/swarm/relay.md, 2026-12-25) ----------
+// ---------- notices, the time picker, menus, the code box
 for (const theme of ['dark', 'light']) def('SW@toast/' + theme, 'a notice lies sharp over an open dialog, whichever came first, and is a plain box again without one', async ({ open }) => {
   const p = await open('/', { ...SET(), width: 1280, height: 800, theme }), Q = '({up:document.querySelector("#toasts").matches(":popover-open"),n:document.querySelectorAll(".toast").length,right:Math.round(innerWidth-document.querySelector(".toast").getBoundingClientRect().right),border:getComputedStyle(document.querySelector("#toasts")).borderTopWidth,bg:getComputedStyle(document.querySelector("#toasts")).backgroundColor})', say = (t) => p.eval(`import('/js/util.js').then(m=>void m.toast(${JSON.stringify(t)},'ok'))`);
   await say('Before'); await sleep(150); const a = await p.eval(Q); await p.eval(`void import('/js/later.js').then(m=>m.laterList())`); await p.waitFor('!!document.querySelector("dialog[open]")'); await sleep(150); const b = await p.eval(Q);
@@ -3276,7 +3283,7 @@ for (const [w, h, theme] of [[1280, 800, 'dark'], [1280, 800, 'light'], [375, 74
   const t = new Date(Date.now() + 86400000), day = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
   await press(...at); if (!await p.eval(`!!document.querySelector('.dpmenu [data-v="${day}"]')`)) await hit('[data-dp=step][data-v="1"]'); await hit(`[data-v="${day}"]`); await hit('[data-dp=h][data-v="4"]'); await hit('[data-dp=min][data-v="35"]'); await hit('[data-dp=ap][data-v="1"]'); const v = await p.eval(V), gone = !await p.eval(M), says = await p.eval('document.querySelector("dialog[open] .later-says").textContent');
   const keys = {}; for (const k of ['F4', ' ']) { await p.eval('document.querySelector("dialog[open] input.dt").focus()'); if (k === 'F4') await p.s('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F4', code: 'F4', windowsVirtualKeyCode: 115 }); else await p.key(k); await sleep(150); keys[k] = await p.eval(M); await p.key('Escape'); await sleep(100); }
-  const native = await p.eval('((n)=>{try{return n.matches(":open")}catch(e){return null}})(document.querySelector("dialog[open] input.dt"))');
+  const native = await p.eval('((n)=>n.matches(":open"))(document.querySelector("dialog[open] input.dt"))');
   await press(...at); await p.eval('document.hasFocus=()=>false;void window.dispatchEvent(new Event("blur"))'); await sleep(200); const blurred = !await p.eval(M);
   return [opened && box.in && box.over <= 0 && box.sel === 1 && kept && v === day + 'T16:35' && gone && /4:35 PM/.test(says) && keys.F4 && keys[' '] && !native && blurred, { opened, box, kept, v, gone, says, keys, native, blurred }];
 });
@@ -3302,10 +3309,144 @@ for (const theme of ['dark', 'light']) def('SW@look/' + theme, 'Settings, the lo
   return [JSON.stringify([r.spark, r.info, r.warn]) === '[["sparkle",13,true],["info",14,false],["warn",14,false]]' && r.set.m.length > 3 && r.set.m.every((x) => x === '14px') && r.set.p.length > 0 && r.set.p.every((x) => x === '0px') && r.log.join() === 'check,Log checks out' && r.btn.join() === '31,13px', r];
 });
 
+// ---- questions of the sessions, orders and the queue. Made-up files in the throwaway hub's own folder.
+const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const chunk = (t, d) => { const n = Buffer.alloc(4), e = Buffer.alloc(4), b = Buffer.concat([Buffer.from(t), d]); n.writeUInt32BE(d.length); e.writeUInt32BE(crc(b)); return Buffer.concat([n, b, e]); };
+/** A real picture, one colour running into another. */
+function png(w, h, [r, g, b]) {
+  const raw = Buffer.alloc((w * 3 + 1) * h), head = Buffer.alloc(13);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * (w * 3 + 1) + 1 + x * 3; raw[i] = r * x / w; raw[i + 1] = g * y / h; raw[i + 2] = b; }
+  head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+const askRow = (hub, id, more = {}) => ({ do: 'ask', id, at: Date.now() / 1000 - 600, session: hub.uid(1), link: hub.uid(1), project: 'my game', text: 'Which sword?', choices: ['The red one', 'The blue one'], pictures: [], ...more });
+const askDir = (hub) => { const d = path.join(hub.link, 'questions'); fs.mkdirSync(d, { recursive: true }); return d; };
+const addRow = (hub, r) => fs.appendFileSync(path.join(askDir(hub), 'questions.jsonl'), JSON.stringify(r) + '\n');
+const answered = (hub) => { try { return fs.readFileSync(path.join(hub.link, 'questions', 'answers.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } };
+const cards = '[...document.querySelectorAll("#asks .ask-card")]', tabN = '(document.querySelector("#tabs .tab-n b")?.getClientRects().length?document.querySelector("#tabs .tab-n b").textContent:"")';
+const picsOf = (hub, n) => Array.from({ length: n }, (_, i) => { const f = path.join(hub.link, 'pic' + i + '.png'); fs.mkdirSync(hub.link, { recursive: true }); fs.writeFileSync(f, png(640, 400, [[230, 60, 90], [40, 160, 240], [250, 190, 60]][i % 3])); return f; });
+
+def('Q1', 'no questions folder: no Questions, no number in the tab, no orders, nothing made', async ({ open, hub }) => {
+  const p = await open('/');
+  await sleep(1200);
+  const r = await p.eval(`({asks:document.querySelector('#asks').getClientRects().length,orders:document.querySelector('#orders').getClientRects().length,n:${tabN}})`);
+  return [r.asks === 0 && r.orders === 0 && r.n === '' && !fs.existsSync(hub.link), r];
+});
+def('Q2', 'a question: its words and buttons are text, never markup; answered by a pick and own words; it goes and the answer is in the file', async ({ open, hub }) => {
+  const evil = '<img src=x onerror="window.__evil=1"><b>bold</b>';
+  addRow(hub, askRow(hub, 'aaaaa1', { text: evil, project: evil, choices: [evil, 'Blue'], until_then: evil }));
+  addRow(hub, askRow(hub, 'aaaaa2', { text: 'Second?', choices: [] }));
+  const p = await open('/');
+  await p.waitFor(cards + '.length===2');
+  const r = await p.eval(`(()=>{const c=${cards}[0];return{n:${tabN},html:c.querySelectorAll('img,b:not(.ask-note b)').length,text:c.querySelector('.ask-text').textContent,send:c.querySelector('.btn.primary').disabled,says:c.closest('#asks').textContent,evil:!!window.__evil,orange:getComputedStyle(c).boxShadow}})()`);
+  await click(p, cards + '[0].querySelectorAll(".ask-choice")[1]');
+  await p.eval(cards + '[0].querySelector("textarea").focus()'); await p.type('but darker'); await sleep(50);
+  await click(p, cards + '[0].querySelector(".btn.primary")');
+  await p.waitFor(cards + '.length===1');
+  await sleep(300);
+  const a = answered(hub), after = await p.eval(`({n:${tabN},toast:window.__toasts,focus:document.activeElement.className,fold:document.querySelector('#asks-done-b').textContent})`);
+  await click(p, 'document.querySelector("#asks-done-b")'); await sleep(300);
+  after.done = await p.eval('document.querySelector("#asks-done").innerText');
+  return [r.n === '2' && r.html === 0 && r.text === evil && r.send && !r.evil && r.orange === 'none' && !/\b(allow|deny|permission)\b/i.test(r.says) && a.length === 1 && a[0].id === 'aaaaa1' && a[0].choice === 2 && a[0].text === 'but darker'
+    && after.n === '1' && /Answer saved/.test(after.toast) && after.focus === 'ask-card' && after.fold === 'Answered questions · 1' && after.done.includes('Blue · but darker'), { r, a, after }];
+});
+def('Q3', 'taken back while something is typed in it: said, gone; a new one opens; typing in another stays', async ({ open, hub }) => {
+  addRow(hub, askRow(hub, 'aaaaa1')); addRow(hub, askRow(hub, 'aaaaa2', { text: 'Second?' }));
+  const p = await open('/');
+  await p.waitFor(cards + '.length===2');
+  await click(p, cards + '[0].querySelector(".ask-choice")');
+  await p.eval(cards + '[1].querySelector("textarea").focus()'); await p.type('half a sen');
+  addRow(hub, { do: 'withdraw', id: 'aaaaa1', at: Date.now() / 1000, session: hub.uid(1) }); addRow(hub, askRow(hub, 'aaaaa3', { text: 'Third?' }));
+  await p.waitFor(cards + '.map(c=>c.dataset.key).join()==="aaaaa2,aaaaa3"', 9000); await sleep(200);
+  const r = await p.eval(`({keys:${cards}.map(c=>c.dataset.key).join(),toast:window.__toasts,typed:${cards}[0].querySelector('textarea').value,at:document.activeElement===${cards}[0].querySelector('textarea')})`);
+  // answered elsewhere between two looks: the hub says so, and nothing is written twice
+  fs.appendFileSync(path.join(hub.link, 'questions', 'answers.jsonl'), JSON.stringify({ id: 'aaaaa2', at: Date.now() / 1000, choice: 1, text: '' }) + '\n');
+  await click(p, cards + '[0].querySelector(".btn.primary")');
+  await p.waitFor('window.__toasts.includes("already answered")');
+  return [r.keys === 'aaaaa2,aaaaa3' && /took that question back/.test(r.toast) && r.typed === 'half a sen' && r.at && answered(hub).length === 1, { r, saved: answered(hub).length }];
+});
+for (const [name, O] of [['wide', { width: 1280, height: 900 }], ['phone', { width: 375, height: 812 }]]) def('Q4@' + name, 'pictures: large, all there, one that is none says so; the large view turns pages by key, shows full size and closes', async ({ open, hub }) => {
+  const bad = path.join(hub.link, 'bad.png');
+  addRow(hub, askRow(hub, 'aaaaa1', { pictures: [...picsOf(hub, 3), bad] })); fs.writeFileSync(bad, 'no picture');
+  const p = await open('/', O);
+  await p.waitFor(cards + '.length===1');
+  await p.waitFor('(document.querySelector(".ask-pics").scrollLeft=9999,document.querySelector(".ask-pic-b.bad"))'); await p.waitFor('[...document.querySelectorAll(".ask-pic img")].length===3&&[...document.querySelectorAll(".ask-pic img")].every(i=>i.naturalWidth===640)');
+  const r = await p.eval(`(()=>{const B=(n)=>n.getBoundingClientRect(),b=B(document.querySelector('.ask-pic-b'));return{w:Math.round(b.width),h:Math.round(b.height),bad:document.querySelector('.ask-pic-b.bad').innerText.split(String.fromCharCode(10)).filter(Boolean).join('|'),wide:document.documentElement.scrollWidth-innerWidth}})()`);
+  await p.eval('document.querySelector(".ask-pics").scrollLeft=0'); await p.eval('document.querySelector(".ask-pic-b").focus()'); await click(p, 'document.querySelector(".ask-pic-b")'); await p.waitFor('!!document.querySelector("#ask-view img")?.naturalWidth'); await sleep(500);
+  const at = 'document.querySelector("#ask-view-title").textContent+"/"+(document.querySelector("#ask-view img")?"img":"none")';
+  const v = [await p.eval(at)]; await p.key('ArrowRight'); await sleep(200); v.push(await p.eval(at)); await p.key('ArrowLeft'); await p.key('ArrowLeft'); await sleep(200); v.push(await p.eval(at));
+  const big = await p.eval('Math.round(document.querySelector("#ask-view-stage").getBoundingClientRect().height)');
+  await click(p, 'document.querySelector("#ask-view-size")'); await sleep(100); const full = await p.eval('document.querySelector("#ask-view img").getBoundingClientRect().width');
+  await p.key('Escape'); await sleep(500);
+  const shut = await p.eval('({open:document.querySelector("#ask-view").open,back:document.activeElement.className})');
+  return [r.wide <= 0 && r.w >= (name === 'phone' ? 280 : 350) && Math.abs(r.w / r.h - 1.6) < 0.01 && r.bad === "This picture can't be shown|bad.png" && v.join() === 'Picture 1 of 4/img,Picture 2 of 4/img,Picture 1 of 4/img' && big > O.height * 0.75 && full === 640 && !shut.open && shut.back === 'ask-pic-b', { r, v, big, full, shut }];
+});
+def('Q5', 'a device that may only look sees the answers as words and has no buttons; one that may answer has them', async ({ open, hub }) => {
+  addRow(hub, askRow(hub, 'aaaaa1', { pictures: picsOf(hub, 1) }));
+  const look = `(()=>{const c=${cards}[0];return[c.querySelectorAll('.ask-choice,textarea,.btn').length,c.innerText.includes('The red one'),c.innerText.includes('may only look'),c.querySelector('img').naturalWidth]})()`;
+  const p = await open('/', { device: 'view' }); await p.waitFor('document.querySelector(".ask-pic img")?.naturalWidth>0');
+  const v = await p.eval(look);
+  const q = await open('/', { device: 'answer' }); await q.waitFor(cards + '.length===1');
+  const a = await q.eval(look);
+  return [v.join() === '0,true,true,640' && a[0] === 4 && !a[2], { v, a }];
+});
+def('Q6', 'orders and the queue: one quiet line, opened to the words; nothing to press but looking', async ({ open, hub }) => {
+  const d = path.join(hub.link, 'orders'), now = Date.now() / 1000; fs.mkdirSync(d, { recursive: true });
+  const add = (id, words, state = 'asked') => JSON.stringify({ do: 'add', id, at: now - 900, by: hub.uid(1), link: 'x', project: 'my game', words, state }) + '\n';
+  fs.writeFileSync(path.join(d, 'p-my-game.jsonl'), add('1', '<b>make the sword red</b>') + add('2', 'faster doors', 'doing') + add('3', 'old', 'finished'));
+  fs.writeFileSync(path.join(hub.link, 'queue.json'), JSON.stringify({ tickets: [{ id: 'a', thing: 'blender', session: hub.uid(2), for: 'a render', asked: now - 60, minutes: 30, free: 0, start: now - 60 }, { id: 'b', thing: 'blender', session: hub.uid(1), for: 'a mesh', asked: now, minutes: 5, free: 0 }] }));
+  const p = await open('/'); await p.waitFor(visible('#orders'));
+  const line = await p.eval('({h:document.querySelector("#orders").getBoundingClientRect().height,t:document.querySelector("#orders").innerText,under:document.querySelector("#orders").getBoundingClientRect().top>=document.querySelector("#accounts").getBoundingClientRect().bottom})');
+  await click(p, 'document.querySelector("#orders-b")'); await sleep(500);
+  const l = await p.eval('({t:document.querySelector("#orders-list").innerText,b:document.querySelectorAll("#orders-list b,#orders-list .btn,#orders-list input").length})');
+  return [line.h < 60 && line.under && /Orders and queue\s+1 asked · 1 being done · Blender in use until \d+:\d\d [AP]M/.test(line.t) && l.b === 0 && l.t.includes('<b>make the sword red</b>') && /Being done\s+faster doors/.test(l.t) && /Waits: a mesh/.test(l.t) && l.t.includes('1 asked · 1 being done · 1 finished'), { line, l }];
+});
+def('Q7', 'the number is in the Board tab on the other tabs too, and a locked screen shows no question', async ({ open, hub }) => {
+  addRow(hub, askRow(hub, 'aaaaa1', { text: 'Only for the owner' }));
+  const p = await open('/usage.html'); await p.waitFor(tabN + '==="1"', 15000);
+  const n = await p.eval(tabN);
+  const b = await open('/'); await b.waitFor(cards + '.length===1');
+  await b.eval(`fetch('/api/auth/state').then(r=>r.json()).then(s=>fetch('/api/screen/lock',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':s.csrf||s.csrfToken||''},body:'{}'}))`);
+  await b.waitFor('!document.body.textContent.includes("Only for the owner")', 9000);
+  const gone = await b.eval('!document.body.textContent.includes("Only for the owner")');
+  return [n === '1' && gone, { n, gone }];
+});
+
+def('Q9', 'a blank choice is not shown and the others keep their numbers; an answer that is not in the security log says so, also the owner\'s own', async ({ open, hub }) => {
+  const add = (id, choice, text) => fs.appendFileSync(path.join(askDir(hub), 'answers.jsonl'), JSON.stringify({ id, at: Date.now() / 1000 - 60, choice, text }) + '\n');
+  addRow(hub, askRow(hub, 'aaaaa1', { choices: ['Red', ' ', 'Blue'] })); addRow(hub, askRow(hub, 'aaaaa2', { text: 'Second?' })); addRow(hub, askRow(hub, 'aaaaa3', { text: 'Third?' }));
+  add('aaaaa3', 1, 'not from the page');
+  const p = await open('/');
+  await p.waitFor(cards + '.length===2');
+  const names = await p.eval(cards + '[0].innerText'), n = await p.eval(cards + '[0].querySelectorAll(".ask-choice").length');
+  await click(p, cards + '[0].querySelectorAll(".ask-choice")[1]'); const on = await p.eval(cards + '[0].querySelector("[aria-pressed=true]").innerText.trim()');
+  await click(p, cards + '[0].querySelector(".btn.primary")'); await p.waitFor(cards + '.length===1');
+  const toast1 = await p.eval('window.__toasts');
+  const append = hub.hub.audit.append; hub.hub.audit.append = () => { throw Object.assign(new Error('held'), { code: 'EBUSY' }); };
+  try { await click(p, cards + '[0].querySelector(".ask-choice")'); await click(p, cards + '[0].querySelector(".btn.primary")'); await p.waitFor(cards + '.length===0'); } finally { hub.hub.audit.append = append; }
+  const toast2 = await p.eval('window.__toasts');
+  await click(p, 'document.querySelector("#asks-done-b")'); await sleep(300);
+  const seen = () => p.eval('[...document.querySelectorAll("#asks-done .ask-done")].map(l=>l.querySelector(".ask-done-q").textContent+":"+/Not in the security log/.test(l.innerText)).sort().join()');
+  const now = await seen(); await sleep(4000); const later = await seen(); // after the next look at the hub too
+  const a = answered(hub).map((x) => x.id + x.choice).join();
+  return [n === 2 && /Red/.test(names) && /Blue/.test(names) && on === 'Blue' && a === 'aaaaa31,aaaaa13,aaaaa21' && !/not in the security log/.test(toast1) && /saved, but not in the security log/.test(toast2)
+    && now === 'Second?:true,Third?:true,Which sword?:false' && later === now, { n, on, a, toast1, toast2, now, later }];
+});
+def('Q8', 'when the questions or orders cannot be read, the page says so', async ({ open, hub }) => {
+  fs.writeFileSync(path.join(askDir(hub), 'questions.jsonl'), 'x'.repeat(6000001));
+  fs.writeFileSync(path.join(hub.link, 'queue.json'), '{"tick');
+  const says = "[document.querySelector('#asks').innerText,document.querySelector('#orders').innerText].join('|')";
+  const p = await open('/'); await p.waitFor(visible('#orders')); await p.waitFor(visible('#asks'));
+  const files = await p.eval(says);
+  const q = await open('/', { init: ';window.__net.rules.push({m:"GET",has:"/api/questions",status:500},{m:"GET",has:"/api/orders",status:500})', meant: ['questions: ApiError: 500', 'orders: ApiError: 500'] }); await q.waitFor(visible('#orders')); await q.waitFor(visible('#asks'));
+  const hubs = await q.eval(says);
+  return [/too long to read/.test(files) && /can't be read right now/.test(files.split('|')[1]) && /can't be read right now/.test(hubs.split('|')[0]) && /can't be read right now/.test(hubs.split('|')[1]), { files, hubs }];
+});
+
 const only = process.argv[2] ? process.argv[2].split(',') : null;
 const names = Object.keys(C).filter((k) => !only || only.includes(k) || only.includes(k.split(/[@ ]/)[0]));
-// Three lanes, each a process of its own with its own browser and hubs: a hub that starts (icacls and other new
-// processes) holds its whole process up, for 2 to 13 s on a busy PC, and with it a hub some other lane is checking.
+// Three lanes, each a process of its own with its own browser and hubs: a starting hub blocks its whole process.
 if (!process.env.HUB_UI_LANE) {
   console.log('Code under test: ' + CODE);
   const bad = [];
@@ -3336,13 +3477,15 @@ async function lane() {
       [ok, info] = await c.fn({ hub, br, open: async (path, o = {}) => {
         const p = await openPage(br, hub, { height: 900, ...o, init: NET + (o.init || '') });
         pages.push(p);
-        await p.goto(path);
+        p.meant.push(...(o.meant || []));
+        await p.goto(path, { ready: o.ready });
         return p;
       } });
     } catch (e) { info = 'ERROR ' + e.message; }
-    const logs = pages.flatMap((p) => p.logs).filter((x) => !/Failed to load resource|ViewTransition opt-in disabled|Transition was skipped/.test(x)); // the last two: on a busy PC the browser drops the picture of a page change before the page has any handle on it (two empty pages give the same message)
+    // what the page said: only what a check brings about on purpose and names (`meant`: how the line starts), and that must come
+    const logs = pages.flatMap((p) => [...p.logs.filter((x) => !p.meant.some((m) => x.startsWith(m))), ...p.meant.filter((m) => !p.logs.some((x) => x.startsWith(m))).map((m) => 'never said: ' + m)]);
     if (logs.length) { ok = false; info = { page: logs.slice(0, 2), info }; }
-    for (const p of pages) await closePage(br, p).catch(() => {});
+    for (const p of pages) await closePage(br, p).catch((e) => console.error('page not closed: ' + e.message));
     await hub.stop();
     id = await ask({ id, ok, line: (ok ? 'ok    ' : 'FAIL  ') + id.padEnd(12) + c.what + '  ' + JSON.stringify(info).slice(0, ok ? 260 : 900) });
   }

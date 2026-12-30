@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import { mainsSleepSeconds, queryPowercfg } from './powercfg.js';
+import { warnOnce, warnUnlessMissing } from './warn.js';
 
 export const HEALTH_MS = 30000;
 const SIGNIN_WINDOW_MS = 24 * 3600000;
@@ -26,7 +27,7 @@ export function background(make, { ttlMs = HEALTH_MS, now = () => Date.now(), in
         at = now();
         running = new Promise((r) => setImmediate(r)) // the answer under way goes first
           .then(make)
-          .then((v) => { value = v; }, () => { value = null; })
+          .then((v) => { value = v; }, (err) => { value = null; warnOnce('a part of the hub state was not read', err); })
           .finally(() => { running = null; });
       }
       return value;
@@ -52,7 +53,8 @@ export function codeWatch(dir) {
       const st = fsSync.statSync(file);
       start.set(rel, { size: st.size, mtimeMs: st.mtimeMs, hash: hashOf(fsSync.readFileSync(file)) });
     }
-  } catch {
+  } catch (err) {
+    warnOnce('the hub cannot tell whether its code changes: a file was not read', err);
     known = false;
   }
   const seen = new Map(); // relative path -> { size, mtimeMs, same }: a file that looks as before is not read again
@@ -120,7 +122,7 @@ export function createHealth({ codeDir, audit, usage, now = () => Date.now() }) 
       try {
         const reading = await usage.get(a.id, a.label);
         out.set(a.id, { label: a.label, usage: fullest(reading), stopsAt: await usage.stopsAt(a.id) });
-      } catch { /* this account is not told */ }
+      } catch (err) { warnOnce(`the state of ${a.id} is left out`, err); }
     }
     return out;
   }, { now });
@@ -155,7 +157,8 @@ export async function hookInstalled(file) {
     if (!st.isFile() || st.size > SETTINGS_BYTES) return null;
     settings = JSON.parse((await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
   } catch (err) {
-    return err.code === 'ENOENT' ? false : null; // a parse error is never passed on: it can quote the file
+    warnUnlessMissing('the settings of Claude Code were not read', err); // never its message: that can quote the file
+    return err.code === 'ENOENT' ? false : null;
   }
   if (!settings || typeof settings !== 'object') return null;
   const named = (event) => Array.isArray(settings.hooks?.[event]) && settings.hooks[event].some((group) =>
@@ -170,7 +173,7 @@ export function createAwayCheck({ settingsFile, powercfg = queryPowercfg, now = 
   let power = null; // { at, promise }
   const sleepSeconds = () => {
     if (!power || now() - power.at >= POWER_CACHE_MS) {
-      power = { at: now(), promise: Promise.resolve().then(powercfg).then(mainsSleepSeconds, () => null) };
+      power = { at: now(), promise: Promise.resolve().then(powercfg).then(mainsSleepSeconds, (err) => { warnOnce('the sleep time of this PC was not read', err); return null; }) };
     }
     return power.promise;
   };

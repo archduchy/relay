@@ -13,6 +13,11 @@ import { noteUsage as alertUsage, initUsageAlert } from './usage-alert.js';
 import { initHealth } from './health.js';
 import { pct, level, whenText, whenShort, limitWords, WEEK, FIVE, keyOf, byLimit, shortLabel, outdated, nextAccount } from './limits.js';
 
+// The Usage tab. One card per account: each limit's share used (the biggest number), when it resets,
+// and the estimated time it reaches 100 % (worked out by the
+// hub from readings it already has: src/estimate.js). Every figure comes from files on this PC; no Claude session is
+// ever asked. A Refresh reads the files again and updates the card in place: no dialog, no toast;
+// what there is to say goes on the card's own status line, whose room is always kept.
 
 // this page's nodes, looked up inside its own view: the board and the others may share this document (util.js views)
 const ROOT = viewMain('usage');
@@ -54,6 +59,12 @@ function estimateWords(e, w) {
 /** Those two as one sentence: "Now. It is full until it resets.", "in 3h, around today 5:50 PM." */
 const estimateLine = (x) => x.big + (!x.small ? '.' : x.small.endsWith('.') ? '. ' + x.small : ', ' + x.small + '.');
 
+// ---------- one card per account ----------
+// One tile per account. Every tile has the same size and the same rows whatever its account's source, limits or
+// state: name and Refresh; the limits, one under another over the full width, the same ones in the same order on
+// every tile (`slotOrder`), each the same five one-line rows (label and share used, meter, reset, time to 100 %, its
+// clock time; "no figure" where there is none); one meta line (source, plan pill, age, Details); one status line.
+// Longer words sit in tooltips and under Details. Gate `usageSameBoxes` in `--selftest motion`.
 const EST_LONG = 'Estimated time until usage hits 100%';
 const EXPLAIN = 'Estimated times use the pace of the last readings and assume it stays the same. They are worked out on this PC from figures the hub already has.';
 /** The estimate in a tile's two short lines, one row each in every state: `a` the answer, `b` the clock time or why.
@@ -326,8 +337,7 @@ async function refreshAll() {
 async function load() {
   let got = null, bad = null;
   try { got = await request('GET', '/api/usage'); } catch (e) { bad = e; }
-  // an answer that lands while this view comes in is drawn once the change is at rest: drawn at once it took "Loading
-  // usage…" away under its own moving shape (the self-test's 1234 px hand-over jump)
+  // an answer that lands while this view comes in is drawn once the change is at rest
   if (showing()) await screenRest();
   if (got) {
     S.usage = got;

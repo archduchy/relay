@@ -1,14 +1,37 @@
-'Control Hub:'
+"""Window size changes that morph instead of blinking. Part of the suite kit: change it there, never in one app.
+
+During a size switch (full screen in or out, maximize, restore) the window (suitewin.py) is cloaked, so a stretched or
+old-size frame never reaches the screen. This module covers the hole that leaves. A topmost, never-activated *stage*
+window (no surface of its own: WS_EX_NOREDIRECTIONBITMAP) shows the app's picture through two DWM thumbnails:
+  - T_old: a picture of the app taken (PrintWindow, PW_RENDERFULLCONTENT) just before the switch, held by an
+    off-screen picture window. It warps from the old client rect to the new one on the page's own curve and duration
+    (EASE and T.warp in public/js/util.js, --oa-t-warp in public/css/app.css: read from those files, one source).
+  - T_new: a picture of the app at its new size, taken once the page has drawn there (win_frame) plus two DWM
+    compositions. It comes in over T_old during the last 40 % of the clock, while the shape still moves.
+At the end T_new sits on exactly the new client rect at scale 1, the window is uncloaked under it (and the taskbar put
+right while the stage still covers everything), and two compositions later the stage goes.
+
+Rules: the UI thread never waits on the morph (begin() waits only for the idle stage thread to show the first picture,
+with a timeout); a second click during a morph re-aims it from where the picture is now; a last-resort path always
+reveals the real window and removes the stage; a blank snapshot means no stage at all (the cloak alone); with Windows'
+client-area animations off the switch is one frame (still no hole); in a hidden test the stage and pictures are
+DWM-cloaked for their whole life and never activated. Minimize is not morphed: a minimize during a morph ends the stage
+at once and shows the real window. SUITE_STAGE=0 turns the stage off (the cloak alone).
+
+The pure parts (curve, path, cross-over, READY and the end) are plain functions, tested in the kit's test_winmotion.py.
+"""
 from __future__ import annotations
 
 import collections
 import os
 import re
+import sys
 import threading
 import time
 from pathlib import Path
 
-PAGE = Path(__file__).resolve().parent.parent / "public"  # the hub's pages
+_HERE = Path(__file__).resolve().parent
+PAGE = _HERE.parent / "public"  # the hub's pages
 CROSS_FROM = 0.6        # the cross-over to the new layout starts at 60 % of the clock (the last 40 %)
 CROSS_MIN = 0.25        # and lasts at least a quarter of the clock, even when the page is late
 READY_FLUSHES = 2       # compositions between the page's matching frame and the new picture (Chromium's swap is in DWM)
@@ -17,11 +40,30 @@ LATE_LIMIT_MS = 1200    # past the clock: no matching frame by then, the real wi
 HAND_LIMIT_MS = 500     # the UI thread did not take the hand-over in time: the stage goes anyway
 
 
+_problems: list[str] = []  # what went wrong outside a Stage, each text once; the Stage hands them to the app's log
+
+
+def _problem(text: str) -> None:
+    if text in _problems:
+        return
+    _problems.append(text)
+    if sys.stderr:
+        print(f"winmotion: {text}", file=sys.stderr)
+
+
+def _kind(exc: BaseException) -> str:
+    """The error's name and number, without its text."""
+    n = getattr(exc, "winerror", None) or getattr(exc, "errno", None)
+    return type(exc).__name__ + (f" {n}" if n else "")
+
+
 # ---------------------------------------------------------------------------------------------- the curve (pure)
 def motion_tokens(page: Path = PAGE) -> dict:
     """The page's curve and duration of a warp, read from the page's own files so the two cannot drift:
-    `export const EASE = 'cubic-bezier(...)'` and `warp: 440` in js/util.js, `--oa-t-warp:440ms` in css/app.css."""
+    `const EASE = 'cubic-bezier(...)'` and `warp: 440` in util.js, `--oa-t-warp:440ms` in app.css. An app without this page folder gets the kit's values."""
     pts, ms = (0.35, 0.0, 0.15, 1.0), 440.0
+    if not page.is_dir():
+        return {"ease": list(pts), "ms": ms}
     try:
         js = (page / "js" / "util.js").read_text(encoding="utf-8")
         m = re.search(r"const\s+EASE\s*=\s*['\"]cubic-bezier\(([^)]*)\)['\"]", js)
@@ -29,6 +71,8 @@ def motion_tokens(page: Path = PAGE) -> dict:
             got = tuple(float(x) for x in m.group(1).split(","))
             if len(got) == 4:
                 pts = got
+            else:
+                m = None
         d = re.search(r"\bwarp\s*:\s*(\d+(?:\.\d+)?)", js)
         if d:
             ms = float(d.group(1))
@@ -36,8 +80,11 @@ def motion_tokens(page: Path = PAGE) -> dict:
         c = re.search(r"--oa-t-warp\s*:\s*(\d+(?:\.\d+)?)ms", css)
         if c:
             ms = float(c.group(1))  # the CSS variable is what the page's transitions use, so it wins here too
-    except (OSError, ValueError):
-        pass
+        gone = [what for what, found in (("the curve", m), ("the time in util.js", d), ("the time in app.css", c)) if not found]
+        if gone:
+            _problem(f"{', '.join(gone)} of the size switch not found in the page's files")
+    except (OSError, ValueError) as exc:
+        _problem(f"the curve and time of the size switch can't be read from the page's files: {_kind(exc)}")
     return {"ease": list(pts), "ms": ms}
 
 
@@ -107,7 +154,7 @@ def frame_plan(t_ms: float, dur: float, ready_at: float | None, have_new: bool, 
 
 
 class Run:
-    """The state of one switch (pure bookkeeping; the stage thread drives it). seq ties it to the window's own count (kit/suitewin.py, full.seq)."""
+    """The state of one switch (pure bookkeeping; the stage thread drives it). seq ties it to the window's own count."""
 
     def __init__(self, seq: int, r0, anim: bool = True, now: float | None = None):
         self.seq, self.r0, self.r1, self.anim = seq, tuple(r0), None, anim
@@ -247,8 +294,8 @@ def _api():
         u.GetDpiForSystem.argtypes, u.GetDpiForSystem.restype = [], W.UINT
         u.SetThreadDpiAwarenessContext.argtypes, u.SetThreadDpiAwarenessContext.restype = [vp], vp
         a.dpi = sh
-    except (OSError, AttributeError):
-        pass
+    except (OSError, AttributeError) as exc:
+        _problem(f"the monitors' scaling can't be read: {_kind(exc)}")
     a.u, a.g, a.d, a.k = u, g, d, k
     _api.ns = a
     return a
@@ -259,14 +306,17 @@ def anim_settings() -> dict:
     try:
         a = _api()
         ca = a.W.BOOL(1)
-        a.u.SystemParametersInfoW(0x1042, 0, a.ctypes.byref(ca), 0)
+        ok = a.u.SystemParametersInfoW(0x1042, 0, a.ctypes.byref(ca), 0)
         ai = a.ANIMATIONINFO()
         ai.cbSize = a.ctypes.sizeof(ai)
-        a.u.SystemParametersInfoW(0x0048, ai.cbSize, a.ctypes.byref(ai), 0)
+        ok = a.u.SystemParametersInfoW(0x0048, ai.cbSize, a.ctypes.byref(ai), 0) and ok
         out = {"clientArea": bool(ca.value), "minimize": bool(ai.iMinAnimate)}
-    except Exception:  # noqa: BLE001
+        if not ok:
+            _problem("Windows didn't say whether animations are switched off")
+    except Exception as exc:  # noqa: BLE001  the size switch itself must still go on
+        _problem(f"Windows' animation settings can't be read: {_kind(exc)}")
         out = {"clientArea": True, "minimize": True}
-    if os.environ.get("HUB_STAGE_ANIM") == "0":  # the self-test's "animations off" round
+    if os.environ.get("SUITE_STAGE_ANIM") == "0":  # the self-test's "animations off" round
         out["clientArea"] = False
     return out
 
@@ -281,9 +331,9 @@ def union_rect(a, b) -> tuple | None:
 
 
 def dpi_path(system: int, monitors) -> str:
-    """Which path a switch takes (review 2026-12-20, finding 5): the app is only system-DPI-aware, so on a monitor
+    """Which path a switch takes: the app is only system-DPI-aware, so on a monitor
     whose scaling differs from the system's the pictures would be mis-sized; then the cloak alone, as with
-    HUB_STAGE=0. 'stage', or 'cloak: ...' with the reason."""
+    SUITE_STAGE=0. 'stage', or 'cloak: ...' with the reason."""
     ms = [int(m) for m in (monitors or []) if m]
     if not system or not ms:
         return "stage"
@@ -384,23 +434,29 @@ def snapshot(h: int, client: bool = True, size=None) -> tuple[Picture | None, fl
     return Picture(bmp, bits.value, w, hh), ms
 
 
+class _Gone(RuntimeError):
+    """The stage was taken down while the new picture was being made."""
+
+
 class Stage:
     """The stage thread: owns the stage window S, the two picture windows and their thumbnails, and runs the morph.
-    on_end(seq): called on the stage thread when the hand-over picture covers the new rect at scale 1; the kit then
-    shows the window, puts the taskbar right and calls handed(seq).
+    on_end(seq): called on the stage thread when the hand-over picture covers the new rect at scale 1; the window posts to
+    its UI thread, which uncloaks the window, puts the taskbar right and calls handed(seq).
     taskbar_over(): is the taskbar above the app (full screen only); checked before the stage goes.
-    reveal(seq): show the real window now (the kit's reveal); called when the hand-over is not taken in time, so a
-    busy UI thread never leaves the app invisible after the stage has gone (review 2026-12-20, finding 1).
+    reveal(seq): show the real window now (suitewin.py's fs_reveal); called when the hand-over is not taken in time, so a
+    busy UI thread never leaves the app invisible after the stage has gone.
 
-    One thread owns the run's state (review finding 2): the stage thread changes it inside self.lock (an RLock: the
+    One thread owns the run's state: the stage thread changes it inside self.lock (an RLock: the
     reveal callback comes back into revealed() on the same thread), and a click during a run is re-aimed through _call,
-    between two compositions, never while one is being drawn or the stage is going away."""
+    between two compositions, never while one is being drawn or the stage is going away.
+
+    log(text): the app's log. Each kind of failure is written once per Stage; report()["error"] has the last one."""
 
     WM_CALL = 0x8000 + 0x61
 
-    def __init__(self, hidden: bool, on_end, taskbar_over=None, reveal=None):
+    def __init__(self, hidden: bool, on_end, taskbar_over=None, reveal=None, log=None):
         self.hidden, self.on_end, self.taskbar_over = hidden, on_end, taskbar_over or (lambda: False)
-        self.reveal = reveal
+        self.reveal, self.tell, self.told = reveal, log, set()
         self.lock = threading.RLock()
         self._cl = threading.Lock()   # a _call's box: started on the stage thread / given up by its caller
         self.cover = None             # the rect the stage covers and takes clicks on (old and new rects of the run)
@@ -423,21 +479,50 @@ class Stage:
         self.check_pixels = hidden    # the self-test reads the stage's own picture back at the hand-over
         self.started = threading.Event()
         self._keep: list = []
-        threading.Thread(target=self._thread, name="hub-stage", daemon=True).start()
-        self.started.wait(3)
+        threading.Thread(target=self._thread, name="stage", daemon=True).start()
+        if not self.started.wait(3):
+            self._failed("start", "the stage was not ready after 3 s")
+        self._pass_on()
+
+    def _note(self, what: str, why, more: str = "") -> None:
+        """One line in the app's log, once per kind (more: the figures of this time). A log that fails must not end a size switch."""
+        why = why if isinstance(why, str) else _kind(why)
+        if (what, why) in self.told:
+            return
+        self.told.add((what, why))
+        if self.tell:
+            try:
+                self.tell(f"window animation: {what}: {why}{more}")
+            except Exception as exc:  # noqa: BLE001
+                _problem(f"the app's log can't be written: {_kind(exc)}")
+
+    def _failed(self, what: str, exc) -> None:
+        self.error = f"{what}: {exc}" if isinstance(exc, str) else f"{what}: {type(exc).__name__}: {exc}"
+        self._note(what, exc)
+
+    def _pass_on(self) -> None:
+        for text in list(_problems):
+            if text not in self.told:
+                self.told.add(text)
+                self._note("settings", text)
 
     # ---- the stage thread
     def _thread(self):
-        a = _api()
+        try:
+            a = _api()
+        except Exception as exc:  # noqa: BLE001
+            self._failed("start", exc)
+            self.started.set()
+            return
         c = a.ctypes
         try:
             self.tid = a.k.GetCurrentThreadId()
             hinst = a.k.GetModuleHandleW(None)
 
             def stage_proc(h, msg, wp, lp):
-                # Clicks on the stage are taken and dropped (review finding 4): the app is cloaked under it, so a
-                # click-through stage let a second click fall onto whatever window lies under Control Hub. The stage's
-                # window region is the run's old and new rects, so nothing else on screen is covered.
+                # Clicks on the stage are taken and dropped: the app is cloaked under it, so a click let through would
+                # land on whatever window lies below. The stage's window region is the run's old and new rects, so
+                # nothing else on screen is covered.
                 if msg == 0x0084:  # WM_NCHITTEST
                     return 1       # HTCLIENT
                 if msg == 0x0021:  # WM_MOUSEACTIVATE
@@ -463,7 +548,7 @@ class Stage:
 
             sp, pp = a.WNDPROC(stage_proc), a.WNDPROC(pic_proc)
             self._keep += [sp, pp]
-            for name, proc in (("ControlHubStage", sp), ("ControlHubStagePic", pp)):
+            for name, proc in (("SuiteStage", sp), ("SuiteStagePic", pp)):
                 wc = a.WNDCLASSW()
                 wc.lpfnWndProc, wc.hInstance, wc.lpszClassName = proc, hinst, name
                 a.u.RegisterClassW(c.byref(wc))
@@ -473,15 +558,15 @@ class Stage:
             # clicks on its region (the app's rects) while up; the hidden self-test's stage stays click-through
             # (WS_EX_TRANSPARENT), so a test never catches a click of the user's.
             ex = 0x00200000 | 0x80000 | 0x80 | 0x08000000 | 0x8 | (0x20 if self.hidden else 0)
-            self.S = a.u.CreateWindowExW(ex, "ControlHubStage", "Relay stage", 0x80000000, vx, vy, vw, vh, None, None, hinst, None)
+            self.S = a.u.CreateWindowExW(ex, "SuiteStage", "Stage", 0x80000000, vx, vy, vw, vh, None, None, hinst, None)
             if not self.S:
                 raise OSError("stage window not created")
             pics = []
             for _ in range(2):
                 # Cloaked for life in every mode, and ON the virtual screen: DWM draws a thumbnail of a cloaked window,
-                # but a source parked off the screen (x -32000) gave a black thumbnail (the stage's own read-back,
-                # 2026-12-20). WS_DISABLED and WS_EX_TRANSPARENT: never a click target either.
-                h = a.u.CreateWindowExW(0x80 | 0x08000000 | 0x20, "ControlHubStagePic", "Relay picture", 0x80000000 | 0x08000000,
+                # but a source parked off the screen (x -32000) gives a black thumbnail. WS_DISABLED and
+                # WS_EX_TRANSPARENT: never a click target either.
+                h = a.u.CreateWindowExW(0x80 | 0x08000000 | 0x20, "SuiteStagePic", "Stage picture", 0x80000000 | 0x08000000,
                                         vx, vy, 1, 1, None, None, hinst, None)
                 if not h:
                     raise OSError("picture window not created")
@@ -509,7 +594,7 @@ class Stage:
             self._thumb(self.T_new, None, 0)
             self.ok = True
         except Exception as exc:  # noqa: BLE001
-            self.error = f"{type(exc).__name__}: {exc}"
+            self._failed("start", exc)
         finally:
             self.started.set()
         msg = a.W.MSG()
@@ -518,11 +603,11 @@ class Stage:
                 if not self._loop_once(a, c, msg):
                     return
             except Exception as exc:  # noqa: BLE001  the thread lives on; a run in progress ends with the real window shown
-                self.error = f"loop: {type(exc).__name__}: {exc}"
+                self._failed("loop", exc)
                 try:
                     self._abort("error")
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc2:  # noqa: BLE001
+                    self._failed("putting the stage away", exc2)
 
     @staticmethod
     def _vscreen() -> tuple:
@@ -558,7 +643,7 @@ class Stage:
                 try:
                     self._frame()
                 except Exception as exc:  # noqa: BLE001  never leave a stage on screen
-                    self.error = f"frame: {type(exc).__name__}: {exc}"
+                    self._failed("frame", exc)
                     self._abort("error")
                 return True
             r = a.u.GetMessageW(c.byref(msg), None, 0, 0)
@@ -656,7 +741,7 @@ class Stage:
 
     def _readback(self, rect) -> dict:
         """The self-test's proof that the stage shows a picture on rect: PrintWindow (PW_RENDERFULLCONTENT) of the stage
-        returns its thumbnails, also while cloaked (spike 2026-12-20)."""
+        returns its thumbnails, also while cloaked."""
         x0, y0, x1, y1 = self.vs
         pic, ms = snapshot(self.S, client=False, size=(x1 - x0, y1 - y0))
         if pic is None:
@@ -679,7 +764,7 @@ class Stage:
         t1 = time.perf_counter()
         if flush:
             _api().d.DwmFlush()
-        if cur is not None:  # the pace breakdown (sixteenth pass, job C): our own code against the wait for the composition
+        if cur is not None:  # the pace breakdown: our own code against the wait for the composition
             cur.setdefault("steps", []).append([round((t1 - t0) * 1000, 3), round((time.perf_counter() - t1) * 1000, 3)])
 
     def _frame_locked(self, now: float) -> bool:
@@ -692,8 +777,8 @@ class Stage:
                     over = False
                     try:
                         over = bool(self.taskbar_over())
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as exc:  # noqa: BLE001
+                        self._failed("taskbar", exc)
                     if over and self.hand_flushes <= HAND_FLUSHES + 8:  # a few more frames for the taskbar, under the stage
                         self._ev("taskbarOver")
                     else:
@@ -701,6 +786,7 @@ class Stage:
                         return False
             elif (now - since) * 1000 > HAND_LIMIT_MS:
                 # the UI thread did not take the hand-over (busy): the real window is shown before the picture goes
+                self._note("hand-over", f"the window was not shown within {HAND_LIMIT_MS} ms")
                 self._reveal(seq, "hand-timeout")
                 self._finish("hand-timeout")
                 return False
@@ -710,7 +796,7 @@ class Stage:
             return False
         if r.wants_picture() and not r.snapping:
             r.snapping = True  # taken on a helper thread, so the morph keeps every composition (PrintWindow: 5-30 ms)
-            threading.Thread(target=self._snap_new, args=(r,), name="hub-stage-snap", daemon=True).start()
+            threading.Thread(target=self._snap_new, args=(r,), name="stage-snap", daemon=True).start()
         done = r.snapped
         if done is not None and r.ready_at is None and self.run is r:
             ok, info = done
@@ -749,7 +835,7 @@ class Stage:
             try:
                 self.on_end(r.seq)
             except Exception as exc:  # noqa: BLE001
-                self.error = f"on_end: {exc}"
+                self._failed("on_end", exc)
             return False
         return True
 
@@ -758,7 +844,7 @@ class Stage:
             try:
                 self.reveal(seq, why)
             except Exception as exc:  # noqa: BLE001
-                self.error = f"reveal: {exc}"
+                self._failed("reveal", exc)
 
     def _snap_new(self, r: Run):
         """Helper thread: the picture of the app at its new size into P_new (drawn straight into its window), then
@@ -777,7 +863,7 @@ class Stage:
                 slot = self.pics.get(int(win))
                 if slot is None:  # the stage was taken down meanwhile
                     pic.free()
-                    raise RuntimeError("no stage")
+                    raise _Gone("no stage")
                 lock, state = threading.Lock(), {"put": False, "dead": False}
 
                 def put():
@@ -809,8 +895,12 @@ class Stage:
             elif pic:
                 pic.free()
                 ok = False
+        except _Gone as exc:
+            info["error"] = str(exc)
+            ok = False
         except Exception as exc:  # noqa: BLE001
             info["error"] = f"{type(exc).__name__}: {exc}"
+            self._note("new picture", exc)
             ok = False
         info["ok"] = ok
         if r.seq == gen:
@@ -835,15 +925,16 @@ class Stage:
         self.run, self.hand, self.handed_at = None, None, None
 
     def _abort(self, why: str):
-        """Last resort: the real window is shown (the kit's reveal) and the stage goes, whatever state it is in."""
+        """Last resort: the real window is shown (the window's reveal) and the stage goes, whatever state it is in."""
         if self.run is not None and self.hand is None:
             seq = self.run.seq
             self.hand, self.handed_at, self.hand_flushes = (seq, time.perf_counter()), None, 0
             self.run = None
             self._ev("abort", why=why)
             try:
-                self.on_end(seq)  # the kit reveals; handed() follows
-            except Exception:  # noqa: BLE001
+                self.on_end(seq)  # the window reveals; handed() follows
+            except Exception as exc:  # noqa: BLE001
+                self._failed("on_end", exc)
                 self._finish(why)
             return
         self._finish(why)
@@ -853,7 +944,7 @@ class Stage:
         self.P_old, self.P_new = self.P_new, self.P_old
         self.T_old, self.T_new = self.T_new, self.T_old
 
-    # ---- called from kit/suitewin.py
+    # ---- called from suitewin.py
     def begin(self, app: int, seq: int, why: str) -> bool:
         """UI thread, just before the cloak. Fresh: picture of the app now, stage up on the old rect, one composition.
         During a run: re-aim it (no waiting). False: no stage (the cloak alone)."""
@@ -861,6 +952,7 @@ class Stage:
             return False
         self.app = app
         anim = anim_settings()["clientArea"]
+        self._pass_on()
 
         def again():
             """Stage thread, between compositions: a click during a run (or its hand-over) re-aims it. Never while a
@@ -891,15 +983,18 @@ class Stage:
                 if self._call(again):
                     return True
             except Exception as exc:  # noqa: BLE001  the stage thread is stuck: the cloak alone
-                self.error = f"retarget: {type(exc).__name__}: {exc}"
+                self._failed("second click", exc)
                 return False
         r0 = client_rect(app)
         pic, ms = snapshot(app)
         if pic is None or r0 is None:
+            self._note("old picture", "Windows gave none")
             return False
         st = pic.stats()
-        if st["blank"] or (pic.w, pic.h) != (r0[2] - r0[0], r0[3] - r0[1]):
+        want = (r0[2] - r0[0], r0[3] - r0[1])
+        if st["blank"] or (pic.w, pic.h) != want:
             pic.free()
+            self._note("old picture", "it was blank" if st["blank"] else "it had another size", f" ({pic.w} x {pic.h}, the window {want[0]} x {want[1]})")
             self.log.append({"seq": seq, "why": why, "end": "blank-snapshot", "snapMs": round(ms, 1), "snap": st})
             return False
         a = _api()
@@ -912,7 +1007,7 @@ class Stage:
             if self.run is not None or self.hand is not None:  # a run started in between (never from the UI thread)
                 pic.free()
                 return False
-            vs = self._vscreen()  # a monitor added or the resolution changed since the last switch (review finding 3)
+            vs = self._vscreen()  # a monitor added or the resolution changed since the last switch
             if vs != self.vs:
                 self.vs, self.cover = vs, None
                 for h in (self.P_old, self.P_new):
@@ -934,11 +1029,11 @@ class Stage:
             if not self._call(up):
                 return False
         except Exception as exc:  # noqa: BLE001
-            self.error = f"begin: {type(exc).__name__}: {exc}"
+            self._failed("begin", exc)
             try:
                 self._call(lambda: self._finish("begin-failed"), 0.5)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc2:  # noqa: BLE001
+                self._failed("putting the stage away", exc2)
             return False
         return True
 
@@ -980,7 +1075,7 @@ class Stage:
         self._wake()
 
     def revealed(self, seq: int, why: str) -> None:
-        """Any thread: the kit showed the window by itself (its timer): the stage goes two compositions later."""
+        """Any thread: the window was shown by itself (its timer): the stage goes two compositions later."""
         if why == "stage":
             return
         with self.lock:
@@ -1000,8 +1095,8 @@ class Stage:
                 "runs": list(self.log), "active": self.run is not None or self.hand is not None}
 
     def cancel(self, why: str) -> bool:
-        """UI thread: the stage goes now, whatever state it is in (minimize or close during a morph; review finding 8).
-        The kit shows the real window first. True when a run or hand-over was ended."""
+        """UI thread: the stage goes now, whatever state it is in (minimize or close during a morph).
+        The real window is shown first. True when a run or hand-over was ended."""
         if not (self.ok and self.tid) or (self.run is None and self.hand is None and not self.shown):
             return False
 
@@ -1014,7 +1109,8 @@ class Stage:
                 return busy
         try:
             return bool(self._call(end, 0.3))
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            self._failed("putting the stage away", exc)
             return False
 
     def close(self) -> None:
@@ -1025,5 +1121,5 @@ class Stage:
 
 
 def enabled() -> bool:
-    """HUB_STAGE=0 turns the stage off (the cloak alone, as before the port): the self-test's 'before' run."""
-    return os.environ.get("HUB_STAGE", "1") != "0"
+    """SUITE_STAGE=0 turns the stage off (the cloak alone)."""
+    return os.environ.get("SUITE_STAGE", "1") != "0"

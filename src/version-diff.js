@@ -15,7 +15,7 @@ function inCode(root, rel) {
   const segs = rel.split('/');
   for (let i = 0; i < segs.length; i++) {
     let names;
-    try { names = fs.readdirSync(p); } catch { return false; }
+    try { names = fs.readdirSync(p); } catch (err) { if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return false; throw err; }
     if (!names.includes(segs[i])) return false;
     p = path.join(p, segs[i]);
     const st = fs.lstatSync(p);

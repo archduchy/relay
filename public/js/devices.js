@@ -3,6 +3,7 @@ import { rights } from './role.js';
 import { lockNow } from './lock.js';
 import { minOptions } from './stuck.js';
 import { el, clock, ago, guessDevice, say, morphList, sameNodes, openWhole, toast, confirmBox, command, viewMain, onView, currentView, afterScreen, screenRest, viewDrawn, setText, setHidden, setProp } from './util.js';
+import { fault } from './fault.js';
 
 // this page's nodes, looked up inside its own view: the board and the log may share this document (util.js views)
 const ROOT = viewMain('devices');
@@ -139,7 +140,7 @@ async function load() {
     devices = (d.devices || []).slice().sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || (b.pending ? 1 : 0) - (a.pending ? 1 : 0));
     status('');
     const mine = devices.find((d) => d.current);
-    if (mine && mine.role !== rights().role) await authState().catch(() => null); // (every page of this document follows)
+    if (mine && mine.role !== rights().role) await authState().catch((e) => fault('rights', e)); // (every page of this document follows)
     render();
   } catch (e) {
     status(friendly(e), true);

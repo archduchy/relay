@@ -3,6 +3,7 @@
 //               result <id> <delivered|held|failed> [detail...] | chat <text...>
 //               backup [label...] | backups | revert <id>   (code versions, src/backups.js)
 import fs from 'node:fs';
+import path from 'node:path';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { loadConfig, dataPath } from './config.js';
@@ -12,6 +13,7 @@ import { DeviceStore, DEVICE_ID_RE } from './auth/devices.js';
 import { AuditLog } from './auth/audit.js';
 import { BackupStore, BackupError, VERSION_ID_RE, cleanVersionLabel } from './backups.js';
 import { ACCOUNT_ID_RE, cleanStored } from './usage.js';
+import { notJson } from './warn.js';
 
 const config = loadConfig();
 const pidFile = dataPath(config, 'pid');
@@ -21,7 +23,8 @@ function readPidInfo() {
     const info = JSON.parse(fs.readFileSync(pidFile, 'utf8'));
     if (!Number.isInteger(info.pid) || info.pid <= 0) return null;
     return info;
-  } catch {
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.warn(`warning: the hub's pid file could not be read (${err.code || err.name})`);
     return null;
   }
 }
@@ -219,10 +222,10 @@ async function cmdStop() {
       process.exitCode = 1;
       return;
     }
-    try { process.kill(info.pid); } catch { /* gone */ }
+    try { process.kill(info.pid); } catch (err) { if (err.code !== 'ESRCH') console.error(`The hub process ${info.pid} could not be ended (${err.code || err.message}).`); }
     for (let i = 0; i < 30 && processAlive(info.pid); i++) await sleep(100);
     removePidFile();
-    try { new AuditLog(dataPath(config, 'audit')).append('stop', { detail: { forced: true } }); } catch { /* ignore */ }
+    try { new AuditLog(dataPath(config, 'audit')).append('stop', { detail: { forced: true } }); } catch (err) { console.warn(`warning: the forced stop is not in the security log (${err.code || err.message})`); }
     console.log('Hub process ended.');
     return;
   }
@@ -417,11 +420,21 @@ async function cmdUsage(args) {
   if (!reading) { console.error('error: the JSON was wrong'); process.exitCode = 1; return; }
   const file = dataPath(config, 'usage');
   ensureDataDir(config.dataDir);
+  let raw = null;
+  try { raw = fs.readFileSync(file, 'utf8'); } catch (err) {
+    if (err.code !== 'ENOENT') { console.error(`error: ${path.basename(file)} could not be read (${err.code || err.name}); nothing was written`); process.exitCode = 1; return; }
+  }
   let saved = { version: 1, accounts: {} };
-  try {
-    const old = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (old && old.version === 1 && old.accounts && typeof old.accounts === 'object') saved = old;
-  } catch { /* no file yet, or unreadable: start from an empty one */ }
+  if (raw !== null) {
+    let old = null;
+    try { old = JSON.parse(raw); } catch (err) { notJson(err); }
+    if (old && old.version === 1 && old.accounts && typeof old.accounts === 'object' && !Array.isArray(old.accounts)) saved = old;
+    else {
+      const aside = `${file}.damaged-${Date.now()}`;
+      fs.renameSync(file, aside);
+      console.warn(`warning: ${path.basename(file)} was damaged; it is kept as ${path.basename(aside)}, and the readings of the other accounts start anew`);
+    }
+  }
   saved.accounts[id] = reading;
   atomicWrite(file, JSON.stringify(saved));
   console.log(`Usage recorded for ${id}.`);
@@ -446,7 +459,7 @@ function backupStore() { return new BackupStore(config.backups); }
 /** A revert that was cut off (power loss) leaves a marker in backups/versions/: say so. */
 function warnUnfinished(store) {
   let u = null;
-  try { u = store.unfinished(); } catch { /* unreadable */ }
+  try { u = store.unfinished(); } catch (err) { console.warn(`warning: whether a revert was cut off could not be read (${err.code || err.message})`); }
   if (!u) return;
   console.warn(`warning: a revert${u.to ? ' to ' + u.to : ''} did not finish (cut off?), so the code may be half reverted.${u.safety ? ` The code from before it is version ${u.safety}: npm run revert -- ${u.safety}` : ''}`);
 }
@@ -462,7 +475,8 @@ function printNeeds(needs) {
 function cmdBackups() {
   const store = backupStore();
   warnUnfinished(store);
-  const list = store.versions();
+  let list;
+  try { list = store.versions(); } catch (err) { console.error(`The versions could not be read (${err.code || err.message}).`); process.exitCode = 1; return; }
   if (!list.length) { console.log('No versions yet. Save one with: npm run backup -- "label"'); return; }
   for (const v of list) console.log(`${v.id}  ${fmtWhen(v.createdAt)}  ${fmtSize(v.bytes).padStart(7)}  ${nFiles(v.files).padStart(10)}  ${KIND_TEXT[v.kind] || v.kind}${v.label ? '  "' + v.label + '"' : ''}${v.skipped ? '  (not saved: ' + skippedText(v.skipped) + ')' : ''}`);
   console.log(`Kept: the newest ${config.backups.keep}. Put one back with: npm run revert -- <id>`);
@@ -527,6 +541,7 @@ async function cmdRevert(args) {
     const why = {
       not_found: 'No such version.',
       damaged: 'That version is damaged (a file is missing or changed); nothing was written.',
+      unreadable: 'A folder of the code or of the versions could not be read; nothing was written.',
       busy: 'Another backup or revert is running.',
       unsafe_path: 'A folder on the way is a link or junction; nothing was written.',
       live_too_large: `A file the revert would overwrite is over 20 MB, so it could not be saved first; nothing was written.${Array.isArray(extra.paths) ? ' ' + extra.paths.join(', ') : ''}`,

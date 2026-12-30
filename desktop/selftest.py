@@ -115,24 +115,28 @@ class _Front:
         return self.hits
 
 
-def _log_noise(text: str) -> list:
-    """What app.log says besides the one line of a first start: after a normal close, nothing."""
-    return [x for x in text.splitlines() if x.strip() and not x.startswith("--- ") and not x.startswith("the page's settings moved along")]
+def _log_noise(text: str, known: str) -> list:
+    """What app.log says besides the one line of a first start and `known`, the entry the timer step makes on purpose (with its time):
+    after a normal close, nothing."""
+    return [x for x in (text.replace(known, "", 1) if known else text).splitlines() if x.strip() and not x.startswith("--- ") and not x.startswith("the page's settings moved along")]
 
 
 def _logs_quiet(out: dict) -> bool:
     """Normal starts and closes write nothing; and no window program had to be stopped, except the one that is lost on purpose."""
     kids = [out.get(k) or {} for k in ("secondLaunch", "moved", "movedAgain", "restore", "restoreOffScreen", "miniClosed", "miniReopened")]
     rest = [out.get(k) or {} for k in ("noGateApi", "noGateOther", "noGateGuard", "noGateGuardYes", "noHub", "foreign", "oldHub")]
-    return (not any(_log_noise(r.get("lastLog", "no result")) for r in kids) and not _log_noise(out.get("appLog") or "")
+    known = ((out.get("controls") or {}).get("timer") or {}).get("logged") or ""
+    return (not any(_log_noise(r.get("lastLog", "no result"), known) for r in kids) and not _log_noise(out.get("appLog") or "", known)
             and not any("had not ended" in r.get("lastLog", "had not ended") for r in rest))
 
 
 def _tail(p: Path, n: int = 600) -> str:
     try:
         return p.read_text(encoding="utf-8")[-n:]
-    except OSError:
+    except FileNotFoundError:
         return ""
+    except OSError as e:
+        return f"log unreadable: {e!r}"
 
 
 def _end_page() -> int:
@@ -167,15 +171,17 @@ def _listening(port: int) -> bool:
 
 
 def _wait(pred, secs: float, step: float = 0.05):
-    end = time.time() + secs
+    end, err = time.time() + secs, None
     while time.time() < end:
         try:
-            v = pred()
-        except Exception:
-            v = None
+            v, err = pred(), None
+        except Exception as e:
+            v, err = None, e
         if v:
             return v
         time.sleep(step)
+    if err:
+        print("selftest wait: " + repr(err), file=sys.stderr)
     return None
 
 
@@ -656,7 +662,7 @@ def _drive_main(win, hs, out: dict, tmp: Path, show: bool) -> None:
         out["secrets"] = _secret_check(win, h, api)
         win.run_js("localStorage.setItem('hub-moved-test'," + json.dumps(_KEPT) + ");0")
         c = {}
-        # the user may be holding his mouse button right now: a drag would then really start and swallow what follows
+        # with the button held a drag really starts: wait for the release
         _wait(lambda: not u.GetAsyncKeyState(1) & 0x8000, 30)
         btn = bool(u.GetAsyncKeyState(1) & 0x8000)
         c["dragNoButton"] = {"buttonDownNow": btn, "move": api.win_drag("move"), "n": api.win_drag("n"),
@@ -688,13 +694,16 @@ def _drive_main(win, hs, out: dict, tmp: Path, show: bool) -> None:
         c["minimize"]["restored"] = bool(_wait(lambda: not u.IsIconic(h), 3))
         time.sleep(0.3)
         _HIDDEN["step"] = "timer"
+        before = _tail(Path(_CFG["log"]), 100000)
         with win.full.turn:  # a switch the page never answers (no resize, no stage): the timer must show the window
             seq = win._begin("timer", morph=False)
             win._size_moved(seq)
         t0 = time.time()
         _wait(lambda: not _win().full.hidden, 3)
-        rv = next((e for e in _win().full.log if e["ev"] == "reveal" and e["seq"] == seq), None)
-        c["timer"] = {"revealedBy": rv and rv["why"], "ms": round((time.time() - t0) * 1000)}
+        ms = round((time.time() - t0) * 1000)
+        # the event is written after the window program has answered that the window is shown
+        rv = _wait(lambda: next((e for e in _win().full.log if e["ev"] == "reveal" and e["seq"] == seq), None), 3)
+        c["timer"] = {"revealedBy": rv and rv["why"], "ms": ms, "logged": _tail(Path(_CFG["log"]), 100000)[len(before):]}
         out["controls"] = c
         _HIDDEN["step"] = "shell"
         out["shell"] = _shell_probe(win, h, api)
@@ -758,10 +767,10 @@ def _child(mode: str, tmp: Path, extra_env: dict, timeout: float = 120) -> dict:
         rc, err = p.returncode, (p.stderr or "")[-600:]
     except subprocess.TimeoutExpired:
         rc, err = "timeout", ""
-    # a child that was ended in the middle cannot stop its hub any more; one that ended by itself must have
+    # a child stops its own hub before it ends
     main = [q.pid for q in (_hub_side()._OURS.get("proc"), _hub_side()._OURS.get("pre")) if q]
     left = _JOB[0].stop_nodes(keep=main) if _JOB else []
-    if left and rc != "timeout":
+    if left:
         _W.setdefault("childLeft", []).append([mode, rc, left])
     res = {}
     try:
@@ -798,7 +807,7 @@ def _selftest_child(cfg_path: Path) -> int:
                 win.shell.post("close")
         except Exception:
             res["closeError"] = traceback.format_exc()[-300:]
-            _u32().PostMessageW(_W["hwnd"], 0x0010, 0, 0)  # WM_CLOSE: the page side never came up (a very busy PC)
+            _u32().PostMessageW(_W["hwnd"], 0x0010, 0, 0)  # WM_CLOSE: the page side never came up
             if not _wait(lambda: _W["closed"], 15):  # nor does the window close: failed, and no longer in the way
                 res["left"] = _hub_side().stop_hub(env=_CFG["env"])
                 Path(cfg["result"]).write_text(json.dumps(res), encoding="utf-8")
@@ -1210,8 +1219,10 @@ def selftest(show: bool) -> int:
         out["portFreeAfter"] = not _listening(SELFTEST_PORT) and not _listening(NOHUB_PORT)
         try:
             out["appLog"] = Path(_CFG["log"]).read_text(encoding="utf-8")[-600:]
-        except OSError:
+        except FileNotFoundError:
             pass
+        except OSError as e:
+            out["appLog"] = f"log unreadable: {e!r}"
         for _ in range(60):
             shutil.rmtree(tmp, ignore_errors=True)
             if not tmp.exists():
@@ -1262,7 +1273,8 @@ def _motion_probe(h: int):
 
 
 def _motion_hole(rows) -> dict:
-    "From the probe's rows:"
+    """From the probe's rows: how long the app was cloaked with no stage picture (the hole), how long it was
+    cloaked in all, and whether the stage was still up at the end."""
     hole = cloaked = 0.0
     longest = cur = 0.0
     for a, b in zip(rows, rows[1:]):
@@ -1429,7 +1441,7 @@ def _motion_page(win, require: bool) -> dict:
         res = json.loads(got) if isinstance(got, str) else None
     out["ms"] = round((time.time() - t0) * 1000)
     idle, kernel, user = (b - a for a, b in zip(c0, _cpu_times()))
-    out["pcBusy"] = round(100 * (1 - idle / max(1, kernel + user)))  # per cent; only noted, no limit depends on it
+    out["pcBusy"] = round(100 * (1 - idle / max(1, kernel + user)))  # per cent, for the report
     if not isinstance(res, dict):
         out.update(status="no result (timeout)", ok=False, result=res)
         return out
@@ -1448,7 +1460,7 @@ _VIEW_STEPS = ((None, "usage"), ("/", "board"), ("/usage.html", "usage"), ("/dev
 
 
 def _views_direct(win, hs) -> dict:
-    'Details left out.'
+    """Each tab shows only its own view, opened by its address or by a tab click. Reads window.__hubMotion.views() as text."""
     def views():
         got = win.run_js(_VIEWS_JS)
         return json.loads(got) if isinstance(got, str) else None
@@ -1473,6 +1485,8 @@ def _views_direct(win, hs) -> dict:
     return out
 
 
+# Five accounts with mixed sources and none to four known limits, written into the self-test's temp data; every tile
+# draws the same three slots whatever its account has
 _FIT_SLOTS = 3
 
 
@@ -1623,7 +1637,8 @@ def _same_why(got: dict) -> list:
 
 
 def _usage_same(win) -> dict:
-    'Details left out.'
+    """Every account's tile has the same size and layout whatever its source, limits or state: at rest, while one refreshes, and once
+    that says nothing newer was there. `why` names every difference."""
     def measure():
         got = win.run_js(_SAME_JS)
         return json.loads(got) if isinstance(got, str) else {}
@@ -1659,7 +1674,7 @@ def _usage_same(win) -> dict:
 
 
 def _usage_fit(win, api) -> dict:
-    'Details left out.'
+    """All five account cards inside the window with no page scroll on the Usage view, at each size, and with one Details open."""
     u, h = _u32(), _W["hwnd"]
 
     def measure():
@@ -1687,6 +1702,8 @@ def _usage_fit(win, api) -> dict:
             _wait(lambda: u.IsZoomed(h), 3)
         time.sleep(1.2)
         m = measure()
+        # boxes take their content's height: none more than 1.3 times what its content needs; no text cut or
+        # broken into three-line fragments
         row = {"size": name, "window": _window_rect(h), "m": m,
                "ok": bool(verdict(m) and not any(m["cardScrolls"]) and not m["cut"] and not m["wraps3"]
                           and max(m["ratio"] or [9]) <= 1.3)}
@@ -1788,7 +1805,7 @@ def selftest_motion(require_page: bool = False) -> int:
             print(json.dumps({"ok": False, "error": f"port {port} is in use; not touching it"}))
             return 2
     if not winmotion.enabled():
-        print(json.dumps({"ok": False, "error": "HUB_STAGE=0 is set: the motion test needs the stage"}))
+        print(json.dumps({"ok": False, "error": "SUITE_STAGE=0 is set: the motion test needs the stage"}))
         return 2
     tmp = Path(tempfile.mkdtemp(prefix="control-hub-motion-"))
     _selftest_paths(tmp, "SelfTestMotion")
@@ -1812,8 +1829,10 @@ def selftest_motion(require_page: bool = False) -> int:
         out["portFreeAfter"] = not _listening(SELFTEST_PORT)
         try:
             out["appLog"] = Path(_CFG["log"]).read_text(encoding="utf-8")[-600:]
-        except OSError:
+        except FileNotFoundError:
             pass
+        except OSError as e:
+            out["appLog"] = f"log unreadable: {e!r}"
         for _ in range(60):
             shutil.rmtree(tmp, ignore_errors=True)
             if not tmp.exists():
@@ -1872,7 +1891,6 @@ def _motion_verdict(out: dict) -> dict:
         g = _motion_round_ok(rt, True)
         g.pop("handOnNewRect", None)  # checked below against the run's own end
         g.pop("timing", None)         # two switches: its own clock
-        g.pop("pace", None)
         run = (rt.get("runs") or [{}])[-1]
         g["reaimed"] = len(run.get("seqs") or []) == 2
         g["handOnNewRect"] = rt.get("handOffPx") is not None and rt["handOffPx"] <= 1
@@ -1930,7 +1948,7 @@ def _verdict(out: dict, show: bool) -> dict:
     def sw(k, mx=None, fs=None):
         s = c.get(k) or {}
         st = s.get("state") or {}
-        return bool(s.get("cloaked") and s.get("revealedBy") in ("frame", "timeout", "stage") and not s.get("stillCloaked")
+        return bool(s.get("cloaked") and s.get("revealedBy") in ("frame", "stage") and not s.get("stillCloaked")
                     and not st.get("hidden") and (mx is None or st.get("max") is mx)
                     and (fs is None or st.get("fullscreen") is fs))
     fsr = (c.get("fullscreen") or {}).get("state") or {}
@@ -1959,7 +1977,7 @@ def _verdict(out: dict, show: bool) -> dict:
                         and (p.get("state") or {}).get("chrome") is True
                         and set(p.get("frame") or {}) == {"fullscreen", "hidden", "shown", "staged"} and p.get("drag") == {"ok": False},
         "cspUnchanged": "script-src 'self'" in (p.get("csp") or "") and p.get("evalInPage") == "blocked",
-        "dragRefusedNoButton": dn.get("buttonDownNow") is True or (dn.get("move") == {"ok": False} and dn.get("n") == {"ok": False}),
+        "dragRefusedNoButton": dn.get("buttonDownNow") is False and dn.get("move") == {"ok": False} and dn.get("n") == {"ok": False},
         "dragRefusedBadEdge": dn.get("bogus") == {"ok": False} and c.get("dragInFullscreen") == {"ok": False},
         **_shell_ok(out.get("shell") or {}),
         **_mini_ok(out.get("mini") or {}),
@@ -1977,7 +1995,8 @@ def _verdict(out: dict, show: bool) -> dict:
         "fullscreenBack": sw("fullscreenBack", fs=False) and _near((c.get("fullscreenRect") or {}).get("before"), (c.get("fullscreenRect") or {}).get("after")),
         "zoomLeavesFullscreen": sw("fullscreenAgain", fs=True) and sw("zoomLeavesFullscreen", fs=False),
         "minimize": bool(m.get("call", {}).get("ok") and m.get("iconic") and m.get("restored")),
-        "cloakTimer": (c.get("timer") or {}).get("revealedBy") == "timeout",
+        "cloakTimer": (c.get("timer") or {}).get("revealedBy") == "timeout" and (c.get("timer") or {}).get("logged", "").splitlines()[1:]
+        == ["window: shown again after a size switch by the timer, not by its page"],
         "singleInstance": bool(sl.get("exit") == 0 and (sl.get("forwarded") or {}).get("ok") and sl.get("opened") is False
                                and sl.get("forwardSeen")),
         "nav": bool((out.get("nav") or {}).get("ok")),

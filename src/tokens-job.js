@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { TokenStore, isBroken, dayOf } from './tokens-store.js';
+import { codeOf } from './warn.js';
 
 const TAG = 'hub-tokens-job';
 const DEPTH = 6;
@@ -44,6 +45,8 @@ function startAgain(opts) {
 }
 
 async function run(store, opts, post) {
+  // said by the hub's main thread, which knows what was said before
+  const notRead = (what, err) => { if (err.code !== 'ENOENT') post({ warn: { what, code: codeOf(err) } }); };
   const live = new Map(); // session id -> { account, since }
   let livePaths = opts.live || [];
   const learnLive = () => {
@@ -100,7 +103,8 @@ async function run(store, opts, post) {
     } catch (err) {
       if (err.code === 'ENOENT') return true; // gone since it was listed
       if (err.code === 'ERR_SQLITE_ERROR' || !err.syscall) throw err;
-      return false; // held by another program, or not ours to read: tried again next time
+      notRead('token count: a history was not read', err);
+      return false; // tried again next time
     } finally {
       current = was;
     }
@@ -142,7 +146,10 @@ async function run(store, opts, post) {
   async function walk(dir, rel, depth) {
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (err) {
-      if (!rel && err.code !== 'ENOENT') throw err;
+      if (err.code === 'ENOENT') return;
+      if (!rel) throw err;
+      state.unread++;
+      notRead('token count: a folder of histories was not read', err);
       return;
     }
     listed.add(rel);
@@ -156,7 +163,10 @@ async function run(store, opts, post) {
           all.push({ rel: at, size: st.size, mtime: Math.floor(st.mtimeMs) });
           state.files = all.length;
           state.bytes += st.size;
-        } catch { /* gone, or not readable */ }
+        } catch (err) {
+          if (err.code !== 'ENOENT') state.unread++;
+          notRead('token count: a history was not read', err);
+        }
       }
       await pause();
     }
@@ -173,14 +183,14 @@ async function run(store, opts, post) {
     while (up && !listed.has(up) && !fs.existsSync(path.join(projects, up))) { up = path.posix.dirname(up); if (up === '.') up = ''; }
     if (listed.has(up)) store.forget(rel);
   }
-  const keep = keepDays(opts.claudeDir) * DAY;
+  const keep = keepDays(opts.claudeDir, notRead) * DAY;
   const since = store.meta('completeSince');
   // since the last full count longer ago than Claude Code keeps a history, some may have come and gone unseen
   if (since === null || (store.meta('lastFull') ?? store.meta('firstListed')) < listedAt - keep) store.setMeta('completeSince', listedAt - keep);
   if (since === null) store.setMeta('firstListed', listedAt);
   store.commit();
 
-  await readRecords(store, opts, pause);
+  await readRecords(store, opts, pause, notRead);
   store.commit();
   if (first) sum();
 
@@ -225,17 +235,18 @@ function sidOf(rel) {
 }
 
 /** `cleanupPeriodDays` from Claude Code's settings; nothing else of the file is looked at. */
-function keepDays(claudeDir) {
+function keepDays(claudeDir, notRead) {
   try {
     const m = /"cleanupPeriodDays"\s*:\s*(\d{1,5})\b/.exec(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'latin1'));
     return m && Number(m[1]) > 0 ? Number(m[1]) : KEEP_DAYS;
-  } catch {
+  } catch (err) {
+    notRead(`token count: the settings of Claude Code were not read, ${KEEP_DAYS} days are taken`, err);
     return KEEP_DAYS;
   }
 }
 
 /** Which account a session ran in: the apps' own records, `<app folder>/claude-code-sessions/<a>/<b>/local_<id>.json`. */
-async function readRecords(store, opts, pause) {
+async function readRecords(store, opts, pause, notRead) {
   for (const { id, dirs } of opts.accounts) {
     for (const dir of dirs) {
       const root = path.join(dir, 'claude-code-sessions');
@@ -244,14 +255,17 @@ async function readRecords(store, opts, pause) {
         for (let depth = 0; depth < 2; depth++) {
           level = level.flatMap((up) => fs.readdirSync(path.join(root, up), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(up, e.name)));
         }
-      } catch { continue; } // this account's app keeps its data in the other place, or is not here
+      } catch (err) { // ENOENT: this account's app keeps its data in the other place, or is not here
+        notRead(`token count: the records of ${id} were not read`, err);
+        continue;
+      }
       for (const up of level) {
         let names = [];
-        try { names = fs.readdirSync(path.join(root, up)); } catch { /* skip */ }
+        try { names = fs.readdirSync(path.join(root, up)); } catch (err) { notRead(`token count: records of ${id} were not read`, err); }
         for (const name of names) {
           if (!/^local_[\w-]+\.json$/.test(name)) continue;
           const file = path.join(root, up, name);
-          try { store.readRecord(file, `${id}/${up.replace(/\\/g, '/')}/${name}`, fs.statSync(file), id); } catch (err) { if (err.code === 'ERR_SQLITE_ERROR') throw err; }
+          try { store.readRecord(file, `${id}/${up.replace(/\\/g, '/')}/${name}`, fs.statSync(file), id); } catch (err) { if (err.code === 'ERR_SQLITE_ERROR') throw err; notRead(`token count: a record of ${id} was not read`, err); }
           await pause();
         }
       }

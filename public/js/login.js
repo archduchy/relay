@@ -36,7 +36,7 @@ $('device').value = guessDevice(navigator.userAgent);
 function go() {
   // a link to a session (link.js) was opened before signing in: there; else
   if (/^#s=[\w-]{1,64}$/.test(location.hash)) return void location.replace('/' + location.hash);
-  location.replace('/usage.html');
+  location.replace('/usage.html'); // the first tab
 }
 
 function updateSubmit() {
@@ -68,7 +68,9 @@ function startLock(sec) {
 }
 
 function startPolling() {
-  say(msg, 'Waiting for approval on a signed-in device…');
+  const WAIT = 'Waiting for approval on a signed-in device…';
+  let away = false;
+  say(msg, WAIT);
   codeEl.disabled = true;
   pollTimer = setInterval(async () => {
     try {
@@ -76,9 +78,9 @@ function startPolling() {
       if (s.authenticated) {
         clearInterval(pollTimer);
         go();
-      }
+      } else if (away) { away = false; say(msg, WAIT); }
     } catch (e) {
-      /* keep waiting */
+      if (!away) { away = true; say(msg, friendly(e) + ' Still waiting for approval.', true); }
     }
   }, 3000);
   updateSubmit();

@@ -31,6 +31,21 @@ class Files(unittest.TestCase):
             self.assertEqual((HERE / "kit" / name).read_bytes(), (kit / name).read_bytes(),
                              f"desktop/kit/{name} differs from {kit}: copy it again, never change it here")
 
+    def test_the_morph_is_the_kits_with_relays_page_files(self):
+        """Every line but the ones that name the page's files."""
+        kit = kit_folder().parent / "winmotion.py"
+        theirs, ours = kit.read_text(encoding="utf-8").splitlines(), (HERE / "winmotion.py").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(theirs), len(ours), f"desktop/winmotion.py differs from {kit}")
+        for a, b in zip(theirs, ours):
+            if a.startswith("PAGE = "):
+                self.assertTrue(b.startswith('PAGE = _HERE.parent / "public"'), b)
+                continue
+            for old, new in (('page / "suite.js"', 'page / "js" / "util.js"'), ('page / "suite.css"', 'page / "css" / "app.css"'),
+                             ("page/suite.js", "public/js/util.js"), ("page/suite.css", "public/css/app.css"),
+                             ("suite.js", "util.js"), ("suite.css", "app.css")):
+                a = a.replace(old, new)
+            self.assertEqual(a, b, f"desktop/winmotion.py differs from {kit}")
+
     def test_a_new_start_waits_longer_than_a_closed_window_takes(self):
         from kit import shellwin
         self.assertGreater(hub_app.FIRST_LIMIT, shellwin.CALL_LIMIT + shellwin.END_LIMIT + shellwin.KILL_LIMIT)
@@ -46,6 +61,12 @@ class Files(unittest.TestCase):
             stopped = "--- 2026-01-01 10:00:00 [MainThread]\nwindow: its program had not ended after 30 s and was stopped\n"
             self.assertFalse(selftest._logs_quiet({**out, k: {"lastLog": stopped}}), k)
         self.assertFalse(selftest._logs_quiet({**out, "restore": {}}))
+        entry = "--- 2026-12-30 08:01:43 [Thread-13]\nwindow: shown again after a size switch by the timer, not by its page\n"
+        made = {**out, "controls": {"timer": {"logged": entry}}, "restore": {"lastLog": entry}}
+        self.assertTrue(selftest._logs_quiet(made))  # the timer step's own entry
+        for more in (entry + entry.replace(":43", ":59"), entry.replace(":43", ":59"), entry + stopped):
+            self.assertFalse(selftest._logs_quiet({**made, "restore": {"lastLog": more}}), more)
+        self.assertFalse(selftest._logs_quiet({**out, "restore": {"lastLog": entry}}))
 
     def test_the_kit_uses_relays_own_morph(self):
         import winmotion
@@ -238,6 +259,36 @@ class Place(Rig):
             self.assertFalse(self.w.look_save(theme="dark"))
         self.assertEqual(json.loads((self.tmp / "theme.json").read_text()), {"theme": "light", "more": 1})
 
+    def test_a_save_that_failed_says_so(self):
+        said = []
+        with mock.patch.object(self.w, "log", lambda text="": said.append(text)):
+            self.assertTrue(self.w._write("theme.json", {"theme": "light"}))
+            self.assertTrue(self.w.look_save(theme="light"))
+            self.assertEqual(said, [])
+            with mock.patch.object(hub_app.os, "replace", side_effect=PermissionError), mock.patch.object(hub_app.time, "sleep"):
+                self.assertIs(self.w._write("theme.json", {"theme": "dark"}), False)
+                self.assertFalse(self.w.look_save(theme="dark"))
+        self.assertIn("theme not saved in theme.json", said)
+        self.assertEqual(json.loads((self.tmp / "theme.json").read_text()), {"theme": "light"})
+
+    def test_a_place_that_was_not_saved_says_so(self):
+        said = []
+        wp = mock.Mock(show=1, flags=0)
+        wp.normal = mock.Mock(left=10, top=10, right=910, bottom=630)
+        with mock.patch.object(self.w, "log", lambda text="": said.append(text)), mock.patch.object(hub_app, "_u32") as u, \
+                mock.patch.object(hub_app, "_ws_offset", return_value=(0, 0)), mock.patch.object(suitewin, "_placement", return_value=wp):
+            self.w.hwnd = 1
+            u.return_value.IsWindow.return_value = 1
+            self.w.save_place()
+            self.assertEqual(said, [])
+            with mock.patch.object(self.w, "_write", return_value=False):
+                self.w.save_place()
+            self.assertEqual(said, ["the window's place was not saved"])
+            u.return_value.IsWindow.return_value = 0
+            self.w.save_place()
+            self.assertEqual(said[1:], ["the window's place can't be read and was not saved"])
+        self.assertEqual(json.loads((self.tmp / "window.json").read_text())["rect"], [10, 10, 910, 630])
+
 
 class Carry(unittest.TestCase):
     """With made-up files; that Electron really reads what Chromium has written is tried in the self-test (`moved`)."""
@@ -299,6 +350,52 @@ class Carry(unittest.TestCase):
         self.go()
         self.assertEqual(len(self.log), 1)
         self.assertNotIn("sign-in", self.log[0])
+
+
+class HubLog(unittest.TestCase):
+    """hub.log: what a hub started by the window says on its error output, and the faults hub_side tells app.log."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="relay-hublog-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.env = dict(hub_side.os.environ, HUB_DATA_DIR=str(self.tmp))
+        self.file = self.tmp / "desktop" / "hub.log"
+        self.told = []
+        p = mock.patch.object(hub_side, "LOG", self.told.append)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_a_started_hubs_warnings_reach_the_file(self):
+        self.file.parent.mkdir()
+        real, seen = hub_side.subprocess.Popen, []
+
+        def popen(args, **kw):  # the same start, another program: it only says one line
+            seen.append(real([sys.executable, "-c", "import sys; sys.stderr.write('warning: a file was not read')"], **kw))
+            return seen[-1]
+        with mock.patch.object(hub_side.subprocess, "Popen", popen), mock.patch.object(hub_side, "_node", lambda: "node"):
+            hub_side._spawn(self.env)
+        seen[0].wait(60)
+        text = self.file.read_text(encoding="utf-8")
+        self.assertRegex(text, r"^--- \d{4}-\d\d-\d\d \d\d:\d\d:\d\d [AP]M hub start\nwarning: a file was not read$")
+        self.assertEqual(self.told, [])
+
+    def test_it_stays_small_and_keeps_the_newest(self):
+        self.file.parent.mkdir()
+        self.file.write_bytes(b"old line\n" * 40000 + b"the last line\n")
+        hub_side._hub_log(self.env).close()
+        text = self.file.read_text(encoding="utf-8")
+        self.assertLess(len(text), hub_side.HUB_LOG_CAP)
+        self.assertRegex(text, r"^old line\n[\s\S]*the last line\n--- .* hub start\n$")
+
+    def test_no_folder_is_told_and_starts_without_it(self):
+        self.assertIsNone(hub_side._hub_log(self.env))
+        self.assertEqual(self.told, ["hub.log not written, the hub's warnings of this run are lost: FileNotFoundError"])
+
+    def test_a_page_that_does_not_answer_is_told_by_type_only(self):
+        win = mock.Mock()
+        win.run_js.side_effect = RuntimeError("text of the page")
+        hub_side._to_page(win, "/usage.html")
+        self.assertEqual(self.told, ["signed in, but the page did not change: RuntimeError"])
 
 
 if __name__ == "__main__":

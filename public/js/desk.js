@@ -4,6 +4,7 @@ import { NEED, asksYou, needOf } from './row-bits.js';
 import { isDue, marksOf, nameOf } from './marks.js';
 import { isQuiet } from './quiet.js';
 import { stopAloud } from './aloud.js';
+import { noStore } from './fault.js';
 
 let B = null; // the board's side: { S, onBoard, refresh }
 let readAt = 0;
@@ -165,7 +166,7 @@ export function deskEvery(away) {
 export function initDesk(board) {
   B = board;
   let memo = null;
-  try { memo = sessionStorage.getItem(MEMO); } catch (e) { memo = null; }
+  try { memo = sessionStorage.getItem(MEMO); } catch (e) { noStore(e); }
   if (memo) miniButton();
   window.addEventListener('hub-mini', openMini);
   command({ title: 'Mini window', run: openMini, when: () => has('win_mini') });
@@ -176,7 +177,7 @@ export function initDesk(board) {
   });
   onDesk(() => {
     const m = has('win_mini');
-    try { if (m) sessionStorage.setItem(MEMO, '1'); else sessionStorage.removeItem(MEMO); } catch (e) { /* none */ }
+    try { if (m) sessionStorage.setItem(MEMO, '1'); else sessionStorage.removeItem(MEMO); } catch (e) { noStore(e); }
     if (m) miniButton(); else document.getElementById('mini-btn')?.remove();
     badge();
     look();

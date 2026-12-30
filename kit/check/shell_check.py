@@ -1,5 +1,5 @@
 """The shared window by itself, with a tiny app of its own: what an app can't try in its own checks. Hidden windows, temporary
-data folders. Run under the lock: python check/shell_check.py [plain|talk|signout|guard|killed|ways|local|front] (all of them: about two minutes)."""
+data folders. Run under the lock: python check/shell_check.py [plain|talk|signout|guard|killed|ending|ways|local|front|through] (all of them: about two minutes)."""
 import ctypes
 import json
 import os
@@ -145,7 +145,7 @@ def folder():
 
 def clean(d):
     if not wait(lambda: shutil.rmtree(d, ignore_errors=True) or not d.exists(), 10):
-        print("left behind:", d)
+        check("temporary folder removed", False)
 
 
 def serve(hits, routes=lambda path: None):
@@ -313,7 +313,6 @@ def signout():
         p.kill()
         t = time.monotonic()
         check("a window that hangs goes with its app", wait(lambda: not u.IsWindow(hwnd), 4), f"{time.monotonic() - t:.1f} s")
-        # nobody is left to hurry it: on a full PC its idle threads take their time, seen up to 25 s
         check("and its program ends", wait(lambda: not alive(child), 45), f"{time.monotonic() - t:.1f} s")
         print(f"      that took {time.monotonic() - t:.1f} s")
     finally:
@@ -589,6 +588,26 @@ def killed():
     clean(d)
 
 
+def ending():
+    """What is left of the window program clears it away: in its last moments it has to get its turns, also on a full PC."""
+    k = ctypes.WinDLL("kernel32")
+    k.GetPriorityClass.argtypes = [W.HANDLE]
+    d, seen = folder(), []
+    me = App(d)
+
+    def drive():
+        h = int(me.shell.proc._handle)
+        seen.append(k.GetPriorityClass(h))
+        me.shell.post("close")
+        while me.shell.proc.poll() is None:
+            seen.append(k.GetPriorityClass(h))
+            time.sleep(0.005)
+    me.show(drive)
+    check("normal while it runs, high while it ends", seen[0] == 0x20 and 0x80 in seen, sorted(set(seen)))
+    check("nothing in the log", not me.logs, me.logs)
+    clean(d)
+
+
 def front():
     """A check's window that starts maximized must not come to the front: it would take the keyboard away from whoever works on this PC."""
     for turn in (1, 2, 3):
@@ -660,6 +679,48 @@ def plain():
     clean(d)
 
 
+def through():
+    'Details left out.'
+    u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [W.POINT], W.HWND
+    u.GetAncestor.argtypes, u.GetAncestor.restype = [W.HWND, W.UINT], W.HWND
+    for start in (False, True):
+        d, hits, looks, stop = folder(), [], [0], threading.Event()
+        (d / "window.json").write_text(json.dumps({"rect": [120, 90, 1100, 800], "max": start}))
+        a, now = App(d), ["start"]
+
+        def look():
+            r = W.RECT()
+            while not stop.wait(0.004):
+                if a.hwnd and u.GetWindowRect(W.HWND(a.hwnd), ctypes.byref(r)) and r.right > r.left:
+                    for fx, fy in ((.5, .5), (.1, .1), (.9, .1), (.1, .9), (.9, .9), (.5, .02)):
+                        h = u.WindowFromPoint(W.POINT(int(r.left + fx * (r.right - r.left)), int(r.top + fy * (r.bottom - r.top))))
+                        looks[0] += 1
+                        if h and u.GetAncestor(h, 2) == a.hwnd:
+                            hits.append(now[0])
+
+        def then():
+            press = lambda n: getattr(suitewin.WinApi(a), n)
+            large, full = (lambda: bool(u.IsZoomed(W.HWND(a.hwnd)))), (lambda: a.win_state()["fullscreen"])
+            check(f"through: starts {'large' if start else 'small'}", wait(lambda: large() == start, 10))
+            for name, call, test in (("large or small", press("win_zoom"), lambda: large() != start), ("back", press("win_zoom"), lambda: large() == start),
+                                     ("fullscreen", press("win_fullscreen"), full), ("out of fullscreen", press("win_fullscreen"), lambda: not full())):
+                now[0] = name
+                call()
+                check(f"through: {name}", wait(test, 10))
+                time.sleep(0.8)
+            style = u.GetWindowLongW(W.HWND(a.hwnd), -20)
+            check("still marked as clicked through", style & 0x20, hex(style & 0xffffffff))
+            a.shell.post("close")
+        t = threading.Thread(target=look, daemon=True)
+        t.start()
+        a.show(then)
+        stop.set()
+        t.join()
+        check(f"the mouse never finds the window, {'large' if start else 'small'} at the start", looks[0] > 500 and not hits,
+              f"{len(hits)} of {looks[0]} looks, during {sorted(set(hits))}")
+        clean(d)
+
+
 def main(names):
     done = threading.Event()
 
@@ -670,7 +731,7 @@ def main(names):
                 print("FAIL  took the focus, stopped at once after:", last[0], flush=True)
                 os._exit(1)
     threading.Thread(target=watch, daemon=True).start()
-    parts = {"plain": plain, "talk": talk, "signout": signout, "guard": guard, "killed": killed, "ways": ways, "local": local, "front": front}
+    parts = {"plain": plain, "talk": talk, "signout": signout, "guard": guard, "killed": killed, "ending": ending, "ways": ways, "local": local, "front": front, "through": through}
     for n in names or parts:
         t = time.monotonic()
         parts[n]()
@@ -690,7 +751,7 @@ if __name__ == "__main__":
         try:
             code = main(sys.argv[1:])
         finally:
-            end = time.monotonic() + 45  # on a full PC Windows takes up to 23 s to clear an ended program away (measured 2026-12-29)
+            end = time.monotonic() + 45  # the ended program's files stay locked until Windows has cleared it away
             while RUNTIME.exists():
                 try:
                     shutil.rmtree(RUNTIME)

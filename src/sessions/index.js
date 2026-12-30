@@ -22,6 +22,7 @@ import { lookAtHistory, historyOf, editsOn } from './project.js';
 import { createStories } from './story.js';
 import { createFamilyReader, joinMessages } from './family.js';
 import { readDoc } from './docs.js';
+import { orNull, warnOnce, warnUnlessMissing } from '../warn.js';
 
 export { redact, listClaudeProcesses, readProcessTable };
 
@@ -53,19 +54,22 @@ async function readIndex(claudeDir) {
   const root = path.join(claudeDir, 'projects');
   const files = new Map();
   let dirs = [];
-  try { dirs = await fs.readdir(root, { withFileTypes: true }); } catch { /* none */ }
+  let trouble = null; // why some of it could not be listed
+  const failed = (err) => { if (err.code !== 'ENOENT') trouble = err; warnUnlessMissing('a folder of session histories was not read', err); };
+  try { dirs = await fs.readdir(root, { withFileTypes: true }); } catch (err) { failed(err); }
   await Promise.all(dirs.filter((d) => d.isDirectory()).map(async (d) => {
     try {
       for (const f of await fs.readdir(path.join(root, d.name))) {
         if (f.endsWith('.jsonl') && UUID_RE.test(f.slice(0, -6))) files.set(f.slice(0, -6).toLowerCase(), path.join(root, d.name, f));
       }
-    } catch { /* skip */ }
+    } catch (err) { failed(err); }
   }));
-  const idx = { at: Date.now(), files };
+  const idx = { at: Date.now(), files, trouble };
   indexes.set(claudeDir, idx);
   return idx;
 }
 
+/** Where a history is, or null when there is none. Throws when it may lie in a folder that could not be listed. */
 async function locate(claudeDir, id) {
   let idx = indexes.get(claudeDir);
   if (!idx) idx = await buildIndex(claudeDir);
@@ -74,6 +78,7 @@ async function locate(claudeDir, id) {
     idx = await buildIndex(claudeDir);
     p = idx.files.get(id);
   }
+  if (!p && idx.trouble) throw idx.trouble;
   return p || null;
 }
 
@@ -82,7 +87,12 @@ const fileCache = new Map(); // path -> { size, mtimeMs, state }
 
 async function parsedState(file) {
   let st;
-  try { st = await fs.stat(file); } catch { fileCache.delete(file); forget(file); return null; }
+  try { st = await fs.stat(file); } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+    fileCache.delete(file);
+    forget(file);
+    return null;
+  }
   const c = fileCache.get(file);
   if (c && c.size === st.size && c.mtimeMs === st.mtimeMs) return c;
   let state = null;
@@ -112,9 +122,9 @@ async function listSubagents(projectDir, id, now) {
   const dir = path.join(projectDir, id, 'subagents');
   try {
     const names = (await fs.readdir(dir)).filter((f) => f.endsWith('.jsonl'));
-    const stats = await Promise.all(names.map((f) => fs.stat(path.join(dir, f)).catch(() => null)));
+    const stats = await Promise.all(names.map((f) => fs.stat(path.join(dir, f)).catch(orNull('an agent history was left out'))));
     list = names.flatMap((name, i) => (stats[i] ? [{ id: `${id}/${name}`, file: path.join(dir, name), size: stats[i].size, mtimeMs: stats[i].mtimeMs }] : []));
-  } catch { /* none */ }
+  } catch (err) { warnUnlessMissing('the agents of a session were not listed', err); }
   list.sort((a, b) => b.mtimeMs - a.mtimeMs);
   const n = list.filter((s) => now - s.mtimeMs <= AGENT_RUNNING_MS).length;
   const made = { at: Date.now(), projectDir, n, list: list.slice(0, AGENTS_FOLLOWED) };
@@ -184,7 +194,7 @@ async function agentList(subs, now) {
     try {
       const file = s.file.slice(0, -6) + '.meta.json';
       if ((await fs.stat(file)).size <= META_BYTES) meta = JSON.parse(await fs.readFile(file, 'utf8')) || {};
-    } catch { /* no description */ }
+    } catch (err) { warnUnlessMissing('the description of an agent was not read', err); }
     const read = agents.get(s.id);
     const str = (v, max) => (typeof v === 'string' ? safeLine(v, max) : '');
     return {
@@ -220,14 +230,23 @@ export async function readEdits(sessionId, key) {
 }
 
 // ---------- scan ----------
+/** The row of a running session whose history could not be read: what its process says, and the title it had. */
+function unreadRow(p, parentId) {
+  return {
+    id: p.sessionId, title: knownTitle(p.sessionId) || '', account: p.account, accountLabel: labelFor(p.account), cwd: '', project: '',
+    model: p.model || null, permissionMode: p.permissionMode || null, pid: p.pid, parentId,
+    flag: 'stuck', flagReason: 'Its history could not be read', contextTokens: 0, contextLimit: CONTEXT_LIMIT,
+    lastActivityAt: p.startedAt || 0, startedAt: p.startedAt || 0, activity: '', question: null, subagents: 0, need: null, plan: null,
+    answeredAt: 0, tools: [], stopped: null, clash: [], double: [],
+  };
+}
+
 export async function scanSessions(opts = {}) {
   const claudeDir = opts.claudeDir || defaultClaudeDir();
   const now = opts.now ?? Date.now();
   working = opts.work !== false;
-  let procs = [];
-  let trouble = null; // the list of running sessions could not be read again: what is shown may be old
-  try { procs = opts.processes ?? (await listClaudeProcesses()); } catch { procs = []; }
-  if (!opts.processes) trouble = listClaudeProcesses.trouble();
+  const procs = opts.processes ?? (await listClaudeProcesses());
+  const trouble = opts.processes ? null : listClaudeProcesses.trouble(); // the list could not be read again: what is shown may be old
 
   // One process per session id (newest wins).
   const byId = new Map();
@@ -292,8 +311,9 @@ export async function scanSessions(opts = {}) {
         clash: [],
         double: [],
       };
-    } catch {
-      return null;
+    } catch (err) {
+      warnOnce('the history of a running session was not read', err);
+      return unreadRow(p, parentOf(p));
     }
   }));
   // A process id used again can make two sessions each other's parent: cut such a ring, or neither would ever be drawn.
@@ -344,13 +364,14 @@ export async function scanSessions(opts = {}) {
 const DELIVERY_SLACK_MS = 2000;
 const SCAN_BYTES = 4 * 1024 * 1024;
 
-/** Size of a session's history now: taken when a reply is queued, so only later lines are searched. */
+/** Size of a session's history now: taken when a reply is queued, so only later lines are searched. 0: from its start. */
 export async function historySize(sessionId, { claudeDir } = {}) {
   try {
     if (typeof sessionId !== 'string' || !UUID_RE.test(sessionId)) return 0;
     const file = await locate(claudeDir || defaultClaudeDir(), sessionId.toLowerCase());
     return file ? (await fs.stat(file)).size : 0;
-  } catch {
+  } catch (err) {
+    warnUnlessMissing('the size of a history was not read', err);
     return 0;
   }
 }
@@ -381,7 +402,8 @@ async function historyFile(sessionId, claudeDir) {
 }
 
 /** `{ messages, older }`: the newest `limit` messages, or those before the cursor `before`; `older` is the cursor for
- *  the ones further back, null at the start of the history. `{ badCursor: true }` for a cursor that cannot be. */
+ *  the ones further back, null at the start of the history. `{ badCursor: true }` for a cursor that cannot be.
+ *  Throws when the history is there and cannot be read. */
 export async function readMessagePage(sessionId, opts = {}) {
   try {
     const limit = Math.max(1, Math.min(200, Math.floor(opts.limit ?? 30)));
@@ -389,7 +411,10 @@ export async function readMessagePage(sessionId, opts = {}) {
     const file = await historyFile(sessionId, opts.claudeDir);
     if (!file) return noPage();
     let st;
-    try { st = await fs.stat(file); } catch { msgCache.delete(file); forget(file); return noPage(); }
+    try { st = await fs.stat(file); } catch (err) {
+      if (err.code === 'ENOENT') { msgCache.delete(file); forget(file); }
+      throw err;
+    }
     const hit = before === null ? msgCache.get(file) : null;
     if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs && hit.limit === limit) return copy(hit.page);
     const page = await pageOf(file, { limit, before, pieceBytes: opts.pieceBytes, budgetBytes: opts.budgetBytes });
@@ -398,7 +423,8 @@ export async function readMessagePage(sessionId, opts = {}) {
     msgCache.set(file, { size: st.size, mtimeMs: st.mtimeMs, limit, page });
     if (msgCache.size > MSG_CACHE_MAX) msgCache.delete(msgCache.keys().next().value);
     return copy(page);
-  } catch {
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
     return noPage();
   }
 }
@@ -408,12 +434,13 @@ export async function readMessages(sessionId, opts = {}) {
   return (await readMessagePage(sessionId, opts)).messages || [];
 }
 
-/** One whole message by its key, or null. */
+/** One whole message by its key, or null when it is not there. Throws when the history cannot be read. */
 export async function readMessage(sessionId, key, opts = {}) {
   try {
     const file = await historyFile(sessionId, opts.claudeDir);
     return file ? await messageAt(file, key) : null;
-  } catch {
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
     return null;
   }
 }

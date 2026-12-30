@@ -140,7 +140,13 @@ class Close(unittest.TestCase):
             sh = ws.Shell(0, "", lambda *a: None, lambda: False, fake, self.fail, "Test")
             self.assertTrue(sh.ready.wait(5))
             self.assertTrue(fake.icon_there)
+            host = sh.host
+            self.assertTrue(ctypes.windll.user32.IsWindow(ctypes.c_void_p(host)))
             sh.close(wait=10)
+            self.assertEqual(sh.host, 0)
+            self.assertFalse(ctypes.windll.user32.IsWindow(ctypes.c_void_p(host)))
+            there = ws._api().u.GetClassInfoW(ctypes.c_void_p(ws._api().k.GetModuleHandleW(None)), f"ControlHubShell{id(sh):x}", ctypes.create_string_buffer(256))
+            self.assertFalse(there, "the window's class is still registered")
             self.assertFalse(sh.thread.is_alive(), i)
             self.assertFalse(fake.icon_there)
             self.assertEqual(len(fake.of("delete")), 1)

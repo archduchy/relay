@@ -5,6 +5,7 @@ import { isQuiet, quietEnd } from './quiet.js';
 import { hasStuck, stuckNow, folderMinutes, saveStuck, minOptions, minWords } from './stuck.js';
 import { asksYou } from './row-bits.js';
 import { TAGS, cap, marksOf, nameOf, isDue, isHidden, changeMarks } from './marks.js';
+import { noStore } from './fault.js';
 
 const $ = (id) => document.getElementById(id);
 let B = null; // the board's side: { S, openPanel, onDue, extra: the panel menu's own lines (save-text.js) }
@@ -134,7 +135,7 @@ export function checkDue() {
   if (document.hidden) return;
   const now = Date.now(), quiet = isQuiet(now), keep = {}, news = [];
   let told = {}, next = quiet ? quietEnd(now) : Infinity;
-  try { told = JSON.parse(sessionStorage.getItem(TOLD) || '{}') || {}; } catch (e) { told = {}; }
+  try { told = JSON.parse(sessionStorage.getItem(TOLD) || '{}') || {}; } catch (e) { noStore(e); told = {}; }
   for (const s of B.S.all) {
     const t = marksOf(s).remindAt;
     if (!t) continue;
@@ -142,7 +143,7 @@ export function checkDue() {
     if (told[s.id] !== t) { if (quiet && !marksOf(s).pin) continue; news.push(s); } // (told when the quiet hours are over)
     keep[s.id] = t;
   }
-  try { sessionStorage.setItem(TOLD, JSON.stringify(keep)); } catch (e) { /* told again after a reload */ }
+  try { sessionStorage.setItem(TOLD, JSON.stringify(keep)); } catch (e) { noStore(e); }
   for (const s of news.slice(0, 3)) { const n = oneLine(marksOf(s).note || ''); toast('Reminder: ' + nameOf(s) + (n ? ': ' + (n.length > 120 ? n.slice(0, 120) + '…' : n) : ''), 'warn'); }
   if (news.length > 3) toast('And ' + (news.length - 3) + ' more reminders are due.', 'warn');
   if (next < Infinity) timer = setTimeout(checkDue, Math.min(next - now + 20, 2 ** 31 - 1));

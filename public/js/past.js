@@ -37,7 +37,7 @@ function endedPart() {
     E.err = '';
     draw();
     let got = null, err = '';
-    // the first look goes through every history of these days: up to a minute on a busy PC
+    // the first look goes through every history of these days, so it gets a long time limit
     try { got = await request('GET', '/api/ended?hours=' + d * 24, null, { timeoutMs: 120000 }); } catch (e) { err = friendly(e); }
     if (got) { E.by.set(d, { at: Date.now(), read: got.at || Date.now(), list: got.sessions || [] }); for (const r of got.sessions || []) noteEnded(r); }
     if (E.busy === d) E.busy = 0;
@@ -132,8 +132,10 @@ function searchPart() {
     const bad = Q.err && !Q.hint ? 'Could not search the messages' : '';
     if (bad) { if (line.textContent !== bad + ' ' + Q.err) line.replaceChildren(...trouble(bad, Q.err)); } else setText(line, Q.err || (!Q.asked ? '' : !g ? 'Searching…'
       : run ? 'Searching' + (g.total ? ': ' + g.done.toLocaleString() + ' of ' + many(g.total, 'history', 'histories') : '…') + (found ? ' · ' + found + ' so far' : '')
+        : g.failed ? 'This search broke off before the end. The hub\'s log says why.' + (found ? ' ' + found + ' until then.' : '')
         : g.state === 'stopped' ? 'This search was stopped before the end, for example by a newer one on another device.' + (found ? ' ' + found + ' until then.' : '')
-          : hits.length ? found + ', newest first' + (g.more ? '. There are more: add a word to narrow it down.' : '.') : 'Nothing found in ' + span + '.'));
+          : hits.length ? found + ', newest first' + (g.more ? '. There are more: add a word to narrow it down.' : '.') : 'Nothing found in ' + span + '.')
+        + (g && !run && g.unread ? ' ' + many(g.unread, 'history or folder', 'histories or folders') + ' could not be read and ' + (g.unread === 1 ? 'was' : 'were') + ' left out.' : ''));
     setHidden(bar, !(run || (Q.asked && !g && !Q.err)));
     bar._to(g && g.total ? Math.round(g.done / g.total * 100) : 0);
     setHidden(again, (Q.err && Q.never) || !(Q.err || (g && g.state === 'stopped')) || !Q.asked);

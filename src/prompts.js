@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { redact } from './sessions/redact.js';
 import { PromptHistory } from './prompt-history.js';
+import { warnOnce } from './warn.js';
 
 export const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export const TOOL_NAME_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
@@ -222,7 +223,7 @@ export class PromptStore {
   }
 
   _emit(event, detail) {
-    try { this.onEvent(event, detail); } catch { /* the log must not break the store */ }
+    try { this.onEvent(event, detail); } catch (err) { warnOnce(`the security log was not written: ${event}`, err); }
   }
 
   // ------------------------------------------------------------------- Away

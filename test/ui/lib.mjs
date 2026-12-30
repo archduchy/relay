@@ -29,9 +29,9 @@ export async function startBrowser() {
   return {
     send, subs,
     async close() {
-      try { await Promise.race([send('Browser.close'), sleep(3000)]); } catch {}
-      await sleep(500); if (proc.exitCode === null) proc.kill();
-      await sleep(800); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch {}
+      try { await Promise.race([send('Browser.close'), sleep(3000)]); } catch (e) { console.error('browser close: ' + e.message); }
+      await sleep(500); if (proc.exitCode === null) { console.error('headless Chrome did not end by itself: killing it'); proc.kill(); }
+      await sleep(800); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch (e) { console.error('temp profile left: ' + profile + ' (' + e.code + ')'); }
     },
   };
 }
@@ -41,7 +41,7 @@ export async function openPage(br, hub, { width = 1280, height = 900, theme = 'd
   const { targetId } = await br.send('Target.createTarget', { url: 'about:blank', browserContextId });
   const { sessionId } = await br.send('Target.attachToTarget', { targetId, flatten: true });
   const s = (m, p) => br.send(m, p, sessionId);
-  const logs = [], requests = [];
+  const logs = [], meant = [], requests = [];
   br.subs.push((m) => {
     if (m.sessionId !== sessionId) return;
     if (m.method === 'Runtime.exceptionThrown') logs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
@@ -51,22 +51,24 @@ export async function openPage(br, hub, { width = 1280, height = 900, theme = 'd
   await s('Page.enable'); await s('Runtime.enable'); await s('Network.enable');
   if (cookie) await s('Network.setCookie', { name: 'hub_session', value: hub[device].token, url: hub.url, httpOnly: true, sameSite: 'Strict' });
   const page = {
-    s, sessionId, targetId, logs, requests, hub,
+    s, sessionId, targetId, logs, meant, requests, hub,
     async eval(expr) {
       const r = await s('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, userGesture: true });
       if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception?.description || r.exceptionDetails.text) + ' in ' + expr.slice(0, 120));
       return r.result.value;
     },
     async viewport(w, h) { page.w = w; page.h = h; await s('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(150); },
-    async waitFor(expr, ms = 6000) { const end = Date.now() + ms; while (Date.now() < end) { try { if (await page.eval(expr)) return true; } catch {} await sleep(60); } return false; },
-    async goto(p, { wait = true } = {}) {
+    // false when the time is up; an expression that still throws then is an error of the check
+    async waitFor(expr, ms = 6000) { const end = Date.now() + ms; let bad = null; while (Date.now() < end) { try { if (await page.eval(expr)) return true; bad = null; } catch (e) { bad = e; } await sleep(60); } if (bad) throw bad; return false; },
+    // ready: what the page shows once it is there, for a check that breaks its first reading on purpose
+    async goto(p, { wait = true, ready: own = null } = {}) {
       await s('Page.navigate', { url: hub.url + p }); await sleep(100);
       if (!wait) return;
       await page.waitFor('document.readyState==="complete"');
-      const ready = p.startsWith('/login') ? '!!document.querySelector("#login-form")'
+      const ready = own || (p.startsWith('/login') ? '!!document.querySelector("#login-form")'
         : p === '/' ? 'document.body.classList.contains("board-ready")' : p.startsWith('/usage') ? 'document.querySelectorAll(".utile").length>0'
-        : p.startsWith('/devices') ? 'document.querySelectorAll(".dev").length>0' : 'document.querySelectorAll("#rows tr").length>0';
-      await page.waitFor(ready); await sleep(500);
+        : p.startsWith('/devices') ? 'document.querySelectorAll(".dev").length>0' : 'document.querySelectorAll("#rows tr").length>0');
+      if (!await page.waitFor(ready, 20000)) throw new Error('page not ready: ' + p); await sleep(500);
     },
     async key(key, { modifiers = 0 } = {}) {
       const K = { Tab: [9, 'Tab'], Enter: [13, 'Enter'], Escape: [27, 'Escape'], ' ': [32, 'Space'], ArrowDown: [40, 'ArrowDown'], ArrowUp: [38, 'ArrowUp'], ArrowLeft: [37, 'ArrowLeft'], ArrowRight: [39, 'ArrowRight'], k: [75, 'KeyK'], K: [75, 'KeyK'], ',': [188, 'Comma'] };
@@ -80,7 +82,7 @@ export async function openPage(br, hub, { width = 1280, height = 900, theme = 'd
     async shot(file) { fs.writeFileSync(file, Buffer.from((await s('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
   };
   await page.viewport(width, height);
-  const boot = `try{if(!sessionStorage.getItem('h-init')){sessionStorage.setItem('h-init','1');localStorage.setItem('hub-theme',${JSON.stringify(theme)});localStorage.setItem('hub-settings',${JSON.stringify(JSON.stringify(settings))});}}catch(e){}` + init;
+  const boot = `try{if(!sessionStorage.getItem('h-init')){sessionStorage.setItem('h-init','1');localStorage.setItem('hub-theme',${JSON.stringify(theme)});localStorage.setItem('hub-settings',${JSON.stringify(JSON.stringify(settings))});}}catch(e){console.error('boot settings: '+e)}` + init;
   await s('Page.addScriptToEvaluateOnNewDocument', { source: boot });
   return page;
 }

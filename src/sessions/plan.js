@@ -1,6 +1,7 @@
 // The step list a session keeps (a follower reducer), from the calls of the plan tools. A call counts once its result
 // is in and was not an error. Item texts are redacted as they are taken in.
 import { safeLine } from './transcript.js';
+import { notJson } from '../warn.js';
 
 const ITEM_CHARS = 200;
 const CURRENT_CHARS = 120;
@@ -13,7 +14,7 @@ const PLAN_TOOL = /(update_plan|wrap_up)$|^(TodoWrite|TaskCreate|TaskUpdate)$/;
 // some calls carry their lists as JSON text
 function list(v) {
   if (typeof v === 'string') {
-    try { v = JSON.parse(v); } catch { return null; }
+    try { v = JSON.parse(v); } catch (err) { notJson(err); return null; }
   }
   return Array.isArray(v) ? v : null;
 }

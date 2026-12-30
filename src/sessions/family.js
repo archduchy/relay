@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import { redact } from './redact.js';
 import { relayedText, incoming } from './transcript.js';
 import { scanLines, parseLine } from './scan.js';
+import { warnOnce } from '../warn.js';
 
 export const MESSAGES_MAX = 200;
 export const TEXT_CHARS = 2000;
@@ -86,7 +87,7 @@ export function createFamilyReader({ pieceBytes, windowBytes = WINDOW_BYTES } = 
 
   async function update(file, e) {
     let st;
-    try { st = await fs.stat(file); } catch { return; }
+    try { st = await fs.stat(file); } catch (err) { if (err.code !== 'ENOENT') throw err; return; }
     if (st.size < e.offset) Object.assign(e, { offset: null, state: { items: [], pending: new Map() } });
     if (e.offset !== null && st.size === e.size) return;
     let skip = false;
@@ -96,8 +97,8 @@ export function createFamilyReader({ pieceBytes, windowBytes = WINDOW_BYTES } = 
     }
     const got = await scanLines(file, e.offset, {
       pieceBytes, needles: NEEDLES, stopped: () => stopped,
-      onLine: (line) => { try { familyLine(e.state, line); } catch { /* one odd line must not stop the rest */ } },
-    });
+      onLine: (line) => { try { familyLine(e.state, line); } catch (err) { warnOnce('a line of a history was left out (family)', err); } },
+    }).catch((err) => { kept.delete(file); throw err; });
     if (!got) { kept.delete(file); return; }
     e.offset = got.next;
     e.size = got.size;

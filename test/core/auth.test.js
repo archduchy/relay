@@ -59,7 +59,7 @@ test('a sign-in and Away mode cut off by a stop are in the log all the same', as
     const d = h.makeDevice('control');
     h.config.loginMinMs = 3000; // the answer is held back this long
     const body = { code: h.currentCode(), deviceName: 'PC', on: true };
-    const cut = (what === 'login_ok' ? h.request('POST', '/api/auth/login', { body }) : h.as(d, 'POST', '/api/away', { body })).catch(() => null);
+    const cut = (what === 'login_ok' ? h.request('POST', '/api/auth/login', { body }) : h.as(d, 'POST', '/api/away', { body })).catch((e) => { if (e.code !== 'ECONNRESET') throw e; return null; });
     const done = () => (what === 'login_ok' ? h.hub.devices.list().length === 2 : h.hub.prompts.away().on);
     for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 10));
     assert.ok(done(), what + ': it took effect');

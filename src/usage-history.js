@@ -3,6 +3,7 @@
 // and no Claude session is ever asked. A file is read again only when its time or size changed.
 import fs from 'node:fs/promises';
 import { ACCOUNT_ORDER, ACCOUNT_ID_RE, accountLabel, historyFiles, readHistoryFile, cleanSeries, cleanLabel, labelOf, clampPercent } from './usage.js';
+import { warnOnce, warnUnlessMissing } from './warn.js';
 
 export const MAX_POINTS = 400;
 const DAY = 86400000;
@@ -64,7 +65,7 @@ export function createUsageHistory({ root = null, fileBytes = 256 * 1024, histFi
 
   async function cached(file, read) {
     let st;
-    try { st = await fs.stat(file); } catch { cache.delete(file); return null; }
+    try { st = await fs.stat(file); } catch (err) { cache.delete(file); warnUnlessMissing('usage chart: a record was not read', err); return null; }
     const hit = cache.get(file);
     if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.data;
     const data = await read(st);
@@ -85,7 +86,7 @@ export function createUsageHistory({ root = null, fileBytes = 256 * 1024, histFi
           if (ACCOUNT_ID_RE.test(id)) out.set(id, cleanSeries(obj, { maxPoints: SAMPLES, maxLabels: 12, oldest: 0 }));
         }
         return out;
-      } catch { return null; }
+      } catch (err) { warnOnce('usage chart: usage-history.json was not read', err); return null; }
     });
     return got || new Map();
   }

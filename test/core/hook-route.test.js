@@ -41,8 +41,7 @@ function runClient(args, input, env = {}, client = CLIENT) {
 
 const hookInput = (over = {}) => ({ session_id: SID1, transcript_path: 'x', cwd: 'D:\\claude\\fx', permission_mode: 'default', hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' }, ...over });
 
-// 60 s: most waits here include the start of a node process, which alone took 6 s on the busy PC (2026-12-21)
-async function until(fn, ms = 60000) {
+async function until(fn, ms = 10000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const v = fn();
@@ -297,7 +296,7 @@ test('hook client: hub not running, no key, bad input and other events → exit 
   assert.deepEqual(await runClient(env, JSON.stringify(hookInput({ tool_input: { c: 'x'.repeat(1100 * 1024) } }))), silent);
 });
 
-// ---------------------------------------------------------------- security fixes (2026-12-20 review)
+// ---------------------------------------------------------------- security rules
 
 test('/hook/hello: HMAC of the nonce with the operator key, no bearer needed, guarded, not a heartbeat', async (t) => {
   const h = await startHub(t);
@@ -388,7 +387,7 @@ async function hostileHub(t, { drip = false, bytes = 0 }) {
 
 test('hook client: a slow-drip listener cannot keep it alive (absolute deadline); a huge answer is cut', async (t) => {
   const silent = { code: 0, stdout: '', stderr: '' };
-  // timed from its request, not from the spawn: how long Windows takes to start a process is not the client's doing
+  // measured from the client's first request: process start-up is outside its deadline
   for (const [opts, limit] of [[{ drip: true }, 7000], [{ bytes: 200 * 1024 }, 3000]]) {
     const hub = await hostileHub(t, opts);
     const spawned = Date.now();

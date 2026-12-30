@@ -4,6 +4,7 @@
 import { request, friendly } from './api.js';
 import { el, reconcile, setProp, setText, setHidden, setAttr, setRow, settingsOpen, toast } from './util.js';
 import { rights } from './role.js';
+import { fault, works } from './fault.js';
 
 const MINS = [3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240];
 let ST = null, none = false, at = 0, drawn = null; // none: an older hub, it said 404; the hub's answer: { minutes, standard, folders: [{ folder, minutes }] }
@@ -18,7 +19,9 @@ export function minOptions(sel, now, first = null, steps = MINS) {
 }
 export async function loadStuck() {
   at = Date.now();
-  try { ST = await request('GET', '/api/stuck'); none = false; } catch (e) { if (e.status === 404) { ST = null; none = true; } }
+  try { ST = await request('GET', '/api/stuck'); none = false; works('stuck times'); } catch (e) {
+    if (e.status === 404) { ST = null; none = true; } else if (fault('stuck times', e)) toast('The stuck times could not be read. ' + friendly(e), 'error');
+  }
   if (drawn) drawn();
   return ST;
 }

@@ -94,8 +94,9 @@ def _log(message: str | None = None) -> None:
                 log.write_text(old[cut + 1:] if cut >= 0 else "", encoding="utf-8")
             with open(log, "a", encoding="utf-8") as f:
                 f.write(text)
-        except OSError:
-            pass
+        except OSError as e:
+            if sys.stderr:  # None without a console
+                print(f"app.log not written: {e!r}", file=sys.stderr)
 
 
 def _hub_side():
@@ -103,6 +104,7 @@ def _hub_side():
     if str(HERE) not in sys.path:
         sys.path.insert(0, str(HERE))
     import hub_side
+    hub_side.LOG = _log
     return hub_side
 
 
@@ -336,20 +338,22 @@ class Relay(suitewin.Window):
                 self.log(f"{name} was damaged and is kept as {name}.damaged: {e}")
                 return {}
 
-    def _write(self, name: str, d: dict) -> None:
+    def _write(self, name: str, d: dict) -> bool:
+        """False when it was not saved: suitewin counts on that."""
         try:
             tmp = self.data / (name + ".tmp")
             tmp.write_text(json.dumps(d), encoding="utf-8")
             for left in range(20, -1, -1):
                 try:
                     os.replace(tmp, self.data / name)
-                    break
+                    return True
                 except PermissionError:  # somebody reads the file just now (a virus scanner): once more in a moment
                     if not left:
                         raise
                     time.sleep(0.05)
         except OSError:
             self.log()
+        return False
 
     # ---- what the page may call
     def allowed(self, name, args) -> bool:
@@ -492,6 +496,8 @@ class Relay(suitewin.Window):
             fits = False
         if not fits or not _on_screen(rect):
             _W["state_ignored"] = "off every monitor" if fits else "bad size"
+            if not fits:
+                self.log("the saved place of the window is not used: bad size")
             return None
         _W["state_applied"] = {"rect": _fit_monitor(rect), "max": bool(s.get("max"))}
         return dict(_W["state_applied"])
@@ -500,17 +506,20 @@ class Relay(suitewin.Window):
         """On closing: the normal rect (screen pixels) and whether it was maximized (also when minimized or full screen)."""
         h, fs = self.hwnd, self.full
         if not _u32().IsWindow(h):
+            self.log("the window's place can't be read and was not saved")
             return
         if _MINI["on"]:  # closed while small: the next start has the normal window
             _MINI["rect"] = _normal_rect(h) or _MINI["rect"]
         wp = fs.place if fs.on and fs.place else _MINI["place"] if _MINI["on"] else suitewin._placement(h)
         if wp is None:
+            self.log("the window's place can't be read and was not saved")
             return
         ox, oy = _ws_offset(h)
         r = wp.normal
         d = {"rect": [r.left + ox, r.top + oy, r.right + ox, r.bottom + oy],
              "max": wp.show == 3 or (wp.show == 2 and bool(wp.flags & 2))}  # maximized; minimized from maximized
-        self._write("window.json", {**d, "mini": _MINI["rect"]} if _MINI["rect"] else d)
+        if not self._write("window.json", {**d, "mini": _MINI["rect"]} if _MINI["rect"] else d):
+            self.log("the window's place was not saved")
 
     # ---- coming forward
     def forward(self) -> None:
@@ -803,7 +812,8 @@ def _open_session(sid: str) -> str:
             try:
                 how = str(hs._run(win, _OPEN_JS.replace("ORIGIN", json.dumps(hs.HUB_ORIGIN)).replace("ID", json.dumps(sid)), 3))
             except Exception:
-                how = "load"  # no answer
+                _log()
+                how = "load"
             if how not in ("away", "signin", "page"):
                 how = "load"
                 if _gate_ok() and _port_ours(hs, page=True):

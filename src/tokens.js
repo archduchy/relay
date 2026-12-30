@@ -7,6 +7,7 @@ import { appFolders } from './usage.js';
 import { noRanges, dayOf, BURN_STEP_MS } from './tokens-store.js';
 import { startTokensJob } from './tokens-job.js';
 import { startTokensQuery } from './tokens-query.js';
+import { warnOnce } from './warn.js';
 
 const OFF = { phase: 'off', filesDone: 0, files: 0, bytesDone: 0, bytes: 0, countedBackTo: null, unread: 0 };
 
@@ -51,6 +52,7 @@ export function createTokens(T, { live = () => null, now = () => Date.now(), war
         if (!covered || m.covered.at >= covered.at) covered = { at: m.covered.at, sids: new Set(m.covered.sids.map((s) => s.toLowerCase())) };
         for (const done of [...waiters]) done();
       }
+      if (m.warn) warnOnce(m.warn.what, m.warn, { say: warn });
       if (m.done) failed = null;
       if (m.failed) failed = m.failed;
     });
@@ -109,8 +111,8 @@ export function createTokens(T, { live = () => null, now = () => Date.now(), war
       return new Promise((resolve) => {
         let result = null;
         const t = setTimeout(() => { worker.terminate(); }, QUERY_WAIT_MS);
-        worker.on('message', (m) => { result = m.result; });
-        worker.on('error', () => {});
+        worker.on('message', (m) => { result = m.result; if (m.failed) warnOnce('the token figures were not read', { code: m.failed }, { say: warn }); });
+        worker.on('error', (err) => warnOnce('the token figures were not read', err, { say: warn }));
         worker.once('exit', () => { clearTimeout(t); queries.delete(worker); resolve(result); });
       });
     },
@@ -171,8 +173,8 @@ export function createTokens(T, { live = () => null, now = () => Date.now(), war
         const rows = db.prepare(`SELECT sid, min(account) AS account FROM
           (SELECT sid, account FROM accounts UNION SELECT sid, account FROM totals WHERE account<>'') GROUP BY sid HAVING count(*)=1`).all();
         for (const r of rows) out.set(String(r.sid).toLowerCase(), r.account);
-      } catch { /* not told */ } finally {
-        try { db?.close(); } catch { /* ignore */ }
+      } catch (err) { warnOnce('the accounts of the sessions were not read', err, { say: warn }); } finally {
+        db?.close();
       }
       return out;
     },

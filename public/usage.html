@@ -8,6 +8,7 @@
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" href="/img/control-hub-icon-small.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/page-change.js"></script>
 </head>
 <body class="page-usage">
   <svg class="lgdefs" width="0" height="0" aria-hidden="true" focusable="false"><filter id="lg" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".011 .016" numOctaves="1" seed="4" result="t"/><feGaussianBlur in="t" stdDeviation="1.5" result="tb"/><feDisplacementMap in="SourceGraphic" in2="tb" scale="14" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -25,6 +26,7 @@
     </header>
   </div>
   <main class="shell ushell">
+    <!-- One card per account: how full each limit is, when it resets, and when it would reach 100 % -->
     <div class="titlerow">
       <h1 id="use-title">Usage</h1>
       <!-- "Limits | Resets | History | Tokens | Waste | PC" (js/usage-views.js): .lim, .res, .his, .tok, .wst and .pcs show with their own one -->
@@ -40,7 +42,7 @@
       <div class="ctrls">
         <span id="soonest" class="pill soonest lim" hidden></span>
         <span class="badge viewonly-badge">View only</span>
-        <button id="usage-all" class="btn lim" type="button" title="Read every account's newest figure from this PC again" data-send>Refresh all</button>
+        <button id="usage-all" class="btn lim" type="button" title="Read every account's newest figure from this PC again. For newer figures, right-click that account's Claude icon by the clock." data-send>Refresh all</button>
       </div>
     </div>
     <p id="use-status" class="status lim" role="status" aria-live="polite"></p>

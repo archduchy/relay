@@ -4,6 +4,7 @@ import { asksYou, needOf, NEED } from './row-bits.js';
 import { nameOf, isHidden } from './marks.js';
 import { many, when, quietLine } from './read-bits.js';
 import { noteEnded } from './ended.js';
+import { noStore } from './fault.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'hub-look', AWAY = 10 * 60000, THERE = 60000, WRITE = 30000, SHOWN = 5;
@@ -16,14 +17,14 @@ function lastLook() {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) || 'null');
     return o && Number.isFinite(o.at) && o.s && typeof o.s === 'object' ? o : null;
-  } catch (e) { return null; }
+  } catch (e) { noStore(e); return null; }
 }
 function keep() {
   const s = Object.fromEntries(B.S.all.map((x) => [x.id, stateOf(x)])), text = JSON.stringify(s), now = Date.now();
   if (text === keptText && now - keptAt < WRITE) return;
   keptText = text;
   keptAt = now;
-  try { localStorage.setItem(KEY, JSON.stringify({ at: now, s })); } catch (e) { /* this browser keeps nothing: no summary */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ at: now, s })); } catch (e) { noStore(e); }
 }
 const own = (l) => l.sort((a, b) => Number(!!a.parentId) - Number(!!b.parentId));
 function compare(was) {

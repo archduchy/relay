@@ -2,6 +2,7 @@
 // not fail; listing the Studios or reading documentation is not use. Sidechain lines count: an agent's calls are its
 // session's.
 import { safeLine } from './transcript.js';
+import { notJson } from '../warn.js';
 
 export const USE_WINDOW_MS = 60 * 60 * 1000;
 const MAX_PENDING = 50;
@@ -26,7 +27,7 @@ function learnNames(state, content) {
   const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((b) => (b?.type === 'text' ? b.text : '')).join('') : '';
   if (!text || text.length > 100_000) return;
   let list;
-  try { list = JSON.parse(text)?.studios; } catch { return; }
+  try { list = JSON.parse(text)?.studios; } catch (err) { notJson(err); return; }
   for (const s of Array.isArray(list) ? list.slice(0, MAX_NAMES) : []) {
     if (typeof s?.id !== 'string' || !ID_RE.test(s.id)) continue;
     const name = typeof s.name === 'string' && s.name ? safeLine(s.name, 80) : Number.isSafeInteger(s.placeId) && s.placeId > 0 ? `Place ${s.placeId}` : null;

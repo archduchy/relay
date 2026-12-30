@@ -5,6 +5,7 @@ import { initAway, openAway } from './away.js';
 import { rights } from './role.js';
 import { ownName } from './marks.js';
 import { el, reconcile, morphList, ago, toast, setting, setText, setHidden, setProp, setAttr, currentView, onView, afterScreen, screenRest, setWide } from './util.js';
+import { fault, works } from './fault.js';
 
 const $ = (id) => document.getElementById(id);
 const P = { openId: null, queueId: null, gone: false, away: { on: false, until: null }, prompts: [], t: 0, busy: false, again: false, seq: 0, started: false, awayBusy: false, deciding: new Set() };
@@ -273,6 +274,7 @@ async function poll(now) {
     const wasOn = P.away.on;
     P.away = d.away || { on: false, until: null };
     P.prompts = Array.isArray(d.prompts) ? d.prompts : [];
+    works('prompts');
     if (lostTyped()) toast('That prompt is no longer waiting.', 'warn');
     render();
     news();
@@ -280,6 +282,8 @@ async function poll(now) {
   } catch (e) {
     if (e === STALE) P.again = true;
     else if (e.status === 404) hideAll(); // an older hub: nothing to show
+    // (no connection and signed out: the board says so)
+    else if (fault('prompts', e) && e.status !== 0 && e.status !== 401) toast('The waiting prompts could not be read, so new ones may be missing. ' + friendly(e), 'error');
   }
   P.busy = false;
   if (P.again) { P.again = false; await poll(true); }

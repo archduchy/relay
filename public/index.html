@@ -8,6 +8,7 @@
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" href="/img/control-hub-icon-small.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/page-change.js"></script>
   <link rel="stylesheet" href="/css/prompts.css">
 </head>
 <body class="page-board">
@@ -67,8 +68,18 @@
     <p id="conn" class="conn status" role="status" aria-live="polite"></p>
     <section id="since-box" class="since-box card" aria-label="What changed since you last looked" hidden></section>
     <section id="prompts-board" class="prompts card" aria-label="Waiting for your answer" hidden><h2>Waiting for your answer</h2><div class="pr-list"></div></section>
+    <section id="asks" class="asks card" aria-label="Questions" hidden>
+      <div id="asks-head"><div class="chead"><h2>Questions</h2><span id="asks-count" class="badge accent"></span></div><p id="asks-note"></p></div>
+      <div id="asks-list"></div>
+      <button id="asks-done-b" class="fold-toggle" type="button" aria-expanded="false" aria-controls="asks-done" hidden></button>
+      <ul id="asks-done" hidden></ul>
+    </section>
     <div id="accounts" class="ov"></div>
     <p id="empty" class="empty card" hidden></p>
+    <section id="orders" class="orders card" aria-label="Orders and queue" hidden>
+      <div class="ord-top"><button id="orders-b" class="fold-toggle" type="button" aria-expanded="false" aria-controls="orders-list"></button><span id="orders-sum"></span></div>
+      <div id="orders-list" hidden></div>
+    </section>
   </main>
 
   <section id="panel" class="panel" role="dialog" aria-labelledby="panel-title" hidden>
@@ -215,6 +226,10 @@
     </form>
   </dialog>
 
+  <dialog id="ask-view" class="sheet askview" aria-labelledby="ask-view-title">
+    <div class="sheet-top"><h2 id="ask-view-title">Picture</h2><span id="ask-view-name"></span><button id="ask-view-size" class="btn" type="button" aria-pressed="false">Full size</button><button id="ask-view-close" class="btn" type="button">Close</button></div>
+    <div class="ask-stage-row"><button id="ask-view-prev" class="btn icon ask-turn" type="button" aria-label="Previous picture"></button><div id="ask-view-stage"></div><button id="ask-view-next" class="btn icon ask-turn" type="button" aria-label="Next picture"></button></div>
+  </dialog>
   <dialog id="queue-dialog" class="sheet queue" aria-labelledby="queue-title">
     <div class="queue-top">
       <span id="queue-at" class="count" role="status" aria-live="polite"></span>

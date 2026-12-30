@@ -2,6 +2,8 @@
 import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { dataPath } from '../config.js';
 import { ensureDataDir, loadOrCreateKey, writeNewKey } from '../auth/secretstore.js';
 import { TotpVerifier } from '../auth/totp.js';
@@ -34,6 +36,9 @@ import { createProjectReport } from '../project-report.js';
 import { createDayReport, dayBounds } from '../day-report.js';
 import { createWasteReport } from '../waste-report.js';
 import { dayOf } from '../tokens-store.js';
+import { createQuestions, QuestionError, QUESTION_ID_RE, PICTURE_N_RE } from '../questions.js';
+import { createOrders } from '../orders.js';
+import { codeOf, warnOnce } from '../warn.js';
 
 export const BIND_HOST = '127.0.0.1';
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -66,6 +71,11 @@ function sendJson(res, status, obj, headers = {}) {
 
 function sendErr(res, status, code, extra = {}, headers = {}) {
   sendJson(res, status, { error: code, ...extra }, headers);
+}
+
+/** The version number of this code, for the sessions' side of the questions. */
+function codeVersion() {
+  return String(JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version);
 }
 
 function clip(s, n) {
@@ -324,6 +334,8 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
   const wasteReport = createWasteReport({ sessions, tokens, now });
   const processReport = typeof sessions.readProcessTable === 'function'
     ? createProcessReport({ fetchTable: () => sessions.readProcessTable(), keepMs: config.processes.keepMs, now }) : null;
+  const questions = createQuestions({ ...config.questions, version: codeVersion() }, { now, warn, given: () => audit.detailsOf('question_answered') });
+  const orders = createOrders(config.orders, { now, warn });
   let promptActor = {}; // { deviceId, ip } of the page request being handled (set around synchronous store calls)
   function asActor(ctx, fn) {
     promptActor = { deviceId: ctx.device?.id, ip: ctx.ip };
@@ -656,7 +668,7 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
     const away = prompts.away();
     if (!list.length) return [200, { away, prompts: [] }];
     let byId = new Map();
-    try { byId = new Map((await scan()).sessions.filter((s) => typeof s.id === 'string').map((s) => [s.id, s])); } catch { /* titles unknown */ }
+    try { byId = new Map((await scan()).sessions.filter((s) => typeof s.id === 'string').map((s) => [s.id, s])); } catch (err) { warnOnce('prompts are shown without their session titles', err, { say: warn }); }
     const str = (v) => (typeof v === 'string' ? v : null);
     const out = list.map((p) => {
       const s = byId.get(p.sessionId);
@@ -672,7 +684,7 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
     const items = prompts.history.list();
     let byId = new Map();
     if (items.length) {
-      try { byId = new Map((await scan()).sessions.map((s) => [s.id, s.title])); } catch { /* titles unknown */ }
+      try { byId = new Map((await scan()).sessions.map((s) => [s.id, s.title])); } catch (err) { warnOnce('past prompts are shown without their session titles', err, { say: warn }); }
     }
     const title = (id) => {
       const t = byId.get(id) ?? sessions.knownTitle?.(id);
@@ -731,10 +743,10 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
 
   api.add('GET', '/api/away/check', { auth: 'device', role: 'control' }, async () => {
     let snap = null;
-    try { snap = await scan(); } catch { /* what is open cannot be told */ }
+    try { snap = await scan(); } catch (err) { warnOnce('away check: the running sessions were not read', err, { say: warn }); }
     const readings = [];
     for (const a of knownAccounts(snap || { sessions: [] })) {
-      try { readings.push({ label: a.label, usage: fullest(await usage.get(a.id, a.label)) }); } catch { /* left out */ }
+      try { readings.push({ label: a.label, usage: fullest(await usage.get(a.id, a.label)) }); } catch (err) { warnOnce(`away check: the usage of ${a.id} was not read`, err, { say: warn }); }
     }
     const open = snap && snap.listOldSince === null ? snap.sessions : null;
     return [200, await awayCheck({ operatorAttached: outbox.attached(), readings, sessions: open })];
@@ -795,7 +807,7 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
       if (changedCache && Date.now() - changedCache.at <= (B.changedCacheMs ?? 5000)) return changedCache.changed;
       if (!changedAsk || changedAsk.gen !== codeGen) {
         const ask = { gen: codeGen, at: Date.now() };
-        ask.promise = backupWork('changed').catch(() => null).then((changed) => {
+        ask.promise = backupWork('changed').catch((err) => { warnOnce('whether the code changed since the newest version could not be told', err, { say: warn }); return null; }).then((changed) => {
           if (changedAsk === ask) changedAsk = null;
           if (ask.gen === codeGen) changedCache = { at: ask.at, changed };
           return changed;
@@ -929,6 +941,15 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
     return [200, r];
   });
 
+  /** What a history says; 503 `unreadable` when the disk does not give it. */
+  async function readable(read) {
+    try { return await read(); } catch (err) {
+      if (!err?.syscall) throw err;
+      warnOnce('the messages of a session were not read', err, { say: warn });
+      throw new HttpError(503, 'unreadable');
+    }
+  }
+
   api.add('GET', '/api/sessions/:id/messages', { auth: 'device', role: 'view', params: SID }, async (ctx) => {
     const raw = ctx.url.searchParams.get('limit');
     let limit = L.messagesDefault;
@@ -938,9 +959,9 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
     }
     const before = ctx.url.searchParams.get('before');
     if (before !== null && !CURSOR_RE.test(before)) throw bad('bad_cursor');
-    const page = typeof sessions.readMessagePage === 'function'
-      ? await sessions.readMessagePage(ctx.params.id, { limit, before })
-      : { messages: await sessions.readMessages(ctx.params.id, { limit }) };
+    const page = await readable(async () => (typeof sessions.readMessagePage === 'function'
+      ? sessions.readMessagePage(ctx.params.id, { limit, before })
+      : { messages: await sessions.readMessages(ctx.params.id, { limit }) }));
     if (page?.badCursor) throw bad('bad_cursor');
     return [200, { messages: Array.isArray(page?.messages) ? page.messages : [], older: page?.older ?? null }];
   });
@@ -948,7 +969,7 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
   api.add('GET', '/api/sessions/:id/message', { auth: 'device', role: 'view', params: SID }, async (ctx) => {
     const key = ctx.url.searchParams.get('key');
     if (key === null || !KEY_RE.test(key)) throw bad('bad_key');
-    const message = typeof sessions.readMessage === 'function' ? await sessions.readMessage(ctx.params.id, key) : null;
+    const message = typeof sessions.readMessage === 'function' ? await readable(() => sessions.readMessage(ctx.params.id, key)) : null;
     if (!message) throw new HttpError(404, 'unknown_message');
     return [200, { message }];
   });
@@ -1169,7 +1190,7 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
       try {
         const query = { text: item.text, since: item.queuedAt ?? item.createdAt, cursor: item.cursor, used: outbox.usedLines };
         if (await sessions.findDelivered(item.targetId, query)) outbox.confirm(item);
-      } catch { /* unreadable history: stays as it is */ }
+      } catch (err) { warnOnce('whether a reply arrived could not be told: a history was not read', err, { say: warn }); } // it stays as it is
     }
   }
   let checking = null; // polls that arrive together share one check
@@ -1219,6 +1240,8 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
     return [...labels.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])).map(([id, label]) => ({ id, label }));
   }
 
+  // Usage is only ever read from files on this PC: each account's Claude app record (plan-usage-history.json) and the readings already kept in data/usage.json.
+  // Nothing here queues an outbox item, messages a session or wakes the operator (test/core/usage-noask.test.js).
   const usageMarks = new Map(); // account -> { at, coolAuditAt }: one Refresh a second per account, against spamming
 
   api.add('GET', '/api/usage', { auth: 'device', role: 'view' }, async () => {
@@ -1328,6 +1351,46 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
 
   // ----------------------------------------------------------- operator routes
   const op = new Router();
+  // ------------------------------------------------------- questions, orders and the queue (files of Overarch's link)
+  // An answer is written here and nowhere else: a signed-in device that may answer, the page's own CSRF token, a screen that
+  // is not locked. The operator (/op/) and the hooks (/hook/) have no way to it. It is no permission prompt and passes nothing on.
+  const refused = (err) => { throw err instanceof QuestionError ? new HttpError(err.status, err.code) : err; };
+  api.add('GET', '/api/questions', { auth: 'device', role: 'view' }, async () => [200, questions.view()]);
+
+  api.add('POST', '/api/questions/:id/answer', { auth: 'device', role: 'answer', params: { id: QUESTION_ID_RE } }, async (ctx) => {
+    const body = await ctx.body();
+    const choice = body.choice ?? null;
+    const text = body.text === undefined || body.text === null || body.text === '' ? '' : cleanText(body.text, config.questions.answerChars);
+    let r;
+    try { r = questions.answer(ctx.params.id, { choice, text }); } catch (err) { refused(err); }
+    // the answer is on the disk and counts from here on, also when its log entry can't be written: then the page says so
+    let logged = false;
+    try {
+      logged = audit.append('question_answered', { deviceId: ctx.device.id, ip: ctx.ip, detail: { questionId: ctx.params.id, choice: r.choice, chars: r.chars } }) !== null;
+      if (!logged) warn('warning: an answer to a question was saved but is not in the security log (the log is closed)');
+    } catch (err) { warn(`warning: an answer to a question was saved but is not in the security log (${err.code || err.message})`); }
+    return [200, { ok: true, logged }];
+  });
+
+  api.add('GET', '/api/questions/:id/pictures/:n', { auth: 'device', role: 'view', params: { id: QUESTION_ID_RE, n: PICTURE_N_RE } }, async (ctx) => {
+    const pic = await questions.picture(ctx.params.id, Number(ctx.params.n)).catch(refused);
+    if (!pic) throw new HttpError(404, 'no_picture');
+    try {
+      ctx.recheck();
+      const { res } = ctx;
+      if (res.destroyed) return null;
+      res.writeHead(200, { 'Content-Type': pic.type, 'Content-Length': pic.size, 'Content-Disposition': 'inline' });
+      // in pieces: a picture never stands in the memory whole
+      await pipeline(pic.fh.createReadStream({ start: 0, end: pic.size - 1, autoClose: false }), res).catch((err) => {
+        res.destroy();
+        if (err.code !== 'ERR_STREAM_PREMATURE_CLOSE') warn(`warning: a picture was not sent whole (${err.code || err.message})`); // that code: the page went away
+      });
+      return null;
+    } finally { await pic.fh.close(); }
+  });
+
+  api.add('GET', '/api/orders', { auth: 'device', role: 'view' }, async () => [200, await orders.view()]);
+
   op.add('GET', '/op/next', {}, async (ctx) => {
     const wait = outbox.next(config.operator.longPollMs);
     if (!wait) throw new HttpError(429, 'too_many_waiters');
@@ -1507,6 +1570,7 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
   server.on('listening', () => {
     audit.append('start', { detail: { port: server.address().port } });
     tokens.start();
+    questions.announce();
   });
   server.on('close', () => {
     tokens.stop();
@@ -1516,7 +1580,7 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
     waiting.stop();
     outbox.close();
     prompts.close();
-    audit.append('stop', { detail: null });
+    try { audit.append('stop', { detail: null }); } catch (err) { warn(`warning: the stop of the hub is not in the security log (${err.code || err.message})`); }
     audit.close();
   });
 
@@ -1720,7 +1784,7 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
         return r.version;
       } catch (err) {
         const code = err instanceof BackupError ? err.code : err.code || 'error';
-        if (!backupRefused(err)) { try { audit.append('backup_fail', { detail: { reason: code, by: 'start' } }); } catch { /* ignore */ } }
+        if (!backupRefused(err)) { try { audit.append('backup_fail', { detail: { reason: code, by: 'start' } }); } catch (e) { log.warn(`warning: the security log was not written (${codeOf(e)})`); } }
         log.warn(`warning: automatic backup skipped (${code})`);
         return null;
       } finally { codeMoved(); }

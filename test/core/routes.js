@@ -55,6 +55,10 @@ export const ROUTES = {
   'GET /api/project': 'view',
   'GET /api/day': 'view',
   'GET /api/waste': 'view',
+  'GET /api/questions': 'view',
+  'POST /api/questions/:id/answer': 'answer',
+  'GET /api/questions/:id/pictures/:n': 'view',
+  'GET /api/orders': 'view',
 };
 
 /** What a device with a locked screen may still use. */
@@ -62,7 +66,7 @@ export const WHILE_LOCKED = ['GET /api/auth/state', 'POST /api/auth/logout', 'PO
 
 /** An address of this route: `deviceId` where a device is meant, otherwise something of the right shape. */
 export function sample(route, deviceId) {
-  const candidates = ['11111111-1111-4111-8111-111111111111', '20261222-101010', '20261222-101010-abcd', 'A'.repeat(16), 'a'.repeat(32), 'A'.repeat(22), 'A'.repeat(43)];
+  const candidates = ['11111111-1111-4111-8111-111111111111', '20261222-101010', '20261222-101010-abcd', 'A'.repeat(16), 'a'.repeat(32), 'A'.repeat(22), 'A'.repeat(43), 'a1b2c3', '1'];
   return '/' + route.parts.map((p) => {
     if (!p.startsWith(':')) return p;
     if (route.parts[1] === 'devices') return deviceId;

@@ -35,4 +35,4 @@ const run = ([name, args]) => new Promise((done) => {
 const all = await Promise.all(parts.map(run));
 const sum = (k) => all.reduce((n, r) => n + r[k], 0);
 console.log(`${sum('pass')} passed, ${sum('fail')} failed, ${sum('skipped')} skipped; ${written} tests written in the files`);
-process.exit(all.every((r) => r.code === 0) ? 0 : 1);
+process.exit(all.every((r) => r.code === 0) && sum('tests') >= written && !sum('skipped') ? 0 : 1);

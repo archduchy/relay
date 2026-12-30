@@ -5,6 +5,9 @@ import {
 import { modelName } from './row-bits.js';
 import { hhmm } from './limits.js';
 
+// "Tokens" on the Usage tab: what the hub counted in the session histories on this PC (docs/token-count.md). One of the places of the Usage tab (usage-views.js).
+// "Last hour" is a count of its own (G27): the running sessions that use most right now, a press opens one.
+// Four figures that mean different things and cost differently: never one sum of them.
 
 const RANGES = [['hour', 'Last hour'], ['today', 'Today'], ['week', '7 days'], ['all', 'All time']];
 const GROUPS = [['accounts', 'Account'], ['projects', 'Project'], ['models', 'Model']];
@@ -99,9 +102,9 @@ export function mountTokens(ROOT) {
   function openSession(id) {
     if (window.dispatchEvent(new CustomEvent('hub-open-session', { detail: { id }, cancelable: true }))) location.assign('/#s=' + encodeURIComponent(id));
   }
-  const PART = 6 * 60000; // the hour is kept in steps of 5 minutes: it may be that much short without anything missing
+  const PART = 6 * 60000; // the hour is kept in steps of 5 minutes
   function hourNote(d) {
-    const from = d.since ? (d.since > d.at - 60 * 60000 + PART ? 'Complete only since ' + hhmm(d.since) + '.' : 'The last 60 minutes, complete.') : 'Not complete yet: the hub is still reading.';
+    const from = d.since ? (d.since > d.at - 60 * 60000 + PART ? 'Complete only since ' + hhmm(d.since) + '.' : 'The last 55 to 60 minutes, complete.') : 'Not complete yet: the hub is still reading.';
     return from + ' Running sessions with their agents. Counts of tokens, not a share of your plan limit.';
   }
 
@@ -122,7 +125,7 @@ export function mountTokens(ROOT) {
     const st = d.state;
     return ['Counted from the histories on this PC' + (d.completeSince ? ', complete since ' + d.completeSince : '') + '. A count, not a share of your plan limit.',
       st.restarted ? 'Its file was damaged on ' + isoDay(st.restarted) + ', so the count started again; the old file was kept.' : '',
-      st.unread ? many(st.unread, 'history', 'histories') + ' could not be read and ' + (st.unread === 1 ? 'is' : 'are') + ' tried again.' : ''].filter(Boolean).join(' ');
+      st.unread ? many(st.unread, 'history or folder', 'histories or folders') + ' could not be read and ' + (st.unread === 1 ? 'is' : 'are') + ' tried again.' : ''].filter(Boolean).join(' ');
   }
   const ERR = { newer: 'its file was written by a newer version of the hub' };
   // why the count cannot be shown, or is not the newest (the bold line above it: render)

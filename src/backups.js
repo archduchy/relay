@@ -1,3 +1,15 @@
+// Versions of the hub's own code: dated, labelled copies of the app, and putting one back.
+//
+// On disk (Node built-ins only, no git): <project>/backups/versions/<id>/manifest.json + files/<same tree as the
+// project>. A version is a plain folder, so it can be copied back by hand if even the CLI is broken. A file that did
+// not change since the version before is a hard link to that version's copy (falls back to a copy). Versions are
+// built in a ".tmp-" folder and renamed into place once complete; a folder without a valid manifest is never listed.
+//
+// Only the fixed roots below are ever read or written. Paths come from the scan or a checked manifest, never from a
+// request. Symbolic links and junctions are skipped when backing up and refused when restoring, on every folder on
+// the way (in the project and inside a version). data/, backups/, .window and .webview (the window's profile), node_modules and caches are never
+// included. Synchronous on purpose: one operation at a time, and a lock file keeps the hub and the CLI from running
+// two at once. This file imports Node built-ins only, so src/restore.js can run it from a stored version's own copy.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -65,6 +77,22 @@ const pad = (n, w = 2) => String(n).padStart(w, '0');
 const lower = (p) => p.toLowerCase();
 const skippedAny = (s) => Boolean(s && (s.links || s.names || s.big));
 
+/** One line in the log for tidying that failed; a file or folder that is gone already needs no tidying. */
+function tidyFailed(what, err) {
+  if (err.code !== 'ENOENT') console.warn(`warning: code versions: ${what} (${err.code || err.name})`);
+}
+
+/** The names in a folder; none when there is no such folder. A folder that cannot be read is an error, never "empty". */
+function readFolder(dir, opts) {
+  try { return fs.readdirSync(dir, opts); } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw new BackupError(500, 'unreadable');
+  }
+}
+
+// what linkSync answers where a hard link cannot be made (another drive, a disk without them, too many): a copy is made
+const NO_LINK = new Set(['EXDEV', 'EPERM', 'EACCES', 'EMLINK', 'ENOENT', 'ENOSYS', 'ENOTSUP', 'EISDIR', 'EBUSY']);
+
 function lstatOrNull(p) {
   try { return fs.lstatSync(p); } catch (err) { if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null; throw err; }
 }
@@ -120,8 +148,7 @@ export class BackupStore {
       if (total > maxBytes) throw new BackupError(413, 'too_large');
     };
     const walk = (absDir, relDir) => {
-      let entries;
-      try { entries = fs.readdirSync(absDir, { withFileTypes: true }); } catch { return; }
+      const entries = readFolder(absDir, { withFileTypes: true });
       entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       for (const e of entries) {
         const rel = relDir + '/' + e.name;
@@ -149,7 +176,7 @@ export class BackupStore {
       if (st.isSymbolicLink()) { skipped.links++; continue; }
       if (st.isFile()) take(f, abs, st);
     }
-    for (const n of (() => { try { return fs.readdirSync(this.root); } catch { return []; } })()) {
+    for (const n of readFolder(this.root)) {
       if (TEMP_RE.test(n)) { const abs = path.join(this.root, n); const st = lstatOrNull(abs); if (st && st.isFile()) leftovers.push(abs); }
     }
     files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -168,7 +195,7 @@ export class BackupStore {
     let n = 0;
     for (const abs of list || []) {
       const st = lstatOrNull(abs);
-      if (st && st.isFile() && !st.isSymbolicLink() && TEMP_RE.test(abs)) { try { fs.unlinkSync(abs); n++; } catch { /* left */ } }
+      if (st && st.isFile() && !st.isSymbolicLink() && TEMP_RE.test(abs)) { try { fs.unlinkSync(abs); n++; } catch (err) { tidyFailed('a temp file of a revert was not removed', err); } }
     }
     return n;
   }
@@ -244,10 +271,8 @@ export class BackupStore {
 
   /** Every complete version, newest first. Hand copies elsewhere in backups/ are not listed. */
   list() {
-    let names = [];
-    try { names = fs.readdirSync(this.dir); } catch { return []; }
     const out = [];
-    for (const n of names) {
+    for (const n of readFolder(this.dir)) {
       if (!VERSION_ID_RE.test(n)) continue;
       const m = this._readManifest(n);
       if (m && !m.damaged) out.push(m);
@@ -312,7 +337,7 @@ export class BackupStore {
         const fd = fs.openSync(file, 'wx', 0o600);
         try { fs.writeSync(fd, mine); } finally { fs.closeSync(fd); }
         return () => {
-          try { if (fs.readFileSync(file, 'utf8') === mine) fs.unlinkSync(file); } catch { /* gone */ }
+          try { if (fs.readFileSync(file, 'utf8') === mine) fs.unlinkSync(file); } catch (err) { tidyFailed('the lock file was not removed', err); }
         };
       } catch (err) {
         if (err.code !== 'EEXIST') throw err;
@@ -324,13 +349,13 @@ export class BackupStore {
         const aside = file + '.stale-' + crypto.randomBytes(4).toString('hex');
         try { fs.renameSync(file, aside); } catch { continue; }
         let moved = null;
-        try { moved = fs.readFileSync(aside, 'utf8'); } catch { /* unreadable */ }
+        try { moved = fs.readFileSync(aside, 'utf8'); } catch (err) { tidyFailed('a stale lock file was not read', err); }
         if (moved !== raw) {
-          try { fs.linkSync(aside, file); } catch { /* a newer lock is there */ }
-          try { fs.unlinkSync(aside); } catch { /* gone */ }
+          try { fs.linkSync(aside, file); } catch (err) { if (err.code !== 'EEXIST') tidyFailed('a lock file was not put back', err); }
+          try { fs.unlinkSync(aside); } catch (err) { tidyFailed('a stale lock file was not removed', err); }
           throw new BackupError(409, 'busy');
         }
-        try { fs.unlinkSync(aside); } catch { /* tidied later */ }
+        try { fs.unlinkSync(aside); } catch (err) { tidyFailed('a stale lock file was not removed', err); }
       }
     }
     throw new BackupError(409, 'busy');
@@ -389,7 +414,7 @@ export class BackupStore {
           // link only to a real file under real folders whose bytes still match (the manifest alone is not trusted)
           const src = this._versionFile(prev.id, f.path);
           if (src && src.st.size === f.size && sha(fs.readFileSync(src.abs)) === f.sha256) {
-            try { fs.linkSync(src.abs, dest); linked = true; } catch { /* copy below */ }
+            try { fs.linkSync(src.abs, dest); linked = true; } catch (err) { if (!NO_LINK.has(err.code)) throw err; }
           }
         }
         if (!linked) {
@@ -409,7 +434,8 @@ export class BackupStore {
       const pruned = this._prune(id, ...(revertOf ? [revertOf] : []));
       return { m, same: false, pruned };
     } catch (err) {
-      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* left for the next prune */ }
+      // (what stays is removed by a later _prune)
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { tidyFailed('an unfinished version was not removed', e); }
       throw err;
     }
   }
@@ -428,7 +454,7 @@ export class BackupStore {
           if (st && st.isFile()) fs.unlinkSync(p);
         }
       }
-    } catch { /* nothing to tidy */ }
+    } catch (err) { tidyFailed('leftovers were not removed', err); }
     const all = this.list();
     let extra = all.length - this.keep;
     if (extra <= 0) return [];
@@ -475,7 +501,7 @@ export class BackupStore {
   _clearMarker() {
     const f = path.join(this.dir, MARKER);
     const st = lstatOrNull(f);
-    if (st && st.isFile() && !st.isSymbolicLink()) { try { fs.unlinkSync(f); } catch { /* left */ } }
+    if (st && st.isFile() && !st.isSymbolicLink()) { try { fs.unlinkSync(f); } catch (err) { tidyFailed('the marker of a finished revert was not removed', err); } }
   }
 
   // ------------------------------------------------------------ putting a version back
@@ -545,9 +571,7 @@ export class BackupStore {
   _fixCase(rel) {
     let p = this.root;
     for (const s of rel.split('/')) {
-      let names;
-      try { names = fs.readdirSync(p); } catch { return; }
-      const hit = names.find((n) => lower(n) === lower(s));
+      const hit = readFolder(p).find((n) => lower(n) === lower(s));
       if (!hit) return; // the rest is created with the stored casing
       if (hit !== s) {
         const st = lstatOrNull(path.join(p, hit));
@@ -569,7 +593,7 @@ export class BackupStore {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       const tmp = dest + '.hub-restore-' + crypto.randomBytes(4).toString('hex');
       fs.writeFileSync(tmp, f.buf, { flag: 'wx' });
-      try { fs.renameSync(tmp, dest); } catch (err) { try { fs.unlinkSync(tmp); } catch { /* gone */ } throw err; }
+      try { fs.renameSync(tmp, dest); } catch (err) { try { fs.unlinkSync(tmp); } catch (e) { tidyFailed('a temp file of a revert was not removed', e); } throw err; }
       written++;
     }
     const dirs = new Set();
@@ -584,7 +608,7 @@ export class BackupStore {
       for (let p = d; !tops.has(p) && p.startsWith(this.root + path.sep); p = path.dirname(p)) {
         const st = lstatOrNull(p);
         if (!st || !st.isDirectory() || st.isSymbolicLink()) break;
-        try { if (fs.readdirSync(p).length) break; fs.rmdirSync(p); } catch { break; }
+        try { if (fs.readdirSync(p).length) break; fs.rmdirSync(p); } catch (err) { tidyFailed('an empty folder was not removed', err); break; }
       }
     }
     return { written, removed };
@@ -632,7 +656,7 @@ export class BackupStore {
           this._apply(back, this._plan(safety, this.current({ caps: false })));
           rolledBack = true;
           this._clearMarker();
-        } catch { /* reported below; the marker stays */ }
+        } catch (e) { console.warn(`warning: code versions: the code from before was not put back (${e.code || e.name})`); }
         throw new BackupError(500, 'revert_failed', { rolledBack, safety: safety.id, cause: String(err.code || 'error') });
       }
     } finally {

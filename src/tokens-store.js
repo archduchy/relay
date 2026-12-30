@@ -8,6 +8,7 @@ import { UUID_RE, folderKey, projectName } from './sessions/transcript.js';
 import { redact } from './sessions/redact.js';
 import { makeVisible } from './prompts.js';
 import { ACCOUNT_ORDER, accountLabel } from './usage.js';
+import { notJson } from './warn.js';
 
 const SCHEMA = 1; // the burn tables came later and are only added: an older version of the hub opens the same file
 export const BURN_STEP_MS = 5 * 60000;
@@ -62,7 +63,7 @@ const tailOf = (bytes) => `${bytes.length}:${crypto.createHash('sha256').update(
 /** What one history line adds, or null: `{ id, at, sid, model, cwd, use: [input, output, cacheWrite, cacheRead] }`. */
 export function replyOf(line) {
   let o;
-  try { o = JSON.parse(line); } catch { return null; }
+  try { o = JSON.parse(line); } catch (err) { notJson(err); return null; }
   const m = o?.type === 'assistant' ? o.message : null;
   if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !m.id || m.model === '<synthetic>') return null;
   const u = m.usage;

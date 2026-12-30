@@ -1,6 +1,7 @@
 // What a session row says beyond its flag (docs/features-build.md batch 1): why it needs you (G3), its steps (G1), a
 // model it should not run on (G14), and an answer that came since you last had it open (G6). Every field these read may
 // be missing (an older hub): the row then looks as it did without them.
+import { noStore } from './fault.js';
 
 // ---------- why it needs you ----------
 // 'slow' is a guess of the hub's (a command open for over two minutes): its word asks, its look is quieter
@@ -77,7 +78,7 @@ function read() {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (o && Number.isFinite(o.at) && o.ids && typeof o.ids === 'object') mem = { at: o.at, ids: new Map(Object.entries(o.ids).filter(([, t]) => Number.isFinite(t))) };
-  } catch (e) { /* unreadable or blocked: what this page knows */ }
+  } catch (e) { noStore(e); } // what this page knows stays
 }
 function write() {
   if (mem.ids.size > MAX) {
@@ -85,7 +86,7 @@ function write() {
     const old = [...mem.ids].sort((a, b) => live.has(a[0]) - live.has(b[0]) || a[1] - b[1]).slice(0, mem.ids.size - MAX);
     for (const [id, t] of old) { mem.ids.delete(id); if (live.has(id)) mem.at = Math.max(mem.at, t); }
   }
-  try { localStorage.setItem(KEY, JSON.stringify({ at: mem.at, ids: Object.fromEntries(mem.ids) })); } catch (e) { /* this page only */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ at: mem.at, ids: Object.fromEntries(mem.ids) })); } catch (e) { noStore(e); }
 }
 const at = (s) => (s && Number(s.answeredAt)) || 0;
 /** Up to which time this session's answers have been seen. */

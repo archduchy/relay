@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { redact } from './redact.js';
 import { LINE_CAP } from './scan.js';
+import { notJson } from '../warn.js';
 
 export const TAIL_STEPS = [256 * 1024, 1024 * 1024, 4 * 1024 * 1024];
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,7 +17,7 @@ export function relayedText(t) {
 
 const WANTED_BOOKKEEPING = new Set(['custom-title', 'agent-name', 'last-prompt', 'call-started', 'user', 'assistant']);
 
-/** Read the last `bytes` of a file read-only. Never throws. */
+/** Read the last `bytes` of a file read-only; null when there is no such file. */
 export async function readTail(file, bytes) {
   let fh;
   try {
@@ -31,14 +32,15 @@ export async function readTail(file, bytes) {
       text = nl < 0 ? '' : text.slice(nl + 1);
     }
     return { text, size: st.size, mtimeMs: st.mtimeMs, whole: n >= st.size };
-  } catch {
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
     return null;
   } finally {
-    try { await fh?.close(); } catch { /* ignore */ }
+    await fh?.close();
   }
 }
 
-/** Read the complete lines that start at byte `from`, about `bytes` at a time. Never throws.
+/** Read the complete lines that start at byte `from`, about `bytes` at a time; null when there is no such file.
  *  `next` is where to carry on: a half-written last line is left for the next call. A line over `lineCap` bytes is
  *  stepped over (`skipped`, no text), never held whole. */
 export async function readForward(file, from, bytes, lineCap = LINE_CAP) {
@@ -56,10 +58,11 @@ export async function readForward(file, from, bytes, lineCap = LINE_CAP) {
       if (end === 0 && n > lineCap) return await stepOver(fh, start, start + n, size, bytes);
       if (end > 0 || done) return { text: buf.toString('utf8', 0, end), next: start + end, done };
     }
-  } catch {
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
     return null;
   } finally {
-    try { await fh?.close(); } catch { /* ignore */ }
+    await fh?.close();
   }
 }
 
@@ -89,7 +92,7 @@ export function parseLines(text) {
     try {
       const o = JSON.parse(line);
       if (o && typeof o === 'object') out.push(o);
-    } catch { /* skip */ }
+    } catch (err) { notJson(err); }
   }
   return out;
 }

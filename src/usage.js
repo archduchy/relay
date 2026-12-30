@@ -1,8 +1,12 @@
+// Plan usage limits, one reading per account, from files on this PC only: the newest sample in the Claude app's
+// plan-usage-history.json (read-only), or a reading already kept in data/usage.json when that one is newer.
+// The hub never asks a Claude session for a figure, so nothing here writes a new reading.
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import { redact } from './sessions/redact.js';
 import { estimateFull, windowLength } from './estimate.js';
+import { warnUnlessMissing } from './warn.js';
 
 export const ACCOUNT_ORDER = ['main', 'account2', 'account3', 'account4', 'account5'];
 export const ACCOUNT_ID_RE = /^(main|account\d{1,2})$/;
@@ -103,10 +107,11 @@ export async function readHistoryFile(file, { maxBytes = 256 * 1024, seriesMax =
     if (!best || !Number.isFinite(new Date(best.t).getTime())) return null;
     for (const k of Object.keys(series)) series[k] = series[k].sort((a, b) => a.t - b.t).slice(-seriesMax);
     return { readAt: new Date(best.t).toISOString(), windows: best.windows, series }; // never the org id or the path
-  } catch {
+  } catch (err) {
+    warnUnlessMissing('the usage record of a Claude app was not read', err);
     return null;
   } finally {
-    await fh?.close().catch(() => {});
+    await fh?.close();
   }
 }
 
@@ -143,10 +148,11 @@ async function lastPollEvent(file, maxBytes, memo = null, chunk = 256 * 1024) {
     const event = found || (grown ? prev.event : null);
     memo?.set(file, { size: st.size, birth: st.birthtimeMs, event });
     return event;
-  } catch {
+  } catch (err) {
+    warnUnlessMissing('the log of a Claude app was not read', err);
     return null;
   } finally {
-    await fh?.close().catch(() => {});
+    await fh?.close();
   }
 }
 

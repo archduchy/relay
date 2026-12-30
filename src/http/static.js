@@ -1,6 +1,7 @@
 // Static files from a fixed URL -> file map built at start. No path joins from the URL.
 import fs from 'node:fs';
 import path from 'node:path';
+import { warnUnlessMissing } from '../warn.js';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -35,7 +36,7 @@ export function buildStaticMap(publicDir) {
     jsFiles = fs.readdirSync(path.join(publicDir, 'js'), { withFileTypes: true })
       .filter((e) => e.isFile() && /^[A-Za-z0-9_-][A-Za-z0-9_.-]*\.js$/.test(e.name))
       .map((e) => e.name);
-  } catch { /* folder not there yet */ }
+  } catch (err) { if (err.code !== 'ENOENT') throw err; }
   // Scripts and styles are not secret; they are served signed-out so the sign-in page works.
   for (const name of jsFiles) add('/js/' + name, 'js/' + name, true);
   return map;
@@ -46,7 +47,8 @@ export async function readStatic(entry) {
     const st = await fs.promises.stat(entry.file);
     if (!st.isFile() || st.size > 5 * 1024 * 1024) return null;
     return await fs.promises.readFile(entry.file);
-  } catch {
+  } catch (err) {
+    warnUnlessMissing('a page file was not read', err);
     return null;
   }
 }

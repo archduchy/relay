@@ -1,3 +1,18 @@
+// When a usage limit would reach 100 %, worked out from readings the hub already has. Pure: no clock, no files; the caller passes `now`.
+//
+// Method (docs/superpowers/specs/2026-12-18-claude-control-hub-design.md, "Usage estimate"):
+// 1. Points are the figures seen for one limit: the live readings kept in data/usage-history.json and the samples in
+//    the Claude app's plan-usage-history.json, plus the reading on screen. Only points of the limit's current window
+//    count: anything before the window began (its reset time minus its length) or before a drop (usage inside one
+//    window only rises, so a drop means it reset between two readings) is left out.
+// 2. Pace: the rise between the first and the last point within the last `lookback` (the window itself for the
+//    5-hour limit, 24 h for weekly ones), when they are at least `minSpanMs` apart ("recent"). Without that, and when
+//    the reset time and the window length are known, the average since the window began, when usage was 0
+//    ("since_start").
+// 3. Time at 100 % = the newest reading's time + (100 − its percent) ÷ pace.
+// Honest outcomes (`state`): full (at 100 %, in a window that is still running), likely_full (the projected time has already passed), projected,
+// resets_first (the window resets before it would get there), not_rising (flat), reset_since (the window has reset
+// since the newest reading), too_old (the newest reading is too old to project from), not_enough (too few readings).
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;

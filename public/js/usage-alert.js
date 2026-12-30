@@ -5,13 +5,14 @@
 import { setting, onSettings } from './util.js';
 import { isQuiet, quietEnd } from './quiet.js';
 import { pct, limitWords, keyOf, lengthMs, outdated, whenText } from './limits.js';
+import { noStore } from './fault.js';
 
 const TOLD = 'hub-alert-told'; // localStorage: { "<account>|<limit>": <until when this period runs> }
 const GONE = 'hub-alert-gone'; // the same, for those he has dismissed
 let last = null, timer = 0;
 const mem = {};
-const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return mem[k] || {}; } };
-function keep(k, o) { mem[k] = o; try { localStorage.setItem(k, JSON.stringify(o)); } catch (e) { /* this page only */ } }
+const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { noStore(e); return mem[k] || {}; } };
+function keep(k, o) { mem[k] = o; try { localStorage.setItem(k, JSON.stringify(o)); } catch (e) { noStore(e); } }
 const told = () => read(TOLD);
 const drawn = () => document.dispatchEvent(new CustomEvent('hub-limit-notes'));
 const name = ({ a, w }) => { const x = limitWords(w.label); return (a.label || a.id) + ': ' + x.name.toLowerCase() + (x.sub && x.sub !== 'All models' ? ' (' + x.sub + ')' : '') + ' ' + pct(w.percentUsed) + ' used'; };

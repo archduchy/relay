@@ -1,7 +1,7 @@
 # Suite kit
 
-The look, the motion and the window of the suite, taken from Keystone, for the small apps that are a pywebview window with
-one plain page (Overarch, Checkpoint, Foley, Airtime, Tether). Every value comes from `docs/keystone-reference.md`; when
+The look, the motion and the window of the suite, taken from Keystone, for the small apps that are a window with
+one plain page (Overarch, Checkpoint, Foley, Airtime, Tether, Commons). The window itself is the shared Electron window: `shell/`. Every value comes from `docs/keystone-reference.md`; when
 Keystone's code and this kit differ, Keystone's code wins.
 
 | File | Goes to | What it is |
@@ -9,10 +9,11 @@ Keystone's code and this kit differ, Keystone's code wins.
 | `suite.css` | `<package>/page/` | tokens (dark, light), bars, controls, cards, table, menu, dialog, toast, Settings, reduced motion |
 | `suite.js` | `<package>/page/` | one global, `Suite`: title bar, full screen, theme, Settings, menus, dialogs, toasts, motion |
 | `icons.js` | `<package>/page/` | `SuiteIcons`: 50 Lucide icons (made by `work/icons/make-lucide.mjs`; its first comment, the licence, stays in) |
-| `suitewin.py` | `<package>/` | the window: frame, colours, place, full screen, size switches, the page's messages |
+| `shell/` | `<package>/` | the shared window (`shellwin.py`, `suitewin.py`) and the parts an app asks for: `shell/README.md` |
+| `suitewin.py` | `<package>/` | the same window on pywebview; `sync.py` gives it only to an app without `shellwin.py` |
 | `winmotion.py` | `<package>/` | the morph of maximize, restore and full screen |
 
-Stays here: `sync.py`, `test_winmotion.py`, `logo.py`, `check/` (`compare.mjs`: the comparison with Keystone; `parts.mjs <page.html>`: menu filter, held dialog and other parts Overarch itself does not use).
+Stays here: `sync.py`, `test_winmotion.py`, `logo.py`, `check/` (`compare.mjs`: the comparison with Keystone; the rest under "Checks").
 
 **Change the kit only here**, then run `python sync.py <app folder>...` for every app. Never edit an app's copy:
 `python sync.py --check <app folder>...` fails when one differs (each app's tests should call it).
@@ -22,7 +23,8 @@ Stays here: `sync.py`, `test_winmotion.py`, `logo.py`, `check/` (`compare.mjs`: 
 1. `python sync.py "D:\claude\<app>"`. The app folder needs exactly one package with `window.py` and `page/`.
 2. `window.py`:
    - `from . import suitewin`; `class Hub(suitewin.Window)`. It needs `self.data`, `self.hidden`, `self.win`, `self.hwnd`,
-     `self.log(text)`, `self._read(name)`, `self._write(name, dict)`. `LOOK = "..."` when the look is not kept in
+     `self.log(text)`, `self._read(name)`, `self._write(name, dict)`. `_write` raises an `OSError` or gives `False` when nothing was
+     saved; any other answer counts as saved. `LOOK = "..."` when the look is not kept in
      `settings.json`.
    - In `__init__`: `self.look_load()` (gives `theme`, `reduce_motion`, `keep`, `brought`, `full`) once `data` is set.
    - Delete the app's own `EDGES`, `WM_BRING`, `PLACEMENT`, `tint`, `chrome`, `forward`, `place`, `apply_place`,
@@ -70,16 +72,16 @@ Stays here: `sync.py`, `test_winmotion.py`, `logo.py`, `check/` (`compare.mjs`: 
 
 Messages: `win_state`, `win_min`, `win_zoom`, `win_close`, `win_fullscreen` (no arguments), `win_drag(edge)`,
 `win_frame(width, height, full)`, `win_theme("dark" | "light")`, `win_motion(true | false)`. Nothing else is added,
-unless the app asks for parts (`TAKE-IN.md` in short, `shell/README.md`, "Parts", in full; per app `for-<app>.md`).
+unless the app asks for parts (`shell/README.md`, "Parts").
 
 ## Suite, in short
 
 | Call | Does |
 |---|---|
-| `init({cards, onSettings, beforeClose, keys, back, settingsKey, search, slash})` | the last five: `shell/README.md`, "Parts". Builds the bar and Settings. `cards`: functions giving `Suite.card(...)` nodes; `beforeClose` is awaited (3 s at most) before the red button closes |
+| `init({cards, onSettings, beforeClose, keys, back, settingsKey, search, slash})` | the last five: `shell/README.md`, "Parts". Builds the bar and Settings. `cards`: functions giving `Suite.card(...)` nodes; `beforeClose` is awaited (3 s at most) before the red button closes; when it fails or takes longer, the page says "Couldn’t save before closing" and closes |
 | `card(title, nodes)`, `row(label, control, hint)` | parts of a Settings page |
 | `settings(on)`, `busy()` | open or close Settings; true while a menu, a dialog or Settings is open: the app's own keys should rest then |
-| `call(name, ...args)`, `ready(run)` | the Python side; `call` gives `null` on any failure and after 15 s; `callLong(name, ...args)` has no limit |
+| `call(name, ...args)`, `ready(run)` | the Python side; `call` gives `null` on any failure and after 15 s; `callLong(name, ...args)` has no limit. The console names the call and the kind of failure, once each |
 | `el(tag, class, text)`, `btn(text, class, run)`, `icon(name)` | nodes; text is always text |
 | `menu(at, items, {label})` | `at`: a control, or `{x, y}` for a right click. Items `{text, on, icon, count, title, danger, disabled, run, value}`, `'-'`, `{head}`; `{filter: 'Find a folder'}` puts a search field on a long one |
 | `dialog({title, body, wide, mayClose})`, `confirm({title, text, ok, cancel, danger})` | `confirm` resolves to true or false; `mayClose: () => false` holds a dialog open (Close, Esc, a press beside it) |
@@ -108,6 +110,10 @@ An element in motion gets a neighbour `<i class="rim">`: leave it out of `:nth-c
 - `python check/parts_check.py`: the parts of `shell/README.md`, and that an app without them behaves as with the kit before
   (`OLD_KIT=<folder>` names the one to compare with)
 - `python test_winmotion.py`
+- `python check/faults_check.py` and `node check/faults.mjs`: what goes wrong is said once in the app's log or the page's console,
+  without what was in it, and closing keeps its time limits
+- `python check/shell_check.py`: the shared window by itself
+- `node check/menus.mjs`: menus and outlines; `node check/parts.mjs <page.html>`: menu filter, held dialog and the like on an app's page
 - `node check/compare.mjs <dark.html> <light.html>`: the app's page as files (Overarch: `python tests/shots.py <folder>
   --pages`) against Keystone's real page, about 130 values per theme and kind. `check/explained.json` lists the wanted
   differences. A window or headless browser: take the lock of the look audit first while that work runs.

@@ -1,5 +1,6 @@
 import { request, requireAuth, friendly } from './api.js';
 import { el, clock, toMs, morphSelf, sameNodes, openWhole, command, viewMain, onView, currentView, afterScreen, screenRest, viewDrawn, setText, setHidden, setAttr, setMark } from './util.js';
+import { fault } from './fault.js';
 
 // this page's nodes, looked up inside its own view: the board and the devices may share this document (util.js views)
 const ROOT = viewMain('audit');
@@ -27,6 +28,7 @@ const EVENTS = {
   reply_queued: 'Reply queued', reply_waiting: 'Reply kept for later', reply_due: 'Kept reply queued', reply_expired: 'Kept reply expired', outbox_cancelled: 'Queued message taken back', ask_queued: 'Question queued', new_session_queued: 'New session requested', op_result: 'Operator reported back',
   away_on: 'Away mode on', away_off: 'Away mode off', away_fail: 'Away mode refused', prompt_held: 'Prompt waits for an answer', prompt_decided: 'Prompt answered', prompt_released: 'Prompt sent back to the PC',
   screen_locked: 'Screen locked', screen_unlocked: 'Screen unlocked', screen_unlock_fail: 'Unlocking refused', screen_lock_set: 'Screen lock changed',
+  question_answered: 'Session\'s question answered',
   marks_changed: 'Marks changed', stuck_changed: 'Stuck limit changed',
   backup_made: 'Version saved', backup_fail: 'Saving a version failed', revert_done: 'Reverted', revert_fail: 'Revert refused',
   log_end_kept: 'Hub began to record where the log ends',
@@ -48,6 +50,7 @@ async function names() {
     const d = await request('GET', '/api/devices');
     return new Map((d.devices || []).map((x) => [x.id, x.name]));
   } catch (e) {
+    fault('device names', e);
     return new Map();
   }
 }

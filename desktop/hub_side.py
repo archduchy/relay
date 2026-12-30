@@ -3,7 +3,7 @@ sign the window in, stop only what we started.
 
 Standard library only. No side effects at import. Port 4317, or HUB_PORT; data folder `data`, or HUB_DATA_DIR (both as
 the hub's own src/config.js reads them). No function raises into the caller. Nothing here prints, logs or stores the
-sign-in code, nor the sign-in itself: the window's cookie lives in memory only (login field `window`). Only `hub.pid` (a process id and port, no secret) is read from the data folder.
+sign-in code (LOG gets the type of an error, never its text), nor the sign-in itself: the window's cookie lives in memory only (login field `window`). Only `hub.pid` (a process id and port, no secret) is read from the data folder.
 """
 from __future__ import annotations
 
@@ -39,6 +39,15 @@ HUB_PORT = _port()
 HUB_ORIGIN = f"http://127.0.0.1:{HUB_PORT}"
 HUB_URL = HUB_ORIGIN + "/"
 START_PAGE = "/usage.html"
+HUB_LOG = ("desktop", "hub.log")  # in the data folder: what a hub started from here says on its error output
+HUB_LOG_CAP = 256 * 1024
+LOG = None  # hub_app sets this to its app.log writer
+
+
+def _tell(message: str) -> None:
+    """One line for app.log. Never given a code, a cookie or a script."""
+    if LOG:
+        LOG(message)
 
 
 def is_hub_url(url) -> bool:
@@ -221,18 +230,42 @@ def _verify_settled(env: dict | None, secs: float = 3.0) -> dict:
         time.sleep(0.2)
 
 
+def _hub_log(env: dict | None):
+    """hub.log open for adding, cut to its newer half first when it is over the cap. None when it cannot be written."""
+    path = os.path.join(_data_dir(env), *HUB_LOG)
+    try:
+        if os.path.isfile(path) and os.path.getsize(path) > HUB_LOG_CAP:
+            with open(path, "rb") as f:
+                f.seek(-HUB_LOG_CAP // 2, os.SEEK_END)
+                newer = f.read().split(b"\n", 1)[-1]
+            with open(path, "wb") as f:
+                f.write(newer)
+        f = open(path, "ab")
+        f.write(f"--- {time.strftime('%Y-%m-%d %I:%M:%S %p')} hub start\n".encode())
+        f.flush()
+        return f
+    except OSError as exc:
+        _tell(f"hub.log not written, the hub's warnings of this run are lost: {type(exc).__name__}")
+        return None
+
+
 def _spawn(env: dict | None):
     """`node src/cli.js start`, hidden and detached. None when node is not installed."""
     node = _node()
     if not node:
         return None
+    log = _hub_log(env)
     kw = dict(cwd=HUB_ROOT, env=env or os.environ.copy(), stdin=subprocess.DEVNULL,
-              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+              stdout=subprocess.DEVNULL, stderr=log or subprocess.DEVNULL, close_fds=True)
     args = [node, "src/cli.js", "start"]
     try:
-        return subprocess.Popen(args, creationflags=_NO_WINDOW | _NEW_GROUP | _BREAKAWAY, **kw)
-    except OSError:  # this process's job does not allow breakaway
-        return subprocess.Popen(args, creationflags=_NO_WINDOW | _NEW_GROUP, **kw)
+        try:
+            return subprocess.Popen(args, creationflags=_NO_WINDOW | _NEW_GROUP | _BREAKAWAY, **kw)
+        except OSError:  # this process's job does not allow breakaway
+            return subprocess.Popen(args, creationflags=_NO_WINDOW | _NEW_GROUP, **kw)
+    finally:
+        if log:
+            log.close()  # the hub has its own handle
 
 
 def prestart(env: dict | None = None) -> bool:
@@ -317,8 +350,8 @@ def stop_hub(timeout: float = 10.0, env: dict | None = None) -> dict:
             if ask:
                 subprocess.run([node, "src/cli.js", "stop"], cwd=HUB_ROOT, env=env or os.environ.copy(),
                                capture_output=True, timeout=timeout, creationflags=_NO_WINDOW)
-        except Exception:
-            pass
+        except Exception as exc:
+            _tell(f"the stop request to the hub failed: {type(exc).__name__}")
         try:
             p.wait(timeout if ask else 0)
         except subprocess.TimeoutExpired:
@@ -457,8 +490,8 @@ def sign_in(window, retries: int = 2, env: dict | None = None, device_name: str 
     if not ok:
         try:
             _run(window, "if(location.pathname==='/login.html'&&location.hash==='#window')location.hash='';0")
-        except Exception:
-            pass
+        except Exception as exc:
+            _tell(f"the sign-in page was not told to show its form: {type(exc).__name__}")
     return ok
 
 
@@ -495,7 +528,7 @@ def _sign_in(window, retries: int, env: dict | None, device_name: str, only_expi
                 return True
             if attempt == retries:
                 return False
-            if not r.get("status"):  # no answer in time (a busy PC): the next round asks whether it went through
+            if not r.get("status"):  # no answer in time: the next round asks whether it went through
                 continue
             if r.get("status") not in (401, 429):
                 return False
@@ -508,5 +541,5 @@ def _sign_in(window, retries: int, env: dict | None, device_name: str, only_expi
 def _to_page(window, page: str) -> None:
     try:
         _run(window, f"if(location.pathname==='/login.html')location.replace({json.dumps(page)});0")
-    except Exception:
-        pass
+    except Exception as exc:
+        _tell(f"signed in, but the page did not change: {type(exc).__name__}")

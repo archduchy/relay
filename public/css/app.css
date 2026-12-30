@@ -239,6 +239,7 @@ body.chrome .brand{display:none}
 .tabs a{position:relative;z-index:1;flex:none;display:inline-flex;align-items:center;color:var(--ink2);font-size:13px;font-weight:500;line-height:1.45;padding:5px 12px;border-radius:99px;white-space:nowrap;cursor:pointer;
  transition:transform .35s var(--spring),background .2s var(--ease)}
 .tabs a:hover{background:rgba(255,255,255,.06)}
+/* no tab is ever underlined, in any state. The keyboard mark is the 2 px ring drawn inside the pill. */
 .tabs a,.tabs a:is(:hover,:focus,:focus-visible,:active,:visited,[aria-current],.going){text-decoration:none}
 .tabs a:active{transform:scale(.96)}
 /* the lit tab looks bolder without getting wider (bible_page.html 472) */
@@ -249,6 +250,8 @@ body.chrome .brand{display:none}
 .ovf-l{--fl:22px}
 .ovf-r{--fr:22px} /* a fade only on the side where more is */
 .tright{grid-column:3;justify-self:end;display:flex;align-items:center;justify-content:flex-end;gap:8px}
+/* the second row: the board's filters (Overarch's .subrow with .seg2.subtabs), centred under the tabs;
+   when they overflow on a phone the pill itself scrolls, fades its edges and keeps the full width */
 .subrow{display:none;justify-content:center;align-items:center;gap:10px;padding:0 16px 8px;margin:-2px 0 0}
 .subrow.on{display:flex}
 body.set-view .subrow{display:none}
@@ -494,12 +497,23 @@ ul.children{padding-left:5px;box-shadow:inset 1px 0 0 var(--line)}
 .meter-row[data-level=danger] .mv b{color:var(--badfg)}
 .meter > i{transition:background-color .2s var(--ease)}
 .usage.stale .age{color:var(--warnfg)}
+/* the Usage tab: one tile per account (an Overarch .kpi card, bible_page.html .kpis/.kpi 132-140). Tiles take the
+   height of their content (never stretched), five across from a 1280 px window. */
 main.ushell{padding-bottom:28px}
+/* large text (above 120 %) on a screen 1000 px wide or more: --room is the height under the top bars, in the page's own px. Below
+   575 px the hint under the tiles goes (it is in the tooltip of "Refresh all" too), below 530 px the tiles stand closer. Both are 0px or 1px */
+@media (min-width:1000px){
+ main.ushell{--room:calc((100vh - var(--chrome-h,0px) - 51px) / var(--hub-zoom,1));--big:clamp(0px,(var(--hub-zoom,1) - 1.2) * 100px,1px);
+  --low:min(var(--big),clamp(0px,575px - var(--room),1px));--tight:min(var(--big),clamp(0px,530px - var(--room),1px));padding-bottom:calc(28px - var(--big) * 20 - var(--low) * 4)}
+ main.ushell > .uhow{max-height:calc((1px - var(--low,0px)) * 100);overflow:hidden}
+}
 @media (min-width:1000px) and (max-height:740px){main.ushell{padding-bottom:8px}} /* also with a plan line of two rows nothing scrolls */
 @media (min-width:860px){main.ushell{padding-left:20px;padding-right:20px}}
 /* (the sum: a fifth of the row where that is 158 px or more, so five fit at 1280 px with 140 % text too; else 216 px) */
-.ustrip{--f:calc((100% - 48px) / 5);display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(216px,var(--f)),clamp(0px,(158px - var(--f)) * 1000,216px)),1fr));gap:12px;align-items:start;margin:0 0 14px}
-.utile{padding:14px 10px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.ustrip{--f:calc((100% - 48px) / 5);display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(216px,var(--f)),clamp(0px,(158px - var(--f)) * 1000,216px)),1fr));gap:12px;align-items:start;margin:0 0 calc(14px - var(--tight,0px) * 6)}
+/* every tile draws the same rows, each one line in every state, so all tiles are the same size; what
+   does not fit is in the tooltip and under Details */
+.utile{padding:calc(14px - var(--tight,0px) * 4) 10px;display:flex;flex-direction:column;gap:calc(9px - var(--tight,0px) * 3);min-width:0}
 .utile .uh{display:flex;align-items:center;gap:8px;min-width:0;min-height:28px}
 .utile .uname{flex:1;margin:0;font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .utile .uh .btn{flex:none;width:76px;padding-left:0;padding-right:0;justify-content:center;text-align:center}
@@ -549,16 +563,17 @@ main.ushell{padding-bottom:28px}
  .utile.longplan .usage-meta .age{flex-basis:45.5px}
  .utile.longplan .dtoggle .tri{display:none}
 }
-/* large text at 1280 px: the five tiles stay in view, so the title keeps its height on the page and its sentence (also under
-   Details) goes */
-@container (min-width:800px) and (max-width:900px){.ushell .titlerow .cmp.lim{display:none}.ushell .titlerow .cmp.lim ~ .ctrls{flex:1 1 0;min-width:0}}
+/* large text at 1280 px: the five tiles stay in view, so the title keeps its height on the page: its sentence (also under
+   Details) goes, and the pill beside Refresh all stands on two lines */
+@container (min-width:800px) and (max-width:900px){.ushell .titlerow .cmp.lim{display:none}.ushell .titlerow .cmp.lim ~ .ctrls{flex:1 1 0;min-width:0;flex-wrap:nowrap}
+ .ushell .titlerow .pill.soonest{flex:0 1 auto;min-width:0;padding-top:2px;padding-bottom:2px;line-height:16px;white-space:normal}.ushell .titlerow #usage-all{flex:none}}
 /* a low window with tiles that narrow (large text): five tiles in view come before the usual height of Refresh */
 @media (max-height:830px){@container utile (max-width:178px){.utile .uh{min-height:26px}.utile .uh .btn:not(#_){min-height:26px;padding-top:3px;padding-bottom:3px}}}
 @container utile (max-width:178px){
  .utile .uh{gap:6px}
  .utile .uname{font-size:12.5px;letter-spacing:-.02em}
  .utile .uh .btn{width:54px;font-size:11.5px;min-width:0}
- .utile .meters{gap:7px}
+ .utile .meters{gap:calc(7px - var(--tight,0px) * 3)}
  .utile .meter-row{gap:0 4px}
  .utile .meter-row .ml{font-size:12px}
  .utile .ml .am{display:none}
@@ -574,13 +589,13 @@ main.ushell{padding-bottom:28px}
 }
 .uhow{margin:0;font-size:12.5px;color:var(--mute)}
 /* which account next (F18): one line under the tiles */
-.unext{margin:0 0 6px;font-size:13px;line-height:18px;min-height:18px;color:var(--ink2)}
+.unext{margin:0 0 calc(6px - var(--low,0px) * 6);font-size:13px;line-height:18px;min-height:18px;color:var(--ink2)}
 .unext b{font-weight:600;color:var(--ink)}
 /* "Limits | Resets | History | Tokens" on the Usage tab (js/usage-views.js): they share the page, one of them shows */
 main.ushell:not([data-show=tokens]) .tok,main.ushell:not([data-show=resets]) .res,main.ushell:not([data-show=history]) .his,main.ushell:is([data-show=tokens],[data-show=resets],[data-show=history]) .lim{display:none!important}
 .use-switch{display:inline-flex}
 /* the line beside the switch gives way to the pill and Refresh all (two short lines are no higher than the title) */
-@media (min-width:861px){.ushell .titlerow .cmp{flex:1 1 200px;min-width:0;line-height:1.4}.ushell .titlerow:has(.health){margin-bottom:18px}}
+@media (min-width:861px){.ushell .titlerow .cmp{flex:1 1 200px;min-width:0;line-height:1.4}.ushell .titlerow:has(.health){margin-bottom:calc(18px - var(--low,0px) * 6)}}
 /* a limit that got close is told in the title row itself, in the place of the sentence: all five accounts have to fit a 720 px
    window, so no room is kept under the title for it. With less width it stands under the title, where its room is kept */
 @container (min-width:901px){
@@ -1157,7 +1172,7 @@ body.chrome .chromebar{position:relative;flex:none}
 @view-transition{navigation:auto}
 /* the tabs as views of one document (util.js "the tabs as views"): only the current view's parts show; the others
    stay in the page, loaded and up to date, so a tab click swaps at once. One selector per view in util.js VPATH (a test
-   checks): without one that view shows every view's parts, the board's first (2026-12-21, the Usage tab showed the board) */
+   checks): without one that view shows every view's parts, the board's first */
 :root[data-view=board] [data-view]:not([data-view=board]),:root[data-view=usage] [data-view]:not([data-view=usage]),
 :root[data-view=devices] [data-view]:not([data-view=devices]),:root[data-view=audit] [data-view]:not([data-view=audit]){display:none!important}
 /* named only while a page change runs (:root.vt, util.js), since a named element is a backdrop root and would change

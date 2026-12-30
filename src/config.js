@@ -116,6 +116,8 @@ export function loadConfig(env = process.env, overrides = {}) {
       noteChars: 500,
       otherChars: 500,
       maxWaiters: 60,
+      // May a device with the role `answer` answer prompts and question boxes too, while Away mode is on?
+      // Away mode itself is still switched by a `control` device only. false: `control` devices only.
       answerDevices: true,
     },
 
@@ -172,6 +174,15 @@ export function loadConfig(env = process.env, overrides = {}) {
     },
     processes: { keepMs: 10 * SEC },
 
+    questions: {
+      off: false,
+      dir: null,
+      fileBytes: 6_000_000, // the link stops writing at 5 MB
+      pictureBytes: 20 * 1024 * 1024,
+      answerChars: 1500, // more than that the link does not show to the session
+    },
+    orders: { off: false, dir: null, queue: null, fileBytes: 6_000_000 },
+
     files: {
       secret: 'secret.key',
       operator: 'operator.key',
@@ -196,6 +207,12 @@ export function loadConfig(env = process.env, overrides = {}) {
   T.claudeDir = T.claudeDir ? path.resolve(T.claudeDir) : own ? path.join(os.homedir(), '.claude') : null;
   const S = cfg.search;
   S.claudeDir = S.claudeDir ? path.resolve(S.claudeDir) : own ? path.join(os.homedir(), '.claude') : null;
+  const link = path.join(PROJECT_ROOT, '..', 'overarch', 'data', 'link');
+  const Q = cfg.questions, O = cfg.orders;
+  const place = (off, dir, real) => (off ? null : dir ? path.resolve(dir) : own ? real : null);
+  Q.dir = place(Q.off, Q.dir, path.join(link, 'questions'));
+  O.dir = place(O.off, O.dir, path.join(link, 'orders'));
+  O.queue = place(O.off, O.queue, path.join(link, 'queue.json'));
   return cfg;
 }
 

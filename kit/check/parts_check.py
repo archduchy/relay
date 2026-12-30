@@ -1,7 +1,7 @@
 """The parts an app can ask for (shell/suiteparts.py, shell/app/parts.cjs, suite.js), with a small trial app: hidden windows,
 temporary folders, stand-ins for the clipboard, the icon, the hotkey, the drag and the registry entry. Run under the lock:
 
-    python check/parts_check.py [words sync nothing text page keep size red drag tray away startup hotkey]
+    python check/parts_check.py [words sync nothing first picture text page keep size red drag tray away startup hotkey]
 
 RUNTIME: a copy of the window program with this kit's shell/app in it (made and removed by this file, hard links)."""
 import ctypes
@@ -271,7 +271,7 @@ def trace():
         out["settings"] = a.js("(Suite.settings(true),document.querySelector('.setgrid').textContent)")
         a.js("Suite.settings(false)")
         a.js("Suite.fullscreen()")
-        wait(lambda: a.full.on and not a.full.hidden, 10)
+        wait(lambda: a.full.on and a.full.log and a.full.log[-1]["ev"] == "reveal", 10)  # written when the window is shown again, a moment after hidden is off
         out["full screen"] = [a.full.on, a.full.log[-1]["why"] in ("stage", "frame")]
         a.js("Suite.fullscreen()")
         wait(lambda: not a.full.on and not a.full.hidden, 10)
@@ -301,7 +301,123 @@ def trace():
     print(json.dumps(out))
 
 
+# ---- the first size switch, asked for as soon as the page can: the picture that moves shows the whole page
+def first():
+    from kitwin import winmotion
+    u.IsZoomed.argtypes, real = [W.HWND], winmotion.snapshot
+    for name, big, button in (("a window that opens maximized", True, "wzoom"), ("a new window to full screen", False, "wfull")):
+        d, seen = folder(), []
+        (d / "window.json").write_text(json.dumps({"rect": [120, 90, 1160, 840], "max": big}), "utf-8")
+
+        def snap(h, client=True, size=None):
+            pic, ms = real(h, client, size)
+            if pic and client:
+                px = (ctypes.c_uint32 * (pic.w * pic.h)).from_address(pic.bits)
+                seen.append((pic.w, pic.h, len({v & 0xFFFFFF for v in px[:pic.w * 60]}), px[pic.w * (pic.h - 20) - 20] & 0xFFFFFF))
+            return pic, ms
+
+        def then(a):
+            wait(lambda: a.full.stage and bool(u.IsZoomed(a.hwnd)) == big, 5)
+            a.js(f"void document.querySelector('#{button}').click()")
+            wait(lambda: a.full.log and a.full.log[-1]["ev"] == "reveal", 10)
+            wait(lambda: a.full.stage.report()["runs"], 5)
+            run_ = (a.full.stage.report()["runs"] or [{}])[-1]
+            check(f"{name}: both pictures show the whole page", len(seen) == 2 and all(n > 20 and corner == 0x111115 for _, _, n, corner in seen), seen)
+            check(f"{name}: the morph ends on the page's new picture", run_.get("end") == "handed" and run_.get("handWith") == "new", (run_.get("end"), run_.get("handWith"), a.full.log[-1]))
+            check(f"{name}: nothing in the log", not a.logs, a.logs)
+        winmotion.snapshot = snap
+        try:
+            run(None, then, data=d)
+        finally:
+            winmotion.snapshot = real
+        clean(d)
+    for name, button, whys, back in (("full screen", "wfull", ["fs-in", "fs-out"], lambda a: not a.full.on), ("maximize", "wzoom", ["max", "restore"], lambda a: not u.IsZoomed(a.hwnd))):
+        d = folder()
+
+        def twice(a):
+            wait(lambda: a.full.stage, 5)
+            a.js(f"(() => {{ const b = document.querySelector('#{button}'); b.click(); b.click(); }})()")
+            wait(lambda: len([e for e in a.full.log if e["ev"] == "cloak"]) == 2, 10)
+            wait(lambda: a.full.log[-1]["ev"] == "reveal" and not a.full.hidden, 10)
+            did = [e["why"] for e in a.full.log if e["ev"] == "cloak"]
+            check(f"two quick clicks on {name} in a new window: there and back", did == whys and back(a), did)
+            check(f"two quick clicks on {name}: nothing in the log", not a.logs, a.logs)
+        run(None, twice, data=d)
+        clean(d)
+    d = folder()
+
+    def undrawn(a):
+        wait(lambda: a.full.stage, 5)
+        a.js("window.requestAnimationFrame = () => 0; void document.querySelector('#wzoom').click()")
+        wait(lambda: a.full.log and a.full.log[-1]["ev"] == "reveal", 10)
+        check("a page that draws nothing: the switch comes without a morph", u.IsZoomed(a.hwnd) and a.full.path == "cloak: page not drawn" and not a.full.stage.report()["runs"], (a.full.path, a.full.log))
+        check("a page that draws nothing: the log says it once", len(a.logs) == 1 and "the page had not drawn in time" in a.logs[0], a.logs)
+    run(None, undrawn, data=d)
+    clean(d)
+
+
 # ---- 1: right-click in text
+def picture():
+    """The picture of the window before a size switch is blank: the page's frame was not through, or the window is going."""
+    from kitwin import winmotion
+    u.IsZoomed.argtypes = u.IsIconic.argtypes = [W.HWND]
+    u.ShowWindow.argtypes = [W.HWND, ctypes.c_int]
+    real = winmotion.snapshot
+
+    def case(times, meanwhile, then):
+        """times: so many pictures of the window come out blank; meanwhile(a) happens while the first one is taken."""
+        taken, box = [], []
+
+        def snap(h, client=True, size=None):
+            pic, ms = real(h, client, size)
+            if pic and client:
+                taken.append(1)
+                if len(taken) <= times:
+                    ctypes.memset(pic.bits, 0, pic.w * pic.h * 4)
+                if len(taken) == 1:
+                    meanwhile(box[0])
+            return pic, ms
+
+        def drive(a):
+            box.append(a)
+            wait(lambda: a.full.stage, 5)
+            winmotion.snapshot = snap
+            a.js("void document.querySelector('#wzoom').click()")
+            then(a, taken)
+        try:
+            return run(None, drive)
+        finally:
+            winmotion.snapshot = real
+
+    def once(a, taken):
+        wait(lambda: a.full.stage.report()["runs"] and a.full.stage.report()["runs"][-1].get("end", "blank-snapshot") != "blank-snapshot", 10)
+        ends = [r.get("end") for r in a.full.stage.report()["runs"]]
+        check("one blank picture: taken again, the morph runs", ends[-1:] == ["handed"] and len(taken) == 3 and u.IsZoomed(a.hwnd), (ends, len(taken), a.full.log))
+        check("one blank picture: nothing in the log", not a.logs, a.logs)
+    case(1, lambda a: None, once)
+
+    def always(a, taken):
+        wait(lambda: a.full.log and a.full.log[-1]["ev"] == "reveal", 10)
+        check("only blank pictures: the switch comes without a morph", bool(u.IsZoomed(a.hwnd)) and a.full.path == "cloak: no picture" and not a.full.hidden, (a.full.path, a.full.log))
+        check("only blank pictures: the log says it once", len(a.logs) == 1 and "old picture: it was blank (" in a.logs[0], a.logs)
+    case(99, lambda a: None, always)
+
+    def small(a, taken):
+        wait(lambda: taken and not a.full.turn.locked(), 5)
+        time.sleep(0.5)
+        check("minimized meanwhile: it stays minimized, no switch", bool(u.IsIconic(a.hwnd)) and not a.full.log and not a.full.hidden, (a.full.log, a.full.hidden))
+        check("minimized meanwhile: nothing in the log", not a.logs, a.logs)
+        u.ShowWindow(a.hwnd, 9)
+        wait(lambda: not u.IsIconic(a.hwnd), 5)
+        a.js("void document.querySelector('#wzoom').click()")
+        wait(lambda: a.full.log and a.full.log[-1]["ev"] == "reveal", 10)
+        check("and the next click switches", bool(u.IsZoomed(a.hwnd)) and not a.logs, (a.full.log, a.logs))
+    case(1, lambda a: (u.ShowWindow(a.hwnd, 6), wait(lambda: u.IsIconic(a.hwnd), 5)), small)
+
+    a = case(99, lambda a: (a.shell.post("close"), wait(lambda: a.shell.leaving, 5)), lambda a, taken: a.shell.wait(20))
+    check("closed meanwhile: nothing in the log", not a.logs, a.logs)
+
+
 def text():
     def then(a):
         a.js("document.querySelector('#t').focus();document.querySelector('#t').setSelectionRange(0,5)")
@@ -361,7 +477,7 @@ def page():
         check("the list for an app's own check", a.js("Suite.keyList().map(g=>g[0])") == ["Anywhere", "Window"])
         check("behind it back and / do nothing", a.key("ArrowLeft", on="document.body", altKey=True) is False and a.key("/", on="document.body") and a.js("log.length") == 0)
         a.key("?", on="document.body")
-        closing = a.js("!document.querySelector('.veil:not(.leaving)')")  # at once; the picture of it takes its time on a full PC
+        closing = a.js("!document.querySelector('.veil:not(.leaving)')")  # at once, before its animation
         check("? closes it again", closing and wait(lambda: n(".keys") == 0, 5), (closing, n(".keys")))
         check("/ goes to the search field", a.key("/", on="document.body") is False and a.js("[document.activeElement.id,document.activeElement.selectionEnd]") == ["q", 3])
         check("/ in a field stays typing", a.key("/", on="document.querySelector('#t')"))
@@ -846,8 +962,12 @@ def startup():
                 for i in range(winreg.QueryInfoKey(k)[1]):
                     n, v, _ = winreg.EnumValue(k, i)
                     out[n] = v
-        except OSError:
-            pass
+        except FileNotFoundError:
+            pass  # no such key
+        except OSError as e:
+            if e.winerror != 259:
+                raise
+            return entries(at)  # an entry was taken out between the count and the reading
         return out
     before = entries(real)
     want = '"C:\\made up\\trial.exe" "C:\\made up\\trial.pyw" --quiet-start'
@@ -880,8 +1000,8 @@ def startup():
         for sub in (r"\Run", r"\Approved", ""):
             try:
                 winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key + sub)
-            except OSError:
-                pass
+            except FileNotFoundError:
+                pass  # never made
     check("the owner's real entries are untouched", entries(real) == before)
     check("the made-up key is gone", entries(key + r"\Run") == {})
 
@@ -969,13 +1089,13 @@ def hotkey():
         clean(folder_)
 
 
-RUNTIME = Path(os.environ.get("OVERARCH_SHELL") or NEXT / f".runtime-{os.getpid()}")
-ALL = [words, sync, nothing, text, page, keep, size, red, drag, tray, away, startup, hotkey]
+RUNTIME = NEXT / f".runtime-{os.getpid()}"  # deleted at the end: never a folder named from outside
+ALL = [words, sync, nothing, first, picture, text, page, keep, size, red, drag, tray, away, startup, hotkey]
 
 
 def runtime(on):
     """The shared program's files as hard links, with this kit's shell/app beside them. The shared one is only read."""
-    end = time.monotonic() + 45  # on a full PC Windows takes up to 23 s to clear an ended program away (measured 2026-12-29)
+    end = time.monotonic() + 45  # the ended program's files stay locked until Windows has cleared it away
     while RUNTIME.exists():
         try:
             shutil.rmtree(RUNTIME)

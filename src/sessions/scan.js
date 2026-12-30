@@ -1,6 +1,7 @@
 // One pass over a history, or over what was added to it, for readers that want only a few kinds of line: 1 MB pieces with
 // a turn of the event loop between them, and lines picked out by their bytes, so most of a large history is never parsed.
 import fs from 'node:fs/promises';
+import { notJson } from '../warn.js';
 
 export const PIECE_BYTES = 1024 * 1024;
 export const LINE_CAP = 16 * 1024 * 1024; // a longer line is left out by every reader, so what is held stays bounded
@@ -23,7 +24,7 @@ function picked(data, needles) {
 }
 
 /** Calls `onLine(buffer)` for every picked line from byte `from` to the end. Returns `{ next, size }` (`next`: where to
- *  carry on; a half-written last line is left for then), or null when stopped or the file cannot be read.
+ *  carry on; a half-written last line is left for then), or null when stopped or there is no such file.
  *  `onPiece(bytesRead, size)` after each piece; `stopped()` is asked before each. A line over `lineCap` bytes is skipped. */
 export async function scanLines(file, from, { needles, onLine, onPiece = () => {}, stopped = () => false, pieceBytes = PIECE_BYTES, lineCap = LINE_CAP }) {
   let fh;
@@ -67,10 +68,11 @@ export async function scanLines(file, from, { needles, onLine, onPiece = () => {
       await turn();
     }
     return { next, size };
-  } catch {
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
     return null;
   } finally {
-    try { await fh?.close(); } catch { /* ignore */ }
+    await fh?.close();
   }
 }
 
@@ -78,7 +80,8 @@ export function parseLine(line) {
   try {
     const o = JSON.parse(line.toString('utf8'));
     return o && typeof o === 'object' ? o : null;
-  } catch {
+  } catch (err) {
+    notJson(err);
     return null;
   }
 }

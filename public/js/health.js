@@ -6,6 +6,7 @@ import { rights } from './role.js';
 import { sheet } from './marks-menu.js';
 import { at12 } from './later.js';
 import { usageNotes, dismissNote } from './usage-alert.js';
+import { noStore } from './fault.js';
 
 const $ = (id) => document.getElementById(id);
 const SEEN = 'hub-signin-seen'; // localStorage: the time of the newest sign-in event he has dismissed
@@ -15,7 +16,7 @@ let entries = [];
 
 const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
 const and = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
-const seenAt = () => { try { return Number(localStorage.getItem(SEEN)) || 0; } catch (e) { return mem; } };
+const seenAt = () => { try { return Number(localStorage.getItem(SEEN)) || 0; } catch (e) { noStore(e); return mem; } };
 let mem = 0;
 const pctOf = (o) => (o && o.contextLimit > 0 && typeof o.contextTokens === 'number' ? Math.min(100, Math.round(o.contextTokens / o.contextLimit * 100)) : null);
 
@@ -120,7 +121,7 @@ function dismiss(e, btn, shut) {
   if (e.gone) e.gone();
   else {
     mem = e.dismiss;
-    try { localStorage.setItem(SEEN, String(e.dismiss)); } catch (x) { /* this page only */ }
+    try { localStorage.setItem(SEEN, String(e.dismiss)); } catch (x) { noStore(x); }
   }
   drawHealth();
   const li = btn.closest('li');

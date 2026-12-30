@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { atomicWrite } from './secretstore.js';
+import { codeOf, warnOnce } from '../warn.js';
 
 export const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/; // 32 bytes base64url
 export const DEVICE_ID_RE = /^[A-Za-z0-9_-]{16}$/;
@@ -84,7 +85,7 @@ export class DeviceStore {
         const aside = `${this.file}.damaged-${this.now()}`;
         fs.renameSync(this.file, aside);
         kept = `; the damaged file is kept as ${path.basename(aside)}`;
-      } catch { /* it stays where it is */ }
+      } catch (e) { kept = `; the damaged file could not be renamed (${codeOf(e)}), the next save replaces it`; }
       warn(`warning: devices file unreadable; starting with no saved devices${kept}`);
     }
   }
@@ -100,9 +101,9 @@ export class DeviceStore {
     this.unsaved.clear();
   }
 
-  /** For bookkeeping only (last seen, an expired device dropped): a disk error must not fail the request. The next save writes it. */
+  /** For bookkeeping only (last seen, an expired device dropped): never fails the request. */
   _saveQuietly() {
-    try { this.save(); } catch { /* kept in memory */ }
+    try { this.save(); } catch (err) { warnOnce('the devices were not saved', err); }
   }
 
   setTotpLastStep(step) {

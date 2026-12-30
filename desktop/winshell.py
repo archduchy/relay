@@ -137,6 +137,7 @@ def _api():
     s = ctypes.WinDLL("shell32", use_last_error=True)
     for lib, name, args, res in (
             (u, "RegisterClassW", [vp], W.ATOM),
+            (u, "UnregisterClassW", [W.LPCWSTR, vp], W.BOOL),
             (u, "CreateWindowExW", [W.DWORD, W.LPCWSTR, W.LPCWSTR, W.DWORD, ci, ci, ci, ci, W.HWND, vp, vp, vp], W.HWND),
             (u, "DestroyWindow", [W.HWND], W.BOOL),
             (u, "DefWindowProcW", [W.HWND, W.UINT, W.WPARAM, W.LPARAM], ctypes.c_ssize_t),
@@ -469,7 +470,8 @@ class Shell:
             proc = self._keep = a.WNDPROC(self._proc)
             wc = a.WNDCLASSW()
             wc.lpfnWndProc, wc.hInstance, wc.lpszClassName = proc, inst, f"ControlHubShell{id(self):x}"
-            a.u.RegisterClassW(ctypes.byref(wc))
+            if not a.u.RegisterClassW(ctypes.byref(wc)):
+                raise OSError("tray window class not registered")
             self.host = int(a.u.CreateWindowExW(0x80, wc.lpszClassName, self.title, 0x80000000, 0, 0, 0, 0, None, None, inst, None) or 0)
             if not self.host:
                 raise OSError("tray window not created")
@@ -486,6 +488,7 @@ class Shell:
             self.log()
         finally:
             self._delete()
+            self._drop_window()
             self.ready.set()
             self.gone.set()
 
@@ -574,6 +577,18 @@ class Shell:
             except Exception:
                 self.log()
 
+    def _drop_window(self) -> None:
+        """The thread's window, if it is still there, and its class: a class that stays keeps the address of _proc after _proc is freed,
+        and the next Shell in this process with the same id would get it."""
+        u = _api().u
+        try:
+            if self.host:
+                u.DestroyWindow(self.host)
+                self.host = 0
+            u.UnregisterClassW(f"ControlHubShell{id(self):x}", _api().k.GetModuleHandleW(None))
+        except Exception:
+            self.log()
+
     def _badge_now(self) -> None:
         with self.lock:
             n = self.n
@@ -634,5 +649,6 @@ class Shell:
                 u.DestroyIcon(i)
         self.icons.clear()
         u.DestroyWindow(self.host)
+        self.host = 0
         self.gone.set()
         u.PostQuitMessage(0)

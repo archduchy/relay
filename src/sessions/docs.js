@@ -40,9 +40,10 @@ export async function readDoc(folder, name) {
       if (/[\uD800-\uDBFF]$/.test(text)) text = text.slice(0, -1);
     }
     return { name, path: file, at: Math.round(st.mtimeMs), text, cut };
-  } catch {
+  } catch (err) {
+    if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') throw err;
     return null;
   } finally {
-    try { await fh?.close(); } catch { /* ignore */ }
+    await fh?.close();
   }
 }

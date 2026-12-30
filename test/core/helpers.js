@@ -66,7 +66,7 @@ export function writeProject(root, extra = {}) {
 }
 
 /** `now` (optional) is the clock for the outbox, usage store and usage cooldowns; sign-in keeps the real clock. */
-export async function startHub(t, { overrides = {}, sessions = stubSessions(), now } = {}) {
+export async function startHub(t, { overrides = {}, sessions = stubSessions(), now, warn = () => {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-test-'));
   const pub = path.join(dir, 'public');
   writePublic(pub);
@@ -75,7 +75,7 @@ export async function startHub(t, { overrides = {}, sessions = stubSessions(), n
   writeProject(project);
   const config = loadConfig({}, { port: 0, dataDir: path.join(dir, 'data'), publicDir: pub, loginMinMs: 0, ready: { work: true, health: true }, ...overrides,
     backups: { root: project, autoAtStart: false, ...(overrides.backups || {}) } });
-  const server = createServer({ sessions, config, warn: () => {}, ...(now ? { now } : {}) });
+  const server = createServer({ sessions, config, warn, ...(now ? { now } : {}) });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
   const hub = server.hub;
@@ -102,7 +102,7 @@ export async function startHub(t, { overrides = {}, sessions = stubSessions(), n
         res.on('end', () => {
           const text = Buffer.concat(chunks).toString('utf8');
           let json = null;
-          try { json = text ? JSON.parse(text) : null; } catch { /* not json */ }
+          try { json = text ? JSON.parse(text) : null; } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
           resolve({ status: res.statusCode, headers: res.headers, text, json });
         });
       });

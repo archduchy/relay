@@ -170,7 +170,7 @@ class Window:
         if winmotion.enabled():
             try:
                 self.full.stage = winmotion.Stage(hidden=self.hidden, on_end=self._stage_end,
-                                                  taskbar_over=self._stage_taskbar, reveal=self.fs_reveal)
+                                                  taskbar_over=self._stage_taskbar, reveal=self.fs_reveal, log=self.log)
                 if not self.full.stage.ok:
                     self.log(f"no morph, the plain switch instead: {self.full.stage.error}")
             except Exception:
@@ -278,12 +278,16 @@ class Window:
         """The saved window place, or None when it is damaged or no longer on a screen."""
         try:
             s = self._read("window.json")
+            if not s:
+                return None  # no file yet
             l, t, r, b = (int(v) for v in s["rect"])
             strip = W.RECT(l + 40, t, max(l + 41, r - 40), t + 32)
-            if 300 <= r - l <= 20000 and 200 <= b - t <= 20000 and _u.MonitorFromRect(ctypes.byref(strip), 0):
+            if not (300 <= r - l <= 20000 and 200 <= b - t <= 20000):
+                raise ValueError("size")
+            if _u.MonitorFromRect(ctypes.byref(strip), 0):
                 return {"rect": (l, t, r, b), "max": bool(s.get("max"))}
-        except (KeyError, TypeError, ValueError):
-            pass
+        except (KeyError, TypeError, ValueError, OverflowError, AttributeError, ctypes.ArgumentError) as e:
+            self.log(f"window.json is damaged, the window opens in its usual place: {type(e).__name__}")
         return None
 
     def apply_place(self, saved: dict) -> None:

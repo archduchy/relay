@@ -222,7 +222,12 @@ export function initQueue(board) {
   B = board;
   const dlg = $('queue-dialog');
   wireDialog(dlg);
-  dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) close(); });
+  // a press beside the sheet closes it; while a session settles, a press on its content lands on the dialog too
+  dlg.addEventListener('mousedown', (e) => {
+    if (e.target !== dlg || resting()) return;
+    const r = dlg.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
+  });
   dlg.addEventListener('close', () => { Q.on = false; Q.id = null; setQueueSession(null); B.closed(); });
   $('queue-btn').addEventListener('click', open);
   for (const id of ['queue-close', 'queue-done']) $(id).addEventListener('click', close);

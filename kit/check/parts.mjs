@@ -28,4 +28,4 @@ try {
   r = await js(`(()=>{const m=new Map();for(const c of document.querySelectorAll('.setgrid>.card')){const r=c.getBoundingClientRect();m.set(r.top,[...(m.get(r.top)||[]),Math.round(r.height)])}return [...m.values()]})()`); ok('Settings: cards side by side equally high', r.every((h) => new Set(h).size === 1), r); console.log('      card heights', JSON.stringify(r)); r = await js(`[document.querySelectorAll('.rim').length,document.getAnimations().filter(a=>a.playState==='running').length]`); ok('Settings: at rest after opening, no edge left', r[0] === 0 && r[1] === 0, r);
   await p.shot(path.resolve(process.argv[2]) + '.png'); await js(`Suite.settings(false),1`); await sleep(1100); ok('and after closing', await js(`document.querySelectorAll('.rim').length`) === 0); r = await lit(); ok('and the same tab is lit again', r === was, [was, r]);
 } finally { await b.close(); }
-console.log(bad ? bad + ' failed' : 'all ok'); process.exit(bad ? 1 : 0);
+console.log(bad ? bad + ' failed' : 'all ok'); process.exit(bad ? 1 : process.exitCode || 0);

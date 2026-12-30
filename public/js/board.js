@@ -5,6 +5,8 @@ import { drawHealth, initHealth } from './health.js';
 import { isQuiet } from './quiet.js';
 import { loadStuck } from './stuck.js';
 import { initPrompts, setOpenSession, setRole } from './prompts.js';
+import { initQuestions } from './questions.js';
+import { initOrders } from './orders.js';
 import { initQueue, syncQueue, drawQueueQuick, closeQueue } from './queue.js';
 import { initSeveral, selecting, isTicked, toggle, setSelecting, drawSeveral, drawSeveralQuick } from './several.js';
 import { initLater, laterList, clockEl, rowWait, drawWait, noteWaits, noteFailed, waitText } from './later.js';
@@ -38,6 +40,7 @@ import {
   morphList, placeLens, ddOpen, ddClose, ddIsOpen, showDialog, closeDialog, wireDialog,
   toast, chime, command, paletteSource, setting, onSettings, onSettingsClosed, FILTERS, edgeFade, pageScroller,
   openWhole, currentView, onView, afterScreen, screenRest, viewDrawn, goView, setText, setHidden, setProp, setClass, setAttr, icon, setMark, foldText } from './util.js';
+import { fault, works, noStore } from './fault.js';
 
 const $ = (id) => document.getElementById(id);
 const FLAGS = {
@@ -203,6 +206,9 @@ function makeGroup(cls) {
     n._r = { h, body };
     return n;
   }
+  // an account is one of Overarch's cards (bible_page.html .card + .chead): its name on top, then its projects as
+  // uppercase labels over rows of sessions. Its usage is on the Usage tab; the card keeps one
+  // quiet pointer there: its fullest limit.
   const none = el('p', { class: 'acct-empty muted', text: 'No live sessions in this account.' });
   const up = el('a', { class: 'upoint', href: '/usage.html', hidden: true });
   up.addEventListener('click', (e) => {
@@ -233,9 +239,10 @@ async function loadUsage() {
     S.usage = await request('GET', '/api/usage');
     usageAt = Date.now();
     noteUsage(S.usage);
+    current('usage');
   } catch (e) {
-    // an older hub has no usage route (404): show nothing; other errors keep the last reading
-    if (e.status === 404) S.usage = null;
+    if (e.status === 404) S.usage = null; // an older hub has no usage route
+    else old('usage', e); // the last reading stays
   }
 }
 /** The card's pointer: the account's fullest limit, or nothing when there is no figure. */
@@ -528,7 +535,8 @@ async function loadOutbox(now = true) {
     const reqs = items.filter((i) => !i.targetId && (i.type === 'new_session' || i.status !== 'delivered'));
     const first = reqs.filter((i) => OPEN.has(i.status)), rest = reqs.filter((i) => !OPEN.has(i.status));
     renderOutbox($('chat-outbox'), [...first, ...rest].slice(0, Math.max(3, first.length)), 'No requests yet.', 'cout');
-  } catch (e) { /* the next tick retries */ }
+    current('requests');
+  } catch (e) { old('requests', e); }
 }
 
 // ---------- operator chat: a fold-out of the bottom bar ----------
@@ -561,7 +569,7 @@ function setChat(open) {
   const chat = $('chat');
   if (open === S.chatOpen && (open ? !chat.hidden && !chat.classList.contains('m-closing') : chat.hidden)) return;
   S.chatOpen = open;
-  try { localStorage.setItem('hub-chat', open ? '1' : '0'); } catch (e) { /* this page only */ }
+  try { localStorage.setItem('hub-chat', open ? '1' : '0'); } catch (e) { noStore(e); }
   $('chat-toggle').setAttribute('aria-expanded', String(open));
   if (open) {
     clearClosing('chat', chat);
@@ -629,7 +637,7 @@ const FKEY = 'hub-filter';
 function startFilter() {
   const s = setting('startFilter');
   if (s !== 'last') return s;
-  try { const v = localStorage.getItem(FKEY); return FILTERS.includes(v) ? v : 'all'; } catch (e) { return 'all'; }
+  try { const v = localStorage.getItem(FKEY); return FILTERS.includes(v) ? v : 'all'; } catch (e) { noStore(e); return 'all'; }
 }
 function setFilter(f, pressed = false) {
   if (!FILTERS.includes(f)) return;
@@ -639,14 +647,14 @@ function setFilter(f, pressed = false) {
   }
   S.filter = f;
   S.shut.clear();
-  try { localStorage.setItem(FKEY, f); } catch (e) { /* this page only */ }
+  try { localStorage.setItem(FKEY, f); } catch (e) { noStore(e); }
   renderHeader();
   renderBoard();
 }
 /** A saved view (order.js): its filter and its search words. */
 function lookAt(v) {
   S.filter = FILTERS.includes(v.filter) ? v.filter : 'all';
-  try { localStorage.setItem(FKEY, S.filter); } catch (e) { /* this page only */ }
+  try { localStorage.setItem(FKEY, S.filter); } catch (e) { noStore(e); }
   $('search').value = v.q;
   renderHeader();
   applySearch();
@@ -720,7 +728,7 @@ function wire() {
     drawQueueQuick();
   });
   // the board's scroll position comes back after a reload of this tab
-  window.addEventListener('pagehide', () => { saveCache(); if (!onBoard()) return; const sc = pageScroller(); try { sessionStorage.setItem('hub-scroll', String(sc ? sc.scrollTop : 0)); } catch (e) { /* none */ } });
+  window.addEventListener('pagehide', () => { saveCache(); if (!onBoard()) return; const sc = pageScroller(); try { sessionStorage.setItem('hub-scroll', String(sc ? sc.scrollTop : 0)); } catch (e) { noStore(e); } });
   const relens = () => {
     const lens = document.querySelector('.chips .lens');
     if (lens) { lens._at = null; placeLens(lens, document.querySelector('.chip[aria-pressed=true]')); }
@@ -805,17 +813,20 @@ function ingest(d, asked) {
   S.operator = d.operator;
 }
 
+// The last board, kept for this window or tab only (sessionStorage, gone when it closes; cleared on a 401 and on the
+// sign-in page), so going back to the Board from Devices or the log shows it at once while a fresh poll runs. It is
+// drawn only after the sign-in check has passed.
 const CACHE = 'hub-board', CACHE_MS = 10 * 60 * 1000;
 // written when the page is left or hidden (only the next page reads it), not on every poll
 let lastData = null;
 function saveCache() {
   const d = lastData;
   if (signedOut || !d) return; // signed out: the copy went with the sign-in and stays gone
-  try { sessionStorage.setItem(CACHE, JSON.stringify({ t: readAt, d, u: S.usage })); } catch (e) { /* full or off: no cache */ }
+  try { sessionStorage.setItem(CACHE, JSON.stringify({ t: readAt, d, u: S.usage })); } catch (e) { noStore(e); }
 }
 function fromCache() {
   let c = null;
-  try { c = JSON.parse(sessionStorage.getItem(CACHE) || 'null'); } catch (e) { c = null; }
+  try { c = JSON.parse(sessionStorage.getItem(CACHE) || 'null'); } catch (e) { noStore(e); c = null; }
   if (!c || !c.d || !(Date.now() - c.t < CACHE_MS)) return false;
   try {
     ingest(lastData = c.d);
@@ -846,7 +857,7 @@ function placeNow() {
 }
 function takeBack() {
   let b = null;
-  try { b = JSON.parse(sessionStorage.getItem(BACK) || 'null'); sessionStorage.removeItem(BACK); } catch (e) { b = null; }
+  try { b = JSON.parse(sessionStorage.getItem(BACK) || 'null'); sessionStorage.removeItem(BACK); } catch (e) { noStore(e); b = null; }
   if (!b) return null;
   if (Array.isArray(b.open)) S.expanded = new Set(b.open);
   if (typeof b.q === 'string' && b.q) { $('search').value = S.q = b.q; S.words = b.q.toLowerCase().split(/\s+/).filter(Boolean); }
@@ -857,7 +868,7 @@ function restoreScroll() {
   restored = true;
   if (!onBoard()) return;
   let y = 0;
-  try { y = back ? Number(back.y) || 0 : Number(sessionStorage.getItem('hub-scroll')) || 0; } catch (e) { y = 0; }
+  try { y = back ? Number(back.y) || 0 : Number(sessionStorage.getItem('hub-scroll')) || 0; } catch (e) { noStore(e); y = 0; }
   const sc = pageScroller();
   if (y > 0 && sc) sc.scrollTop = y;
 }
@@ -868,6 +879,18 @@ function listOld(since) {
   if (!since) return 'The hub does not know yet which sessions are running. Retrying…';
   const min = Math.floor((Date.now() - since) / 60000);
   return min < 1 ? '' : 'The list below is ' + min + ' min old. Retrying…';
+}
+
+// parts of the board that could not be read again: what they show is the last that was read
+const OLD = new Map([['usage', false], ['requests', false]]);
+let oldSince = null; // of the last answer: from when its list of running sessions is
+const old = (part, e) => { OLD.set(part, true); fault(part, e); };
+const current = (part) => { OLD.set(part, false); works(part); };
+/** The board's own line: what on it may be old. */
+function sayOld() {
+  const list = listOld(oldSince), parts = [...OLD].filter(([, is]) => is).map(([p]) => p);
+  if (list) say($('conn'), list, true, 'Could not read the running sessions');
+  else say($('conn'), parts.length ? 'What it shows of them may be old. Retrying…' : '', true, parts.length ? 'Could not read the ' + parts.join(' and the ') : '');
 }
 
 const AWAY_MS = 30000, NO_BOARD = 'Could not read the board';
@@ -892,7 +915,7 @@ async function tick() {
     if ((setting('chime') || (setting('titleCount') && onBoard()) || every !== null) && Date.now() - Math.max(readAt, askedAt) >= (every ?? AWAY_MS)) {
       askedAt = Date.now();
       // (background: nobody is there, so it does not keep an idle sign-in alive)
-      try { const t = performance.now(); ingest(lastData = await request('GET', '/api/sessions', null, { background: document.hidden }), t); readAt = Date.now(); noteNeeds(); renderTitle(); checkDue(); } catch (e) { /* the board says it when it shows */ }
+      try { const t = performance.now(); ingest(lastData = await request('GET', '/api/sessions', null, { background: document.hidden }), t); readAt = Date.now(); noteNeeds(); renderTitle(); checkDue(); works('board'); } catch (e) { fault('board', e); }
     }
   } else {
     try {
@@ -902,7 +925,9 @@ async function tick() {
       ingest(d, t);
       lastData = d;
       readAt = Date.now();
-      say($('conn'), listOld(d.listOldSince), true, 'Could not read the running sessions');
+      oldSince = d.listOldSince;
+      sayOld();
+      works('board');
       noteNeeds();
       renderHeader();
       refreshBoard();
@@ -913,8 +938,10 @@ async function tick() {
       if (S.openId) { renderPanelHead(); loadSide(); await loadMsgs(false); }
       syncQueue();
       await loadOutbox(false);
+      sayOld();
       if (S.chatOpen) await loadChat();
     } catch (e) {
+      fault('board', e);
       say($('conn'), friendly(e) + ' Retrying…', true, NO_BOARD);
       $('subrow').classList.add('ready');
       document.body.classList.add('board-ready');
@@ -962,6 +989,8 @@ async function tick() {
   syncSend();
   wire();
   initPrompts();
+  initQuestions({ S, openPanel });
+  initOrders({ S, openPanel });
   // this device's role changed on the Devices tab, which lives in this document too
   document.addEventListener('hub-role', (e) => {
     Object.assign(S, { canSend: e.detail.canSend, canControl: e.detail.canControl });
@@ -978,7 +1007,7 @@ async function tick() {
   // the palette lists sessions from every tab: not from a list read long ago
   document.addEventListener('hub-palette', async (e) => {
     if (onBoard() || ticking || Date.now() - readAt < 5000) return;
-    try { const t = performance.now(); ingest(lastData = await request('GET', '/api/sessions'), t); readAt = Date.now(); noteNeeds(); e.detail.repaint(); } catch (x) { /* the list as it was */ }
+    try { const t = performance.now(); ingest(lastData = await request('GET', '/api/sessions'), t); readAt = Date.now(); noteNeeds(); e.detail.repaint(); } catch (x) { fault('board', x); }
   });
   // shown again by a tab click: the copy on screen is refreshed at once
   onView('board', () => { document.body.classList.toggle('panel-open', !$('panel').hidden); syncLink(); afterScreen(refreshNow); });
@@ -987,6 +1016,6 @@ async function tick() {
   if (fromCache()) { drawn(); openLink(false); }
   tick().then(() => { drawn(); loadStuck(); });
   let chat = '0';
-  try { chat = localStorage.getItem('hub-chat') || '0'; } catch (e) { chat = '0'; }
+  try { chat = localStorage.getItem('hub-chat') || '0'; } catch (e) { noStore(e); }
   if (chat === '1') setChat(true);
 })();

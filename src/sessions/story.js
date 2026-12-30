@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import { redact } from './redact.js';
 import { relayedText, incoming, safeLine } from './transcript.js';
 import { scanLines, parseLine } from './scan.js';
+import { warnOnce } from '../warn.js';
 import { startedAtOf } from './work.js';
 import { recapOfBlock } from './recap.js';
 
@@ -102,7 +103,7 @@ export function createStories({ pieceBytes, keep = KEEP } = {}) {
     const from = e.state.offset;
     const got = await scanLines(file, from, {
       pieceBytes, needles: NEEDLES, stopped: () => stopped,
-      onLine: (line) => { try { storyLine(e.state, line); } catch { /* one odd line must not stop the rest */ } },
+      onLine: (line) => { try { storyLine(e.state, line); } catch (err) { warnOnce('a line of a history was left out (story)', err); } },
       onPiece: (read, size) => { e.percent = Math.min(99, Math.floor((read / size) * 100)); },
     });
     if (!got) { kept.delete(file); return; } // part of it may be in the state: read afresh next time
@@ -116,7 +117,7 @@ export function createStories({ pieceBytes, keep = KEEP } = {}) {
     const file = queue.shift();
     const e = kept.get(file);
     if (!e) return pump();
-    busy = read(file, e).catch(() => { kept.delete(file); }).finally(() => { busy = null; e.queued = null; e.release(); pump(); });
+    busy = read(file, e).catch((err) => { e.failed = err; }).finally(() => { busy = null; e.queued = null; e.release(); pump(); });
   }
 
   function ask(file, e) {
@@ -135,11 +136,13 @@ export function createStories({ pieceBytes, keep = KEEP } = {}) {
   }
 
   return {
-    /** `{ state: 'reading'|'done', percent, startedAt, events, more, files, agents }`, or null for a file that is gone. */
+    /** `{ state: 'reading'|'done', percent, startedAt, events, more, files, agents }`, or null for a file that is gone.
+     *  Throws when the history could not be read; asked again, it is read afresh. */
     async get(file) {
       let st;
-      try { st = await fs.stat(file); } catch { kept.delete(file); return null; }
+      try { st = await fs.stat(file); } catch (err) { kept.delete(file); if (err.code !== 'ENOENT') throw err; return null; }
       let e = kept.get(file);
+      if (e?.failed) { kept.delete(file); throw e.failed; }
       const first = !e;
       if (!e || (!e.queued && st.size < e.state.offset)) e = { state: fresh(), size: -1, percent: 0, done: false, queued: null }; // shorter: start again
       kept.delete(file);

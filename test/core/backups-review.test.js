@@ -1,4 +1,4 @@
-// Code versions after the first review (2026-12-21): case-only renames, no new version for unchanged code, the
+// Code versions: case-only renames, no new version for unchanged code, the
 // standalone restore script, the per-file cap, skipped counts, link checks inside versions, needs for added pages,
 // the order of code and version checks on the revert route, the unfinished-revert marker, the offline CLI and its
 // security-log lines, the automatic backup at start, rollback, and the path lists of the plan route.
@@ -311,7 +311,7 @@ s.listen(0,'127.0.0.1',()=>fs.writeFileSync(path.join(data,'port'),String(s.addr
   const gone = new Promise((r) => hub.once('exit', (code, signal) => r({ code, signal })));
   t.after(async () => { hub.kill(); await gone; fs.rmSync(dir, { recursive: true, force: true }); });
   await until(() => fs.existsSync(path.join(data, 'port')) && fs.readFileSync(path.join(data, 'port'), 'utf8'));
-  // when Windows says it began: on a busy PC node's own clock starts seconds later, and `npm stop` would not know it
+  // the start time Windows reports: what `npm stop` compares with
   const ps = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `([DateTimeOffset](Get-CimInstance Win32_Process -Filter "ProcessId=${hub.pid}").CreationDate).ToUnixTimeMilliseconds()`], { encoding: 'utf8', windowsHide: true });
   fs.writeFileSync(path.join(data, 'hub.pid'), JSON.stringify({ pid: hub.pid, port: Number(fs.readFileSync(path.join(data, 'port'), 'utf8')), startedAt: Date.now(), processStartedAt: Number(ps.stdout.trim()) }));
   const r = await new Promise((res) => {
@@ -386,7 +386,7 @@ test('stopping does not wait for ever: the save is cancelled, and nothing it doe
   const c = h.makeDevice('control');
   for (let i = 0; i < 300; i++) write(h.project, `docs/n${i}.md`, 'n' + i);
   const closed = new Promise((r) => h.server.once('close', r));
-  const save = h.as(c, 'POST', '/api/backups', { body: {} }).catch(() => null);
+  const save = h.as(c, 'POST', '/api/backups', { body: {} }).catch((e) => { if (e.code !== 'ECONNRESET') throw e; return null; });
   await until(() => h.hub.savingNow());
   h.hub.shutdown();
   await closed;

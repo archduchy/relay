@@ -9,6 +9,7 @@
 // Only functions at the top level: api.js and this file import each other.
 import { request, authState, setCsrf, forget, toLogin, friendly, CLOCK_BEHIND } from './api.js';
 import { el, say, morphSelf, openWhole, command, toast, logo } from './util.js';
+import { fault, works } from './fault.js';
 
 let on = false;
 export const isLocked = () => on;
@@ -49,7 +50,7 @@ async function send() {
   if (on || !minutes()) return;
   sentAt = Date.now();
   tell('used');
-  try { await request('POST', '/api/screen/active', {}); } catch (e) { /* the next input tries again */ }
+  try { await request('POST', '/api/screen/active', {}); } catch (e) { fault('screen lock', e); } // the next input tries again
 }
 /** Asks the hub how this device stands now. It says "locked" once the minutes are over (api.js then calls lockScreen). */
 async function ask() {
@@ -58,7 +59,8 @@ async function ask() {
     const s = await authState({ background: document.hidden || on });
     if (!s.authenticated) { forget(); toLogin(); }
     else if (on && !s.locked) back();
-  } catch (e) { /* asked again by the timer */ }
+    works('screen lock');
+  } catch (e) { fault('screen lock', e); } // asked again by the timer
 }
 function look() {
   const now = Date.now(), quiet = now - Math.max(usedAt, sentAt), m = minutes();

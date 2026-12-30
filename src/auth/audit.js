@@ -86,15 +86,15 @@ export class AuditLog {
     try { return JSON.parse(lines[count - 1]).hash === last; } catch { return false; }
   }
 
-  /** Best effort: when it fails, the recorded end is only behind, and the next entry writes it again. */
   _writeEnd() {
     if (!this.endOk) return;
     const tmp = `${this.endFile}.${crypto.randomBytes(6).toString('hex')}.tmp`;
     try {
       fs.writeFileSync(tmp, JSON.stringify({ version: 1, count: this.count, last: this.lastHash }), { flag: 'wx', mode: 0o600, flush: true });
       fs.renameSync(tmp, this.endFile);
-    } catch {
-      try { fs.unlinkSync(tmp); } catch { /* never made */ }
+    } catch (err) {
+      console.warn(`warning: the security log's end file was not written (${err.code || err.name})`);
+      try { fs.unlinkSync(tmp); } catch (e) { if (e.code !== 'ENOENT') console.warn(`warning: a temp file of the security log was not removed (${e.code || e.name})`); }
     }
   }
 
@@ -164,7 +164,7 @@ export class AuditLog {
       try {
         fs.writeFileSync(fd, (this.cutLine ? '\n' : '') + JSON.stringify({ ...body, prev, hash }) + '\n');
         // on the disk before the end file says so: after a power cut the end may be behind the log, never ahead of it
-        try { fs.fsyncSync(fd); synced = true; } catch { /* written all the same */ }
+        try { fs.fsyncSync(fd); synced = true; } catch (err) { console.warn(`warning: a security log entry was not flushed to the disk (${err.code || err.name})`); }
       } finally { fs.closeSync(fd); }
       this.cutLine = false;
     } catch (err) {
@@ -199,6 +199,18 @@ export class AuditLog {
       let e;
       try { e = JSON.parse(line); } catch { continue; }
       if (e && e.at >= from && e.at < to && Object.hasOwn(out, e.event)) out[e.event]++;
+    }
+    return out;
+  }
+
+  /** The details of every entry of `event`, oldest first. */
+  detailsOf(event) {
+    const out = [];
+    for (const line of this._readLines()) {
+      if (!line.includes(event)) continue;
+      let e = null;
+      try { e = JSON.parse(line); } catch (err) { if (!(err instanceof SyntaxError)) throw err; } // `read` and `verify` report a broken line
+      if (e && e.event === event) out.push(e.detail);
     }
     return out;
   }

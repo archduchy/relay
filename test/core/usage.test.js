@@ -36,14 +36,14 @@ function writeHistory(root, n, content, { packaged = false } = {}) {
 
 const ORG = '0f0f0f0f-1111-4222-8333-444444444444';
 
-/** data/usage.json as the hub kept it: readings from before 2026-12-21, only ever read now. */
+/** data/usage.json: saved readings, only read. */
 function saveLive(dir, accounts) {
   const file = path.join(dir, 'usage.json');
   fs.writeFileSync(file, JSON.stringify({ version: 1, accounts }));
   return file;
 }
 
-/** Idle and working sessions the old Refresh would have asked. */
+/** Idle and working sessions: none of them is asked. */
 function usageSessions() {
   const base = stubSessions();
   return {

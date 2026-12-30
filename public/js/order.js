@@ -3,14 +3,15 @@ import { needOf, asksYou, stopOf } from './row-bits.js';
 import { familyCards } from './family.js';
 import { marksOf, nameOf } from './marks.js';
 import { menu, sheet } from './marks-menu.js';
+import { noStore } from './fault.js';
 
 const $ = (id) => document.getElementById(id);
 export const SORTS = [['needs', 'Needs you first'], ['last', 'Last activity'], ['full', 'Fullest context'], ['wait', 'Longest wait'], ['old', 'Oldest']];
 export const VIEWS = [['accounts', 'Accounts'], ['projects', 'Projects'], ['families', 'Families']];
 const MAX = 8, LEN = 40;
 const known = (list, v) => (list.some(([k]) => k === v) ? v : list[0][0]);
-const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
-const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* this page only */ } };
+const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { noStore(e); return null; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { noStore(e); } };
 const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 // show: the cards whose hidden sessions are in view just now (this page only)
 export const O = { sort: known(SORTS, load('hub-sort')), view: known(VIEWS, load('hub-view')), show: new Set(), folded: new Set(), saved: [] };

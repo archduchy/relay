@@ -303,6 +303,7 @@ test('doc: a link, a junction on the way, a hard link and a folder of that name 
     fs.symlinkSync(path.join(real, 'HANDOFF.md'), path.join(other, 'HANDOFF.md'), 'file');
     assert.equal(await readDoc(other, 'HANDOFF.md'), null);
   } catch (err) {
-    if (err.code !== 'EPERM') throw err; // this account may not make file links; the junction above is the case that can happen
+    if (err.code !== 'EPERM') throw err;
+    t.diagnostic('no right to make file links: the file-link case is not checked');
   }
 });

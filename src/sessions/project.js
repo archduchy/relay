@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { lookAt } from './ended.js';
 import { readTail, parseLines, UUID_RE } from './transcript.js';
+import { orNull, warnUnlessMissing } from '../warn.js';
 
 const KEEP = 4000;
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -31,7 +32,8 @@ export async function historyOf(id, file) {
   try {
     const st = await fs.stat(file);
     return { id, file, dir: path.basename(path.dirname(file)), mtimeMs: st.mtimeMs };
-  } catch {
+  } catch (err) {
+    warnUnlessMissing('a session history was not read', err);
     return null;
   }
 }
@@ -43,6 +45,7 @@ async function agentFiles(root, from) {
   async function walk(dir, depth) {
     let entries;
     try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch (err) {
+      warnUnlessMissing('a folder of agent histories was not read', err);
       if (err.code !== 'ENOENT') whole = false;
       return;
     }
@@ -51,7 +54,7 @@ async function agentFiles(root, from) {
       const at = path.join(dir, e.name);
       if (e.isDirectory() && depth < AGENT_DEPTH) await walk(at, depth + 1);
       else if (e.isFile() && e.name.endsWith('.jsonl')) {
-        const st = await fs.stat(at).catch(() => null);
+        const st = await fs.stat(at).catch(orNull('an agent history was not read'));
         if (!st) whole = false;
         else if (st.mtimeMs >= from) found.push(at);
       }
@@ -65,7 +68,7 @@ async function agentFiles(root, from) {
 async function reachingBack(file, from, budget) {
   for (const step of EDIT_STEPS) {
     if (budget.bytes <= 0) return null;
-    const tail = await readTail(file, step);
+    const tail = await readTail(file, step).catch(orNull('a session history was not read'));
     if (!tail) return null;
     budget.bytes -= Math.min(step, tail.size);
     const entries = parseLines(tail.text);

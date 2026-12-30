@@ -5,6 +5,7 @@ import { accentRow } from './accent.js';
 import { deskCard } from './desk-set.js';
 import { aloudRow } from './aloud.js';
 import { stuckRows } from './stuck.js';
+import { fault, works, noStore } from './fault.js';
 
 export function el(tag, opts = {}, ...kids) {
   const n = document.createElement(tag);
@@ -19,6 +20,9 @@ export function el(tag, opts = {}, ...kids) {
   return n;
 }
 
+// writes that touch the node only when the value changes: a re-read that brings the same figures leaves the page as
+// it is (every view re-reads after a change)
+/** Text of which a part is left out where there is little room (.w: css/app.css). */
 export function setWide(n, text, part) {
   if (n.textContent === text) return;
   const i = part ? text.indexOf(part) : -1;
@@ -59,8 +63,7 @@ export function sameNodes(parent, nodes, live = '') {
 // did not change is rebuilt (keeps focus, scroll and open panels).
 export function reconcile(parent, items, keyOf, make, update) {
   const existing = new Map();
-  // what is gone leaves first: removed last, it pushed the ones after it into being re-inserted, and a moved node loses
-  // the focus of the field being typed in
+  // what is gone leaves first: a moved node loses the focus of the field being typed in
   const keep = new Set(items.map((it) => String(keyOf(it))));
   for (const c of Array.from(parent.children)) if (keep.has(c.dataset.key)) existing.set(c.dataset.key, c); else c.remove();
   items.forEach((it, i) => {
@@ -230,7 +233,7 @@ function cleanSettings(o) {
   };
 }
 function readSettings() {
-  try { return cleanSettings(JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch (e) { return cleanSettings({}); }
+  try { return cleanSettings(JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch (e) { noStore(e); return cleanSettings({}); }
 }
 let SET = HAS_DOC ? readSettings() : cleanSettings({});
 const setListeners = new Set();
@@ -247,7 +250,7 @@ function applySettings() {
 function tellSettings(k) { for (const f of setListeners) { try { f(SET, k); } catch (e) { fail('settings', e); } } }
 export function saveSetting(k, v) {
   SET = cleanSettings(Object.assign({}, SET, { [k]: v }));
-  try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) { /* private mode: this page only */ }
+  try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) { noStore(e); toast('Settings cannot be saved in this browser.', 'error'); }
   applySettings();
   tellSettings(k);
   return SET;
@@ -505,6 +508,16 @@ export function setMeter(fill, pct) {
   if (old != null && Math.abs(old - w) > 0.05) run('meter', fill, [{ width: old + '%' }, { width: w + '%' }], { duration: T.warp, still: true });
 }
 
+// ---------- lists: what each piece does when a list changes (95-motion.js plan(), cut down) ----------
+// still: same key, same box; slide: same key, about the same size, at most TRAVEL px away; warp: same key, other
+// size or farther (the outline goes from the old box, pulled next to the new one, into the new one; the old spot of
+// a far trip squeezes away); enter: new key, opens out of a flat bar at its top; leave: an old key with nothing
+// taking it is a plain box in its colour behind the page that merges into the new piece it overlaps, or squeezes
+// shut towards the nearest new piece, gone in the first 45 % of the time. At most 16 moving pieces, 4 squeezes.
+// o.quiet (a refresh nobody asked for):
+// only a key that was not in the list before opens, only a key that is gone from it closes, and a piece that stays
+// never slides or warps (it takes its new place and size at once); a part that changes size in place (o.sub) still
+// stretches, since that is the value itself changing.
 const sameSize = (a, b) => Math.abs(a.width - b.width) <= Math.max(3, 0.04 * a.width) && Math.abs(a.height - b.height) <= Math.max(3, 0.04 * a.height);
 const near = (a, b) => Math.abs(a.left - b.left) < 1.5 && Math.abs(a.top - b.top) < 1.5 && Math.abs(a.width - b.width) < 1.5 && Math.abs(a.height - b.height) < 1.5;
 const centre = (r) => [r.left + r.width / 2, r.top + Math.min(r.height, 400) / 2];
@@ -598,6 +611,21 @@ function leave(od, to) {
   if (!run('leave', s, fr, { duration: T.warp, exit: true, onEnd: () => s.remove() })) s.remove();
 }
 
+// ---------- screen changes: a tab (view) or Settings changes in place (95-motion.js morphScreen, cut down) ----------
+// Overarch's rules kept here: one clock (every shape of a change starts in the same frame, one curve EASE, one
+// duration T.warp); outlines go straight in time; pieces are grouped (a row of tiles is one group, at most MAXG) and
+// paired in reading order; a group with a counterpart within TRAVEL px morphs into its new shape, both ways at once
+// (sideways as well as up and down); a group with none splits out of the near edge of its nearest neighbour
+// (edgeLine); an old group nothing took, or one farther than TRAVEL, closes into the near edge of its nearest new
+// neighbour where it stands. Old content never vanishes at frame 0: the old screen is laid once more under the page
+// (#m-screen, fixed, inert, ids stripped) and each old piece is cut on the same clock (a morphing group shows its old
+// content below a line that runs down its outline, the new content above it, so the two never overlap). New panels
+// are drawn by shapes in their own look under the old content of their own group only; every later shape and every
+// real piece is drawn over it, so old text is never drawn over a new panel. At the end the real pieces take over in
+// the frame the shapes go: same box, same fill, same shadow (no edge moves, no brightness changes).
+// Left out (see docs/style-guide.md): Overarch's canvas shells (a shape here is a clipped fill under a drop-shadow),
+// interrupting from the drawn shapes (a new change or a re-render mid-change ends the running one at rest first),
+// the Loading hold and the union-shell hand-over.
 const MAXG = 8, BUD = 0.65, NS = 16;
 const clampv = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const unionOf = (rs) => { let l = 1e9, t = 1e9, r = -1e9, b = -1e9; for (const q of rs) { l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.left + q.width); b = Math.max(b, q.top + q.height); } return { left: l, top: t, width: Math.max(0, r - l), height: Math.max(0, b - t) }; };
@@ -724,6 +752,9 @@ function cutFrames(S0, E, o = {}) {
     if (o.side === 'above') bot = Math.min(bot, yL); else if (o.side === 'below') top = Math.max(top, yL);
     if (bot < top) bot = top;
     const ox = E.left + dx, oy = E.top + dy;
+    // new content's outer glow and shadows (a primary button's glow, a pill's drop) reach past its outline: over the
+    // last quarter the clip opens by up to OPEN px, so they grow in with the outline instead of appearing in one
+    // step at the hand-over
     const g = o.open && t > OPEN_AT ? (OPEN * (t - OPEN_AT)) / (1 - OPEN_AT) : 0;
     // (never past the cut line: the old content is still drawn on its other side)
     const gt = o.side === 'below' ? 0 : g, gb = o.side === 'above' ? 0 : g;
@@ -762,14 +793,15 @@ function dropOf(bs) {
   // (a ring is no drop-shadow: it is drawn on the shape's moving outline by ringFrames)
   return shadowParts(bs).filter((p) => !p.inset && !isRing(p)).map((p) => `drop-shadow(${p.x}px ${p.y}px ${+(p.blur / 2).toFixed(1)}px ${p.c})`).join(' ');
 }
+// the panel's hairlines: box-shadow rings with no blur and no offset (the 1 px rim of every card, the blue ring of
+// "This device", the red one of the lock card), bottom one first. A drop-shadow cannot draw them.
 const ringsOf = (bs) => shadowParts(bs).filter(isRing).reverse();
 // the outer soft shadows, and the inset shadows that are not rings (a glass control's top highlight and bottom glow)
 const dropsOf = (bs) => shadowParts(bs).filter((p) => !p.inset && !isRing(p));
 const insetsOf = (bs) => shadowParts(bs).filter((p) => p.inset && !isRing(p)).map((p) => `inset ${p.x}px ${p.y}px ${p.blur}px ${p.spread}px ${p.c}`).join(', ');
 // a rounded outline as polygon points, always the same number (Chromium steps between path() shapes instead of
 // gliding, which left the ring half a sample ahead of its fill; polygons with equal point counts glide)
-// (12 a corner: with 6 the polygon lay up to 0.12 px inside a card's curve and its ring's corner pixels lost their soft
-// edge, then got it back at the hand-over)
+// (12 points a corner: fewer cut into the ring)
 const RSEG = 12;
 const rrPts = (l, t, w0, h0, r0) => {
   const w = Math.max(0, w0), h = Math.max(0, h0), r = Math.max(0, Math.min(r0, w / 2, h / 2)), out = [];
@@ -1103,8 +1135,7 @@ function morphScreen_(old, main, extras = []) {
   // the new screen re-laid while it changes (data arriving): end at rest rather than draw shapes in the wrong place
   s.mo = new MutationObserver(() => requestAnimationFrame(() => {
     if (SCR !== s) return;
-    // (a riding piece is moved by the change's own translate run: that is taken off, it is no re-layout; a harmless
-    // write elsewhere, a poll putting back the same text, used to end Devices -> Board at 170-250 ms)
+    // (a riding piece is moved by the change's own translate run: that is taken off, it is no re-layout)
     for (const p of news) { const r = laidBox(p.el, p.z); if (!p.el.isConnected || Math.abs(r.left - p.r.left) > 1 || Math.abs(r.top - p.r.top) > 1 || Math.abs(r.width - p.r.width) > 1 || Math.abs(r.height - p.r.height) > 1) { s.dbg.settledBy = p.el.tagName + '.' + p.el.className + ' ' + p.el.isConnected + ' ' + JSON.stringify([p.r, r]); settleScreen(); return; } }
   }));
   s.mo.observe(main, { childList: true, subtree: true, characterData: true });
@@ -1164,6 +1195,7 @@ const ovl = (a0, b0, a = shrink(a0), b = shrink(b0)) => (a && b && a.width > 0 &
 // the part of a drawn clip d that lies on its piece's own box E, where it rides now
 const inked = (d, E) => { const l = Math.max(d.left, E.left + d.tx), t = Math.max(d.top, E.top + d.ty); return { left: l, top: t, width: Math.max(0, Math.min(d.left + d.width, E.left + d.tx + E.width) - l), height: Math.max(0, Math.min(d.top + d.height, E.top + d.ty + E.height) - t) }; };
 const outside = (d, R) => Math.max(0, R.left - d.left, d.left + d.width - R.left - R.width, R.top - d.top, d.top + d.height - R.top - R.height);
+// which views' parts are drawn now; right is one <main>, the current view's, and no part of any other view
 function viewsShown() {
   const cur = currentView();
   const live = (n) => !n.closest('#m-screen') && getComputedStyle(n).display !== 'none';
@@ -1230,8 +1262,7 @@ async function motionTest() {
           rec.offClock = 0;
           for (const c of ['lens', 'gear', 'gear-c']) for (const r of chans.get(c) || []) if (r.a && r.a.playState === 'running' && Math.abs(r.a.startTime - a0.startTime) > 0.5) { rec.offClock++; rec.offClockAt = c + ' ' + (r.a.startTime - a0.startTime).toFixed(1) + ' ms'; }
         }
-        // a write that moves nothing (a poll putting back the same text) must not end the change: Devices -> Board
-        // ended at 170-250 ms when the prompts poll came mid-change and a riding card's own translate read as a re-layout
+        // a write that moves nothing (a poll putting back the same text) must not end the change
         if (rec.frames === 6) { const h = viewMain() && viewMain().querySelector('h1'); if (h) h.textContent = h.textContent; }
         const D = s.items.map((it) => ({ it, d: drawnOf(it) }));
         let oo = 0, to = 0;
@@ -1261,7 +1292,7 @@ async function motionTest() {
             if (!e.d) continue;
             if (e.it.kind === 'shape' && it.kind === 'old' && e.it.zs < it.group) oo += ovl(d, e.d);
             // (its text, not its clip: over the last quarter the clip opens past the piece, for a glow, and the text of a
-            // piece never lies outside its own box; the clip alone read as 5000 px2 over the 3 px left of the old tiles)
+            // piece never lies outside its own box)
             if (e.it.kind === 'new' && e.it.text) { const v = ovl(d, inked(e.d, e.it.E)); to += v; if (v > (rec._tw || 0)) { rec._tw = v; rec.textAt = { old: it.n.tagName + '.' + it.n.className, oldSide: it.side || null, od: d, nw: e.it.n.tagName + '.' + e.it.n.className, side: e.it.side, nd: e.d, p: +(e.it.a.effect.getComputedTiming().progress || 0).toFixed(3) }; } }
           }
         }
@@ -1279,8 +1310,7 @@ async function motionTest() {
         if (it.kind === 'shape' && it.el && it.el.isConnected) {
           const r = it.el.getBoundingClientRect();
           rec.handoverPx = Math.max(rec.handoverPx, Math.abs(d.left - r.left), Math.abs(d.top - r.top), Math.abs(d.left + d.width - r.right), Math.abs(d.top + d.height - r.bottom));
-          // and exactly on the device pixels the real panel is painted on (a clip has no snapping of its own: ending on
-          // the fractional box drew the last frame half a pixel off and soft, and the real panel came in one pixel crisper)
+          // and exactly on the device pixels the real panel is painted on (a clip does not snap by itself)
           const q = snapR(r);
           rec.snapPx = Math.max(rec.snapPx || 0, Math.abs(d.left - q.left), Math.abs(d.top - q.top), Math.abs(d.left + d.width - q.left - q.width), Math.abs(d.top + d.height - q.top - q.height));
           if (dl) rec.lastFramePx = Math.max(rec.lastFramePx || 0, Math.abs(dl.left - r.left), Math.abs(dl.top - r.top), Math.abs(dl.left + dl.width - r.right), Math.abs(dl.top + dl.height - r.bottom));
@@ -1305,6 +1335,9 @@ async function motionTest() {
           if (dl) rec.lastFramePx = Math.max(rec.lastFramePx || 0, Math.abs(it.E.left + dl.tx - r.left), Math.abs(it.E.top + dl.ty - r.top));
         }
       }
+      // after the hand-over:
+      // each panel keeps the look it took over with in the next frames, no CSS transition runs, and the views'
+      // re-reads touch nothing that does not change (no list rebuilt the same, no button disabled and back)
       rec.unheld = (s.dbg && s.dbg.unheld) || 0;
       const panels = s.items.filter((it) => it.kind === 'shape' && it.el && it.el.isConnected).map((it) => it.el);
       const lookStr = (q) => { const c = getComputedStyle(q); return [c.backgroundColor, c.backgroundImage, c.backdropFilter, c.boxShadow, c.opacity].join(' | '); };
@@ -1436,7 +1469,7 @@ if (HAS_DOC) {
 
 // ---------- theme: dark by default, light on request, remembered on this device ----------
 const THEME_KEY = 'hub-theme';
-function storedTheme() { try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; } }
+function storedTheme() { try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (e) { noStore(e); return 'dark'; } }
 function applyTheme(t) {
   document.documentElement.classList.toggle('light', t === 'light');
 }
@@ -1444,7 +1477,7 @@ export const theme = () => (HAS_DOC && document.documentElement.classList.contai
 export function setTheme(next) {
   if (next !== 'light' && next !== 'dark') return;
   const was = theme();
-  try { localStorage.setItem(THEME_KEY, next); } catch (err) { /* private mode: this page only */ }
+  try { localStorage.setItem(THEME_KEY, next); } catch (err) { noStore(err); toast('The theme cannot be saved in this browser.', 'error'); }
   applyTheme(next);
   if (was === next) return;
   tellSettings('theme');
@@ -1743,19 +1776,23 @@ function bridge(name, ...args) {
   const api = window.pywebview && window.pywebview.api;
   const f = api && api[name];
   if (typeof f !== 'function') return Promise.resolve(null);
-  try { return Promise.resolve(f.apply(api, args)).catch(() => null); } catch (e) { return Promise.resolve(null); }
+  const none = (e) => { fault('window: ' + name, e); return null; };
+  try { return Promise.resolve(f.apply(api, args)).catch(none); } catch (e) { return Promise.resolve(none(e)); }
 }
 let chromeOn = false;
+// The window's chrome is remembered for this window only (sessionStorage), so the next page of the hub draws its title
+// bar before its first paint instead of after the bridge is ready, and the content never shifts down under it. The bridge
+// still confirms it on pywebviewready; the buttons do nothing until it is there.
 const WIN = 'hub-win';
-function winMemo() { try { return JSON.parse(sessionStorage.getItem(WIN) || 'null'); } catch (e) { return null; } }
-function setWinMemo(s) { try { sessionStorage.setItem(WIN, JSON.stringify({ fs: !!(s && s.fullscreen), max: !!(s && s.max) })); } catch (e) { /* none */ } }
+function winMemo() { try { return JSON.parse(sessionStorage.getItem(WIN) || 'null'); } catch (e) { noStore(e); return null; } }
+function setWinMemo(s) { try { sessionStorage.setItem(WIN, JSON.stringify({ fs: !!(s && s.fullscreen), max: !!(s && s.max) })); } catch (e) { noStore(e); } }
 async function initChrome() {
   // only in the desktop window's own top frame
   if (!window.pywebview || window.top !== window) return;
   const s = await bridge('win_state');
   if (s && s.chrome === false) {
     // drawn from the memo but this window has none: forget it and draw the page plain
-    if (chromeOn) { try { sessionStorage.removeItem(WIN); } catch (e) { /* none */ } location.reload(); }
+    if (chromeOn) { try { sessionStorage.removeItem(WIN); } catch (e) { noStore(e); } location.reload(); }
     return;
   }
   setWinMemo(s);
@@ -1856,7 +1893,7 @@ async function toggleFs() {
   fsWant = !document.body.classList.contains('fs');
   fsPend = performance.now();
   const doneP = new Promise((r) => { fsDone = r; });
-  try { await api.win_fullscreen(); } catch (e) { fsPend = 0; return; }
+  try { await api.win_fullscreen(); } catch (e) { fsPend = 0; console.error('window: win_fullscreen:', e); toast('Full screen did not work.', 'error'); return; }
   await Promise.race([doneP, new Promise((r) => setTimeout(r, 800))]);
   fsPend = 0;
   refreshFs();
@@ -1939,15 +1976,16 @@ export async function copyText(text, what = 'Copied') {
 
 // ---------- a soft chime (80-extras.js focus timer beep: 660, 880, 660 Hz) ----------
 let AC = null;
+const noSound = (e) => { if (fault('chime', e)) toast('The chime could not play on this PC.', 'warn'); };
 export function chime() {
   try {
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
     AC = AC || new C();
     // no sound is allowed before the first click: a chime that could not sound then is dropped, not kept for that click
-    if (AC.state !== 'running') { const asked = Date.now(); AC.resume().then(() => { if (AC.state === 'running' && Date.now() - asked < 1000) ring(); }, () => {}); return; }
+    if (AC.state !== 'running') { const asked = Date.now(); AC.resume().then(() => { if (AC.state === 'running' && Date.now() - asked < 1000) ring(); }).catch(noSound); return; }
     ring();
-  } catch (e) { /* no sound on this device */ }
+  } catch (e) { noSound(e); }
 }
 function ring() {
   try {
@@ -1963,7 +2001,8 @@ function ring() {
       o.start(at);
       o.stop(at + 0.17);
     });
-  } catch (e) { /* no sound on this device */ }
+    works('chime');
+  } catch (e) { noSound(e); }
 }
 
 // ---------- keyboard commands (00-core.js command / evKeys) ----------
@@ -1994,9 +2033,8 @@ export function command(c) {
 // view, only while that view shows (the tabs as views, below). A command's `view` works the same way.
 export function paletteSource(fn, view = null) { SOURCES.push({ fn, view }); }
 const inView = (v) => !v || v === currentView();
-const cmdOk = (c) => { try { return inView(c.view) && (!c.when || c.when()); } catch (e) { return false; } };
-// a command of a page acts on that page: Settings, lying over it, closes first (Ctrl+K and Alt+1-5 did nothing you
-// could see), and from another tab its own tab opens first
+const cmdOk = (c) => { try { return inView(c.view) && (!c.when || c.when()); } catch (e) { fault('command', e); return false; } };
+// a command of a page acts on that page: Settings, lying over it, closes first, and from another tab its own tab opens first
 function runCmd(c) {
   if (!c.view) return void c.run();
   if (c.view !== currentView() && currentView()) { goView(VPATH[c.view]); if (currentView() !== c.view) return; } else if (settingsOpen()) closeSettings(false);
@@ -2033,7 +2071,7 @@ export function openPalette() {
     ...SOURCES.filter((x) => !inView(x.view) && viewReady(x.view)).flatMap(rows),
   ];
   const rows = ({ fn: f, view }) => { try { return (f() || []).map((x) => ({ ...x, view })); } catch (e) { fail('palette', e); return []; } };
-  const whenOk = (c) => { try { return !c.when || c.when(); } catch (e) { return false; } };
+  const whenOk = (c) => { try { return !c.when || c.when(); } catch (e) { fault('command', e); return false; } };
   const paint = () => {
     const words = inp.value.toLowerCase().split(/\s+/).filter(Boolean);
     items = all().filter((x) => words.every((w) => String(x.title).toLowerCase().includes(w))).slice(0, 40);
@@ -2064,7 +2102,7 @@ export function openPalette() {
   list.addEventListener('click', (e) => { const it = e.target.closest('.pal-i'); if (it) choose(+it.dataset.i); });
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(); });
   dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) finish(); });
-  // closed from outside (Back, a tab change: showView): left in the page it kept the palette from ever opening again
+  // closed from outside (Back, a tab change: showView): finish here too
   dlg.addEventListener('close', finish);
   document.body.appendChild(dlg);
   paint();
@@ -2236,6 +2274,12 @@ export function closeSettings(focus = true, morph = true) {
   tint(sc0);
   onClock(sc0, 'lens', 'gear');
 }
+// the gear's lit colour changes on the screen change's own clock and ends with it (a CSS transition of its own could
+// still be running when a change ends early, after the hand-over): the class flips with transitions held off, and a
+// run from the old colours to the new ones starts with the change's runs; without a change it is a plain short run
+// the runs a screen change sets off beside it (the tab lens, a page's own lenses placed again, the gear's quarter turn)
+// start before the change is built: they are moved onto its clock, so they land on the frame it hands over and not
+// a frame or two after
 export function onClock(s, ...cs) {
   const a0 = s && SCR === s ? s.items.find((it) => it.a) : null;
   if (!a0) return;
@@ -2293,7 +2337,7 @@ function mountGear() {
 
 // ---------- the page tabs (bible_page.html .tabs 60-68, 469-476): the lens sits under the page you are on and glides
 // to the one you press before that page opens; while Settings is open no tab is lit ----------
-function tabsLens() {
+export function tabsLens() {
   const nav = document.getElementById('tabs');
   const lens = nav && nav.querySelector('.lens');
   if (!lens) return;
@@ -2318,18 +2362,15 @@ function trackHeader() {
   window.addEventListener('resize', set);
   set();
 }
-// page changes (app.css @view-transition): the top bar and the lens carry their names only while one runs
-if (HAS_DOC) {
-  const root = document.documentElement;
-  window.addEventListener('pageswap', (e) => { if (e.viewTransition) root.classList.add('vt'); });
-  window.addEventListener('pagereveal', (e) => {
-    if (!e.viewTransition) return;
-    root.classList.add('vt');
-    const done = () => root.classList.remove('vt');
-    // a change the browser skips or aborts rejects `finished`; that is not an error here
-    e.viewTransition.finished.then(done, done);
-  });
-}
+// ---------- the four tabs as views of one document ----------
+// Usage is the first tab and where the app opens; the order below is the tabs' order.
+// Each tab is still its own page: /usage.html, /, /devices.html and /audit.html each load and work on their own. Once a
+// page is idle it fetches the other three pages from the hub (same origin, signed in; a redirect to the sign-in page is refused),
+// adds their parts to this document marked with data-view (app.css shows only the current view's), and runs their
+// scripts, which do their own sign-in check and load their data in the background. A tab click then only swaps which
+// view shows, puts the new address in the history and tells that view to refresh (onView), so its data is fresh
+// right after the switch. Nothing replays an entrance; the tab lens glides as before. A view that is not ready yet
+// (or failed to load) is still a normal page change.
 const VIEWS = { '/usage.html': 'usage', '/': 'board', '/index.html': 'board', '/devices.html': 'devices', '/audit.html': 'audit' };
 const VPATH = { usage: '/usage.html', board: '/', devices: '/devices.html', audit: '/audit.html' };
 const VSCRIPT = { usage: '/js/usage.js', board: '/js/board.js', devices: '/js/devices.js', audit: '/js/audit.js' };
@@ -2341,6 +2382,8 @@ const VPARTS = 'main.shell, a.skip, section.panel, footer.explore, dialog';
 export function currentView() { return (HAS_DOC && document.documentElement.dataset.view) || null; }
 export const viewOf = (path) => VIEWS[path] || null;
 const viewReady = (v) => !!(VS.get(v) && VS.get(v).state === 'ready');
+// A view loaded ahead is ready once its page script has drawn its first data (the script says so: viewDrawn), not
+// when the script has only started.
 const DRAWN = new Map();
 function drawnP(v) {
   let d = DRAWN.get(v);

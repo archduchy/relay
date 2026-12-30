@@ -2,7 +2,7 @@
 
 Why: the owner wants no Microsoft Edge in any app, and WebView2 is Edge's engine. pywebview goes; Python stays the app.
 Pattern to copy: Checkpoint (`marquee/window.py`, `tests/window_check.py`). State of the whole job: `work/shell/HANDOFF.md`.
-The window's own checks: `work/shell/tests/shell_check.py` (parts `plain talk signout guard killed ways local`). After a change there: `sh work/shell/sync.sh` copies it everywhere.
+The window's own checks: `check/shell_check.py` (parts `plain talk signout guard killed ways local front through`). After a change there: `sh work/shell/sync.sh` copies it everywhere.
 
 | File | What it is |
 |---|---|
@@ -147,5 +147,5 @@ given back by the page an added word stays marked until the next word is typed; 
 **Checks**: `python check/parts_check.py [part...]`, under the lock, about ten minutes for all. In a hidden window the clipboard, icon, hotkey and drag
 are stand-ins: `self.shell.do("stand", what="menu" | "click" | "pick" | "press" | "state", ...)`. `check_parts` (a dict) and
 `check_full_screen` change what a check starts with; both count in hidden windows only.
-`python check/shell_check.py [part...]` is the check of the window itself (the same as `work/shell/tests/shell_check.py`) with this
+`python check/shell_check.py [part...]` is the check of the window itself (the same as `check/shell_check.py`) with this
 folder's `shell/app`: run both after any change in `shell/`. Each makes a copy of the shared program out of links and removes it.

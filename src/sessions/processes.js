@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { warnOnce } from '../warn.js';
 
 // One PowerShell call, no window. The command line never leaves PowerShell:
 // only the four named arguments are extracted there and printed as JSON. A query that fails prints nothing and exits 1:
@@ -136,8 +137,8 @@ export function normalizeProcs(rows) {
   return out;
 }
 
-// Starting a program blocks the thread that starts it (measured here: 1-4 s on a busy PC), and on the main
-// thread that froze every page. So a small worker starts it; one worker lives as long as the hub and never keeps it alive.
+// Starting a program blocks the thread that starts it , and on the main
+// thread that would hold up every page. So a small worker starts it; one worker lives as long as the hub and never keeps it alive.
 const WORKER_TAG = 'hub-process-lister';
 let worker = null;
 const waiting = new Map(); // 'list' | 'table' -> { resolve, reject, timer } of the one read of that kind in flight
@@ -231,7 +232,7 @@ export function createProcessLister(fetchProcs, ttlMs = TTL_MS, clock = Date.now
     inflight = Promise.resolve()
       .then(fetchProcs)
       .then((v) => { value = Array.isArray(v) ? v : []; at = goodAt = clock(); failing = false; })
-      .catch(() => { at = clock(); failing = true; })
+      .catch((err) => { at = clock(); failing = true; warnOnce('the list of running sessions was not read', err); })
       .finally(() => { inflight = null; tried = true; });
     return inflight;
   };

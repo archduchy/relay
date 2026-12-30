@@ -248,7 +248,7 @@ test('long-poll times out pending, too many waiters refused, close wakes waiters
   assert.equal(s.ask(perm()), null);
 });
 
-// ---------------------------------------------------------------- security fixes (2026-12-20 review)
+// ---------------------------------------------------------------- security rules
 
 test('a masked prompt cannot be allowed (409 masked); deny and release still work', () => {
   const { s } = store();

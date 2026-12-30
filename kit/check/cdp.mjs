@@ -34,5 +34,5 @@ export async function browser() {
     };
     return p;
   }
-  return { page, async close() { try { await Promise.race([send('Browser.close'), sleep(3000)]); } catch {} await sleep(600); if (proc.exitCode === null) proc.kill(); await sleep(800); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 400 }); } catch {} } };
+  return { page, async close() { await Promise.race([send('Browser.close').catch((e) => console.log('browser: ' + e.message)), sleep(3000)]); await sleep(600); if (proc.exitCode === null) proc.kill(); await sleep(800); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 400 }); } catch (e) { console.log('FAIL  the browser\'s temporary folder is left: ' + e.code); process.exitCode = 1; } } };
 }
