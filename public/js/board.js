@@ -16,6 +16,7 @@ import { waitsLine, NONE } from './family.js';
 import { initWork, showWork, stopNote } from './panel-work.js';
 import { initRoom, resetRoom, roomWords } from './panel-room.js';
 import { initPanelBits, showSteps, showFull, renderQuick, takeBtn, taken } from './panel-bits.js';
+import { passOnBtn, initPassOn } from './pass-on.js';
 import { readDrafts, startDrafts, keepDrafts, draftsText } from './drafts.js';
 import { marksOf, initMarks, layMarks, nameOf, isDue, isHidden, markEls, drawMarks, showMarks } from './marks.js';
 import { initMenu, sessionMenu, checkDue, notesList } from './marks-menu.js';
@@ -495,7 +496,7 @@ function renderOutbox(box, items, emptyText, key) {
           'data-status': st, 'aria-current': i === cur ? 'step' : null,
         }, i < cur || (i === cur && st === 'delivered') ? icon('check') : null, st[0].toUpperCase() + st.slice(1)))),
         waitText(it) ? el('p', { class: 'out-detail out-wait', text: waitText(it) }) : null,
-        it.detail ? el('p', { class: 'out-detail', text: String(it.detail) }) : null, takeBtn(it)));
+        it.detail ? el('p', { class: 'out-detail', text: String(it.detail) }) : null, takeBtn(it), passOnBtn(it)));
     }
   }, { quiet: true });
 }
@@ -975,6 +976,7 @@ async function tick() {
   initLink({ S, onBoard, openPanel, closePanel });
   initUsageAlert();
   initPanelBits({ S, send, syncSend, loadOutbox, loadChat, updateCount, keepDrafts: keepAll });
+  initPassOn({ S, loadOutbox });
   initWork({ S, openPanel });
   initPast({ S, onBoard, openPanel, shown: () => { renderHeader(); placeSeg(); } });
   projectCommands(S, openProject);
@@ -996,7 +998,7 @@ async function tick() {
     Object.assign(S, { canSend: e.detail.canSend, canControl: e.detail.canControl });
     if (!S.canSend) { setSelecting(false); closeQueue(); }
     if (!S.canControl && $('new-dialog').open) closeDialog($('new-dialog'));
-    S.sig.pout = S.sig.cout = null; // (which ones can be taken back)
+    S.sig.pout = S.sig.cout = null; // (which ones can be taken back or passed on)
     syncSend();
     drawSide();
     setRole();

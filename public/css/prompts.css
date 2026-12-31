@@ -129,6 +129,7 @@
 .ask-done-a{display:flex;gap:7px;font-size:13.5px;color:var(--ink);white-space:pre-wrap}
 .ask-done-a .ic{margin-top:3px;color:var(--okfg)}
 .ask-done-a span{min-width:0}
+.ask-done > .btn{margin-top:6px}
 
 /* the number of open questions in the Board tab */
 .tab-n{margin-left:6px}

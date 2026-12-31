@@ -1,8 +1,9 @@
-import { isoDay, el, svg, setText, setHidden, setAttr, setProp, toast, copyText, ago, ICONS } from './util.js';
-import { NEED, needOf, asksYou } from './row-bits.js';
+import { isoDay, el, svg, setText, setHidden, setProp, toast, copyText, ago, ICONS } from './util.js';
+import { asksYou } from './row-bits.js';
 import { nameOf, marksOf } from './marks.js';
 import { menu, sheet, local } from './marks-menu.js';
 import { timeField } from './pick-time.js';
+import { sessionPicker } from './pick-session.js';
 import { isQuiet } from './quiet.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,9 +20,10 @@ export function at12(ms, now = Date.now()) {
   return days === 1 ? 'tomorrow at ' + time : days === -1 ? 'yesterday at ' + time : isoDay(ms) + ' ' + time;
 }
 const short = (t, n = 60) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
-function until(when) {
+/** "until 4:30 PM"; idle: how the session is called that has to be idle. */
+export function until(when, idle = 'this session') {
   if (when.at !== undefined) return 'until ' + at12(when.at);
-  if (when.after === undefined) return 'until this session is idle';
+  if (when.after === undefined) return 'until ' + idle + ' is idle';
   const s = B && B.S.byId.get(when.after);
   return 'until ' + (s ? '"' + short(nameOf(s)) + '"' : 'another session') + ' is done';
 }
@@ -101,35 +103,15 @@ function timeSheet(id) {
 }
 const forWhom = (id) => 'To: ' + nameOf(B.S.byId.get(id) || { id });
 
-const WORD = { working: 'Working', needs_you: 'Needs you', stuck: 'Stuck', near_full: 'Near full' };
 const busy = (s) => (asksYou(s) || s.flag === 'stuck' ? 1 : s.flag === 'working' ? 0 : 2);
-/** The list is the one of the moment it was opened: no poll moves what is being read. */
 function afterSheet(id) {
   const all = B.S.all.filter((s) => s.id !== id).sort((a, b) => busy(a) - busy(b) || nameOf(a).localeCompare(nameOf(b)));
-  let to = null, alone = false;
-  const q = el('input', { type: 'text', 'aria-label': 'Search sessions', placeholder: 'Search sessions', autocomplete: 'off', spellcheck: 'false', maxlength: 200 });
-  const none = el('p', { class: 'note', text: 'No session matches.', hidden: true });
-  const rows = all.map((s) => {
-    const words = (nameOf(s) + ' ' + (s.title || '') + ' ' + (s.project || s.cwd || '') + ' ' + (s.accountLabel || '')).toLowerCase(), need = needOf(s);
-    const b = el('button', { class: 'note-i', type: 'button', 'aria-pressed': 'false', on: { click: () => { alone = false; choose(s.id); } } },
-      el('span', { class: 'note-h' }, el('b', { text: nameOf(s) }), el('span', { class: 'badge', text: need ? NEED[need][1] : WORD[s.flag] || 'Idle' })),
-      el('span', { class: 'note-t', text: [s.accountLabel, s.project || s.cwd].filter(Boolean).join(' · ') }));
-    return { id: s.id, words, b, li: el('li', {}, b) };
-  });
-  const choose = (v) => { to = v; for (const r of rows) setAttr(r.b, 'aria-pressed', r.id === v); };
-  const shown = () => rows.filter((r) => !r.li.hidden);
-  q.addEventListener('input', () => {
-    const w = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-    for (const r of rows) setHidden(r.li, !w.every((x) => r.words.includes(x)));
-    setHidden(none, shown().length > 0);
-    // what is out of sight is not chosen; the only one that is left is, until there are more again
-    if (to && !shown().some((r) => r.id === to) || alone && shown().length !== 1) { alone = false; choose(null); }
-    if (!to && w.length && shown().length === 1) { alone = true; choose(shown()[0].id); }
-  });
+  const pick = sessionPicker({ groups: [{ title: '', list: all }] });
   sheet({
-    title: 'Send when another session is done', focus: q, ok: 'Wait for it', dirty: () => !!q.value || !!to, needs: () => !!to,
-    body: [el('p', { class: 'note for', text: forWhom(id) }), q, el('ul', { class: 'note-l later-pick' }, rows.map((r) => r.li)), none],
+    title: 'Send when another session is done', focus: pick.field, ok: 'Wait for it', dirty: pick.typed, needs: () => pick.chosen().length > 0,
+    body: [el('p', { class: 'note for', text: forWhom(id) }), ...pick.nodes],
     save: (bad) => {
+      const [to] = pick.chosen();
       if (!to) return bad('Pick the session to wait for.'), false;
       send(id, { after: to });
     },

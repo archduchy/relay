@@ -5,9 +5,11 @@ import { when } from './read-bits.js';
 import { el, icon, reconcile, morphList, toast, setting, setText, setHidden, setAttr, setProp, currentView, onView, afterScreen, screenRest,
   showDialog, closeDialog, wireDialog, foldText, foldOpen, foldClose, clearClosing, tabsLens } from './util.js';
 import { fault, works } from './fault.js';
+import { tellSheet } from './pass-on.js';
 
 const $ = (id) => document.getElementById(id);
-const Q = { S: null, openPanel: null, list: [], trouble: null, more: 0, t: 0, busy: false, again: false, seq: 0, readAt: 0, started: false, sending: new Set(), folded: true };
+const Q = { S: null, openPanel: null, list: [], trouble: null, more: 0, t: 0, busy: false, again: false, seq: 0, readAt: 0, started: false, sending: new Set(), folded: true, fresh: null };
+const FRESH_MS = 5 * 60000; // so long the answer just given stays in sight under the folded list
 const LONGEST = 1500; // config questions.answerChars
 const onBoard = () => { const v = currentView(); return !v || v === 'board'; };
 const waiting = () => Q.list.filter((q) => q.state === 'open');
@@ -153,7 +155,8 @@ function makeDone(q) {
   const from = sessionLink(q), a = q.answer, said = [a.choice ? q.choices[a.choice - 1] : '', a.text].filter(Boolean).join(' · ');
   const li = el('li', { class: 'ask-done' }, el('p', { class: 'ask-done-q', text: q.text }), el('p', { class: 'ask-done-a' }, icon('check'), el('span', { text: said })),
     a.unproven ? el('p', { class: 'ask-note' }, 'Not in the security log, so this answer may not be from you.') : null,
-    el('div', { class: 'ask-head' }, q.project ? el('span', { class: 'ask-project', text: q.project }) : null, from, el('span', { class: 'ask-at', text: when(a.at) })));
+    el('div', { class: 'ask-head' }, q.project ? el('span', { class: 'ask-project', text: q.project }) : null, from, el('span', { class: 'ask-at', text: when(a.at) })),
+    rights().canSend && !a.unproven ? el('button', { class: 'btn small', type: 'button', text: 'Tell other sessions…', on: { click: () => tellSheet(q, said) } }) : null);
   li._from = from;
   nameLink(from, q);
   return li;
@@ -164,7 +167,7 @@ function dropCard(card, q, answer) {
   const had = card.contains(document.activeElement) || document.activeElement === document.body;
   const next = card.nextElementSibling || card.previousElementSibling;
   Q.list = Q.list.filter((x) => x.id !== q.id);
-  if (answer) Q.list.push({ ...q, state: 'answered', answer });
+  if (answer) { Q.list.push({ ...q, state: 'answered', answer }); Q.fresh = q.id; }
   render();
   const to = had && (next && next.isConnected ? next : $('pageTitle'));
   if (to) { to.tabIndex = -1; to.focus({ preventScroll: true }); }
@@ -206,13 +209,15 @@ function render() {
   setHidden(b, !done.length);
   foldText(b, !Q.folded, 'Answered questions · ' + done.length);
   setAttr(b, 'aria-expanded', String(!Q.folded));
-  reconcile($('asks-done'), Q.folded ? [] : done, (q) => q.id + (q.answer.unproven ? ' unproven' : ''), makeDone, (c, q) => nameLink(c._from, q));
-  if (!done.length) setHidden($('asks-done'), true);
+  const seen = Q.folded ? done.filter((q) => q.id === Q.fresh && Date.now() - q.answer.at < FRESH_MS) : done, l = $('asks-done');
+  reconcile(l, seen, (q) => q.id + (q.answer.unproven ? ' unproven' : ''), makeDone, (c, q) => nameLink(c._from, q));
+  if (!l.classList.contains('m-closing')) setHidden(l, !seen.length);
   drawTab(open.length + Q.more);
 }
 function foldDone() {
   const l = $('asks-done');
   Q.folded = !Q.folded;
+  Q.fresh = null;
   if (Q.folded) { foldText($('asks-done-b'), false, $('asks-done-b').lastElementChild.textContent); foldClose('asks-done', l, () => { if (Q.folded) { l.hidden = true; render(); } }); return; }
   clearClosing('asks-done', l);
   l.hidden = false;
@@ -220,7 +225,7 @@ function foldDone() {
   foldOpen('asks-done', l);
 }
 /** What the device may do changed: the cards build their buttons once, so they are built again. */
-function setRole() { $('asks-list').replaceChildren(); render(); }
+function setRole() { $('asks-list').replaceChildren(); $('asks-done').replaceChildren(); render(); }
 
 // something typed or picked in a question that goes although nothing was sent from here: that is said
 function sayLost(list) {

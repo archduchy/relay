@@ -43,7 +43,7 @@ export function bySort() {
 }
 
 // ---------- cards ----------
-const folderKey = (s) => String(s.cwd || s.project || '').replace(/[\\/]+/g, '/').replace(/\/$/, '').toLowerCase() || 'unknown';
+export const folderKey = (s) => String(s.cwd || s.project || '').replace(/[\\/]+/g, '/').replace(/\/$/, '').toLowerCase() || 'unknown';
 export function byFolder(list) {
   const out = [];
   for (const s of list) {

@@ -90,7 +90,7 @@ function typed() {
 // ---------- sending ----------
 function clearResult() { $('several-result').replaceChildren(); setHidden($('several-result'), true); say($('several-status'), ''); }
 const STATUS = { no_operator: 503, outbox_full: 503, unknown_session: 404 };
-const why = (code) => friendly(new ApiError(STATUS[code] || 400, code));
+export const why = (code) => friendly(new ApiError(STATUS[code] || 400, code));
 async function sendAll() {
   const b = $('several-send'), ids = chosen().slice(0, MOST), text = $('several-text').value.trim();
   if (!on || b._busy || !B.S.canSend) return;

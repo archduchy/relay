@@ -43,11 +43,13 @@ def('R1', 'palette and confirm box work again after being closed from outside', 
   await p.eval('document.querySelector("dialog.palette").close()'); await sleep(500);
   await p.key('K', { modifiers: 10 }); await sleep(500);
   const pal = await p.eval('!!document.querySelector("dialog.palette[open]")');
+  // and at once: the closed one is still in the page then
+  const soon = await p.eval(`(async()=>{const q=(s)=>document.querySelectorAll('dialog.palette'+s).length,k={key:'K',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true},out=[];for(let i=0;i<3;i++){document.querySelector('dialog.palette[open]')?.close();await new Promise((r)=>setTimeout(r,0));document.body.dispatchEvent(new KeyboardEvent('keydown',k));out.push(q('[open]')+'/'+q(''))}return out.join()})()`);
   await p.key('Escape'); await sleep(500);
   await click(p, 'document.querySelector("#revoke-others")'); await p.waitFor('!!document.querySelector("dialog.confirm[open]")');
   await p.eval('document.querySelector("dialog.confirm[open]").close()'); await sleep(500);
   const left = await p.eval('document.querySelectorAll("dialog.confirm").length');
-  return [pal && left === 0, { palette: pal, confirmLeft: left }];
+  return [pal && soon === '1/1,1/1,1/1' && left === 0, { palette: pal, soon, confirmLeft: left }];
 });
 def('R2', 'with Settings open, Ctrl+K goes to the search the owner sees', async ({ open }) => {
   const p = await open('/');
@@ -921,6 +923,100 @@ def('G23', 'a queued message can be taken back into the reply box; one the opera
   await sleep(3500); // a poll later nothing claims that the hub restarted
   const wrong = await p.eval('/restarted/.test(window.__toasts)');
   return [back === 'take me back' && !left && told && same === 'take me back' && late && asked && !wrong, { back, left, told, same, late, asked, wrong }];
+});
+// "Send to another session…" (pass-on.js)
+const DLG = "document.querySelector('dialog[open]')", dlgSend = byText(DLG, '/^Send/'), outOf = (t) => `[...document.querySelectorAll('#panel-outbox .out')].find(n=>n.textContent.startsWith(${JSON.stringify(t)}))`;
+const pickNamed = async (p, words) => { await p.eval(`${DLG}.querySelector('input').focus()`); await p.type(words); await sleep(100); };
+def('MOVE', 'a message typed into the wrong session goes to another one: only by the tap, taken back first where that is possible, else said; nothing typed is lost', async ({ open, hub }) => {
+  const evil = 'wrong one ' + HTML, all = () => hub.hub.outbox.items.filter((i) => i.type === 'reply').map((i) => num(i.targetId) + ':' + i.status + ':' + i.text);
+  const wait = Date.now() + 3600000;
+  hub.state.list[4].title = 'Target ' + HTML; hub.state.list[0].title = 'First one';
+  item(hub, { text: evil });
+  const p = await open('/', SET()), press = (t) => click(p, outOf(t) + '.querySelector(".pass-on")'), sent = () => p.eval(`${posts('/cancel')}+${posts('/reply')}`);
+  const look = () => p.eval(`(()=>{const d=${DLG};return{t:d.querySelector('.pass-text').textContent,says:d.querySelector('.pass-text + .note').textContent,to:d.querySelector('.for').textContent,off:${dlgSend}.disabled,status:d.querySelector('.status').textContent,on:d.querySelectorAll('[aria-pressed=true]').length,self:[...d.querySelectorAll('.later-pick b')].some(n=>n.textContent==='First one')}})()`);
+  await openRow(p, 1); await p.waitFor('!!' + outOf('wrong one'));
+  await press('wrong one'); const a = await look();
+  await pickNamed(p, 'target'); const b = await look(), before = await sent();
+  await click(p, dlgSend); await p.waitFor('!' + DLG);
+  const order = await p.eval(`window.__net.log.filter(x=>x.m==='POST'&&/cancel|reply/.test(x.url)).map(x=>/cancel/.test(x.url)?'cancel':'reply:'+Number(x.url.split('/')[3].slice(-12))).join()`);
+  const one = all().filter((x) => x.includes('wrong one')), box = await p.eval('document.querySelector("#reply-text").value');
+  // the operator took it between the dialog and the tap
+  const late = item(hub, { text: 'late' }); await p.waitFor('!!' + outOf('late'), 9000); await press('late'); await pickNamed(p, 'target');
+  late.status = 'picked'; const n0 = await sent(); await click(p, dlgSend); await p.waitFor(`/already has it/.test(${DLG}.querySelector('.status').textContent)`);
+  const c = await look(), n1 = await sent(), stays = all().filter((x) => x.endsWith(':late'));
+  await click(p, dlgSend); await p.waitFor('!' + DLG); const both = all().filter((x) => x.endsWith(':late'));
+  // taken back, but the second half fails: the text is in its old reply box, and a second press still sends it
+  item(hub, { text: 'third' }); await p.waitFor('!!' + outOf('third'), 9000); await press('third'); await pickNamed(p, 'target');
+  await rule(p, { m: 'POST', has: '/reply', status: 503, body: { error: 'outbox_full' }, times: 1 });
+  await click(p, dlgSend); await p.waitFor(`/taken back from "First one" and not sent/.test(${DLG}.querySelector('.status').textContent)`);
+  const kept = await p.eval('document.querySelector("#reply-text").value');
+  await click(p, dlgSend); await p.waitFor('!' + DLG); const third = all().filter((x) => x.endsWith(':third')), empty = await p.eval('document.querySelector("#reply-text").value');
+  // one that waits for a time goes on waiting for it
+  item(hub, { text: 'at a time', when: { at: wait } }); await p.waitFor('!!' + outOf('at a time'), 9000); await press('at a time'); const d = await look();
+  await pickNamed(p, 'target'); await click(p, dlgSend); await p.waitFor('!' + DLG); const timed = waitsOf(hub).map((w) => [w.to, w.text, w.status, w.when.at === wait].join());
+  // a message that stands in the history: the whole text, and it stays
+  await click(p, 'document.querySelector("#msgs .msg.user .pass-on")'); await p.waitFor('!!' + DLG); const h = await look();
+  await pickNamed(p, 'target'); await click(p, dlgSend); await p.waitFor('!' + DLG); const hist = all().filter((x) => x.includes('Please fix the shop screen'));
+  const pwn = await p.eval('!!window.__pwn||document.querySelectorAll("dialog img,#panel img,.toast img").length>0');
+  const v = await open('/', { device: 'view' }); await openRow(v, 1); await sleep(300); const seen = await v.eval('[...document.querySelectorAll(".pass-on")].filter(n=>n.getClientRects().length).length');
+  return [a.t === evil && /First one" does not have it yet: it is taken back there first/.test(a.says) && a.off && !a.on && !a.self && b.to === 'To: Target ' + HTML && !b.off && before === 0 && order === 'cancel,reply:5' && one.join() === '5:queued:' + evil && box === ''
+    && n1 === n0 + 1 && /Too late to take it back/.test(c.status) && /already has it, and it stays there/.test(c.says) && stays.join() === '1:picked:late' && both.join() === '1:picked:late,5:queued:late'
+    && kept === 'third' && third.join() === '5:queued:third' && empty === '' && /Then it waits until .*\d+:\d\d [AP]M/.test(d.says) && timed.join('|') === '5,at a time,waiting,true'
+    && /^It stays in the history of "First one"\.$/.test(h.says) && hist.length === 1 && hist[0] === '5:queued:' + hub.state.history[0].text.trim() && !pwn && seen === 0,
+  { a, b, before, order, one, box, c, n0, n1, stays, both, kept, third, empty, d: d.says, timed, h: h.says, hist: hist.map((x) => x.length), pwn, seen }];
+});
+// both dialogs of pass-on.js at two sizes: the title, "Close" and "Send" in sight whatever the text, the names and the error
+const FITSZ = { 1440: [1440, 900], 390: [390, 844] }, LONGNAME = 'Rework the whole inventory replication layer so that every remote validates its arguments and never desyncs ';
+const phone = async (p, w, h) => { await p.s('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await p.s('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true }); await sleep(300); };
+const FITS = (low = false) => `(()=>{const d=${DLG},b=d.getBoundingClientRect(),bad=[],q=(s)=>d.querySelector(s),r=(n)=>n.getBoundingClientRect(),H=innerHeight,go=${dlgSend};
+const inside=(n,name,ring=0)=>{const x=r(n);if(x.top-ring<Math.max(b.top,0)-.5||x.bottom+ring>Math.min(b.bottom,H)+.5||x.left-ring<b.left-.5||x.right+ring>b.right+.5)bad.push(name+' '+Math.round(x.top)+'-'+Math.round(x.bottom)+' of '+Math.round(b.top)+'-'+Math.round(b.bottom))};
+if(!${low}){inside(q('h2'),'title');inside(q('.sheet-top .btn'),'close');if(d.scrollHeight>d.clientHeight+1)bad.push('the dialog scrolls '+d.scrollHeight+'>'+d.clientHeight)}
+inside(go,'send',4);if(Math.abs(b.bottom-r(go).bottom-22)>1.5)bad.push('under send '+(b.bottom-r(go).bottom));
+for(let n=go.parentNode;n!==d;n=n.parentNode)if(getComputedStyle(n).overflowY!=='visible')bad.push('its ring is cut by '+n.tagName);
+const f=q('input'),l=q('.later-pick'),t=q('.pass-text'),to=q('.for'),st=q('.status'),up=[...d.querySelectorAll('form > *')].filter(n=>r(n).height>0),at=up.indexOf(f),gap=r(f).top-r(up[at-1]).bottom;if(Math.abs(gap-10)>.6)bad.push('over the field '+gap);
+for(let i=1;i<up.length;i++)if(r(up[i]).top<r(up[i-1]).bottom-.5)bad.push('overlap at '+up[i].className);
+const lh=(n)=>parseFloat(getComputedStyle(n).lineHeight),lines=to.clientHeight/lh(to);if(Math.abs(lines-Math.round(lines))*lh(to)>1||lines>4.1)bad.push('To: '+lines.toFixed(2)+' lines');
+if(t.scrollHeight>t.clientHeight+1&&t.clientHeight<3*lh(t)+17)bad.push('text '+t.clientHeight);if(l.scrollHeight>l.clientHeight+1&&l.clientHeight<123)bad.push('list '+l.clientHeight);
+if(st.textContent){inside(st,'status');if(st.scrollHeight>st.clientHeight+1&&st.clientHeight<3*lh(st)-1)bad.push('status '+st.clientHeight)}
+return{bad,text:Math.round(r(t).height),list:Math.round(r(l).height),listTop:Math.round(r(l).top),to:to.clientHeight,status:[st.clientHeight,st.scrollHeight],dlg:[Math.round(b.top),Math.round(b.bottom)]}})()`;
+const fitSum = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.bad.length ? v.bad : [v.text, v.list, v.to, v.status.join('/')].join(' ')]));
+for (const [name, [w, h]] of Object.entries(FITSZ)) def('MOVE@fit' + name, 'the title, Close and Send stay in sight in "Send to another session" at ' + w + 'x' + h + ', with a short, a long and the longest text, also under an error, and the error can be read whole', async ({ open, hub }) => {
+  hub.state.list.forEach((x, i) => { x.title = LONGNAME + (i + 1); });
+  const text = { one: 'one line', eight: 'eight ' + 'lines of a message that went wrong. '.repeat(w > 600 ? 17 : 9), most: ('most ' + 'and a word '.repeat(400)).slice(0, 4000).trim() }, out = {};
+  const p = await open('/', { ...SET(), width: w, height: h }); if (w < 600) await phone(p, w, h);
+  await openRow(p, 1);
+  for (const k of Object.keys(text)) {
+    item(hub, { text: text[k] }); await p.waitFor('!!' + outOf(text[k].slice(0, 6)), 9000);
+    await click(p, outOf(text[k].slice(0, 6)) + '.querySelector(".pass-on")'); await p.waitFor('!!' + DLG); await sleep(500);
+    out[k] = await p.eval(FITS());
+    await click(p, DLG + '.querySelectorAll(".later-pick button")[2]'); await sleep(100); out[k + ' picked'] = await p.eval(FITS());
+    await rule(p, { m: 'POST', has: '/reply', status: 503, body: { error: 'outbox_full' }, times: 1 });
+    await click(p, dlgSend); await p.waitFor(`/taken back from .* and not sent/.test(${DLG}.querySelector('.status').textContent)`); await sleep(100);
+    const e = out[k + ' error'] = await p.eval(FITS()); if (e.status[1] > e.status[0] + 1) e.bad.push('the error is cut ' + e.status.join('<'));
+    if (out[k].listTop !== out[k + ' picked'].listTop) e.bad.push('the list moved under the press');
+    // the stand-in drawn while a dialog moves has every part where the dialog has it
+    e.bad.push(...await p.eval(`import('/js/util.js').then(m=>{const d=${DLG},b=m.standIn(d);if(!b.isConnected)document.body.append(b);const at=(x)=>[...x.querySelectorAll('form > *')].map(n=>{const r=n.getBoundingClientRect();return[r.top,r.bottom,r.left,r.right].map(Math.round).join()}),A=at(d),B=at(b);b.remove();return A.length>5&&B.length===A.length?A.flatMap((a,i)=>a===B[i]?[]:['stand-in '+i+': '+B[i]+' for '+a]):['stand-in has '+B.length+' of '+A.length]})`));
+    await click(p, dlgSend); await p.waitFor('!' + DLG);
+  }
+  // a window too low for all of it: the dialog scrolls, and its end is whole
+  item(hub, { text: text.most }); await p.waitFor('!!' + outOf('most a'), 9000); await click(p, outOf('most a') + '.querySelector(".pass-on")'); await p.waitFor('!!' + DLG);
+  if (w < 600) await phone(p, h, w); else await p.viewport(w, 420);
+  await sleep(300); await p.eval(`void (${DLG}.scrollTop=9999)`); out.low = await p.eval(FITS(true)); if (await p.eval(`${DLG}.scrollTop===0`)) out.low.bad.push('the low window did not have to scroll');
+  return [Object.keys(out).length === 10 && Object.values(out).every((x) => !x.bad.length), fitSum(out)];
+});
+def('MOVE@lock', 'locked while a message is on its way to another session: no text of it stays on screen, nothing goes out, and after the code it is in its old reply box', async ({ open, hub }) => {
+  const all = () => hub.hub.outbox.items.filter((i) => i.type === 'reply').map((i) => i.targetId.slice(-2) + ':' + i.status + ':' + i.text.slice(0, 12)), before = all();
+  item(hub, { text: 'on its way' });
+  const p = await open('/', SET()); await openRow(p, 1); await p.waitFor('!!' + outOf('on its way'));
+  await click(p, outOf('on its way') + '.querySelector(".pass-on")'); await p.waitFor('!!' + DLG); await click(p, DLG + '.querySelector(".later-pick button")'); const picked = await p.eval(`!${dlgSend}.disabled`);
+  await rule(p, { m: 'POST', has: '/reply', hold: true, times: 1 });
+  await click(p, dlgSend); const taken = await p.waitFor('window.__net.held.length===1');
+  await p.eval(`import('/js/lock.js').then(m=>m.lockNow())`); const locked = await p.waitFor(LOCKED);
+  await p.eval('window.__net.free()'); await p.waitFor(`window.__net.log.some(x=>x.m==='POST'&&/\\/reply$/.test(x.url)&&x.b)`); await sleep(500);
+  const left = await p.eval(LEAKS(hub)), text = await p.eval('document.documentElement.textContent.includes("on its way")||!!document.querySelector("dialog,.toast")'), out = all();
+  await unlock(p, hub.code()); await p.waitFor('document.body.classList.contains("board-ready")&&!!document.querySelector("#panel")&&document.querySelector("#panel").getClientRects().length>0', 9000); await sleep(500);
+  const back = await p.eval('document.querySelector("#reply-text").value');
+  return [picked && taken && locked && !left.length && !text && out.join() === before.join() && back === 'on its way', { before, picked, taken, locked, left: left.slice(0, 3), text, out, back }];
 });
 const pickItem = async (p, re) => { const it = `[...document.querySelectorAll('#ddmenu.on .ddi')].find(n=>${re}.test(n.lastChild.textContent))`; await p.waitFor('!!' + it); await click(p, it); };
 const mark = async (p, i, ...res) => { await click(p, `${li(i)}.querySelector('.more')`); for (const re of res) await pickItem(p, re); };
@@ -3432,6 +3528,65 @@ def('Q9', 'a blank choice is not shown and the others keep their numbers; an ans
   const a = answered(hub).map((x) => x.id + x.choice).join();
   return [n === 2 && /Red/.test(names) && /Blue/.test(names) && on === 'Blue' && a === 'aaaaa31,aaaaa13,aaaaa21' && !/not in the security log/.test(toast1) && /saved, but not in the security log/.test(toast2)
     && now === 'Second?:true,Third?:true,Which sword?:false' && later === now, { n, on, a, toast1, toast2, now, later }];
+});
+def('TELL', 'an answered question can be told to other sessions: those of its folder first, none ticked, text only, sent by the tap alone', async ({ open, hub }) => {
+  // session 1 asks; 5, 9 and 13 work in its folder. Each has a title of its own: the folders are looked up by it
+  hub.state.list.forEach((x, i) => { x.title = 'Room ' + (i + 1); });
+  hub.state.list[4].title = 'Neighbour ' + HTML; hub.state.list[1].title = 'Far away';
+  addRow(hub, askRow(hub, 'aaaaa1', { text: 'Which sword? ' + HTML }));
+  const p = await open('/', SET()), look = () => p.eval(`(()=>{const d=${DLG};return{t:d.querySelector('.pass-text').textContent,to:d.querySelector('.for').textContent,go:${dlgSend}.textContent,off:${dlgSend}.disabled,on:d.querySelectorAll('[aria-pressed=true]').length,status:d.querySelector('.status').textContent}})()`);
+  await p.waitFor(cards + '.length===1');
+  await click(p, cards + '[0].querySelectorAll(".ask-choice")[1]'); await click(p, cards + '[0].querySelector(".btn.primary")'); await p.waitFor(cards + '.length===0');
+  const B = byText("document.querySelector('#asks-done')", '/^Tell other sessions/'), there = await p.waitFor('!!' + B); // in sight without opening the list
+  await sleep(3500); const still = await p.eval('!!' + B), none = replies(hub).length;
+  await click(p, B); await p.waitFor('!!' + DLG); const a = await look();
+  const order = await p.eval(`[...${DLG}.querySelectorAll('.later-pick > li')].map(n=>n.classList.contains('pick-h')?'# '+n.textContent:n.querySelector('b').textContent)`), at = order.indexOf('# Other folders');
+  const cwd = (l) => l.map((t) => hub.state.list.find((s) => s.title === t)?.cwd), near = cwd(order.slice(1, at)), far = cwd(order.slice(at + 1)), own = hub.state.list[0].cwd;
+  const tap = (t) => click(p, `[...${DLG}.querySelectorAll('.later-pick button')].find(n=>n.querySelector('b').textContent.startsWith('${t}'))`);
+  await pickNamed(p, 'far away'); const alone = await look(); // the only one left is not ticked by itself
+  await tap('Far away'); await p.eval(`(()=>{const f=${DLG}.querySelector('input');f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))})()`); await tap('Neighbour');
+  const b = await look(), sent = await p.eval(posts('/api/replies'));
+  // one of the two cannot take it: it stays picked, the other is done
+  hub.hub.outbox.maxItems = hub.hub.outbox.items.filter((i) => ['queued', 'picked', 'waiting'].includes(i.status)).length + 1;
+  await click(p, dlgSend); await p.waitFor(`/Queued for 1 of 2/.test(${DLG}.querySelector('.status').textContent)`); const c = await look(), first = replies(hub);
+  hub.hub.outbox.maxItems = 200; await click(p, dlgSend); await p.waitFor('!' + DLG); const both = replies(hub);
+  const pwn = await p.eval('!!window.__pwn||document.querySelectorAll("dialog img,#asks img,.toast img").length>0'), words = `I answered a question from another session (my game): "Which sword? ${HTML}"\nMy answer: The blue one`;
+  const v = await open('/', { device: 'view' }); await v.waitFor(visible('#asks-done-b')); await click(v, 'document.querySelector("#asks-done-b")'); await v.waitFor('document.querySelectorAll(".ask-done").length===1'); const seen = await v.eval('document.querySelectorAll("#asks-done .btn").length');
+  return [there && still && none === 0 && a.t === words && a.off && a.on === 0 && a.go === 'Send' && order[0] === '# In the same folder' && near.length > 1 && near.every((x) => x === own) && far.length > 1 && !far.includes(own) && !far.includes(undefined)
+    && alone.on === 0 && b.on === 2 && b.go === 'Send to 2 sessions' && sent === 0 && first.length === 1 && c.on === 1 && c.go === 'Send to 1 session' && both.map((x) => x.split(':')[0]).sort().join() === '2,5' && both.every((x) => x.endsWith(':' + words)) && !pwn && seen === 0,
+  { there, still, none, head: order.slice(0, 2), at, near: near.length, far: far.length, off: a.off, on: [a, alone, b, c].map((x) => x.on), go: [a, b, c].map((x) => x.go), sent, c: c.status, first: first.length, both: both.map((x) => x.split(':')[0]), pwn, seen }];
+});
+for (const [name, [w, h]] of Object.entries(FITSZ)) def('TELL@fit' + name, 'the title, Close and Send stay in sight in "Tell other sessions" at ' + w + 'x' + h + ', with a short, a long and the longest answer, 20 long names picked, and an error for 20', async ({ open, hub }) => {
+  hub.state.list.forEach((x, i) => { x.title = LONGNAME + (i + 1); });
+  const answer = { short: 'The blue one', eight: 'The blue one ' + 'with a long reason for it. '.repeat(w > 600 ? 16 : 8), most: ('The blue one ' + 'and a word '.repeat(200)).slice(0, 1500).trim() }, out = {}, ask = 'Which of these layouts should the shop use, considering phones and very wide screens? ';
+  const p = await open('/', { ...SET(), width: w, height: h }); if (w < 600) await phone(p, w, h);
+  for (const [i, k] of Object.keys(answer).entries()) {
+    addRow(hub, askRow(hub, 'bbbbb' + i, { text: k === 'short' ? 'Which sword?' : ask, choices: [] })); await p.waitFor(cards + '.length===1', 9000);
+    await p.eval(`(()=>{const n=${cards}[0].querySelector('textarea,input[type=text]');n.value=${JSON.stringify(answer[k])};n.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+    await click(p, cards + '[0].querySelector(".btn.primary")'); await p.waitFor(cards + '.length===0');
+    const B = byText("document.querySelector('#asks-done')", '/^Tell other sessions/'); await p.waitFor('!!' + B); await click(p, B); await p.waitFor('!!' + DLG); await sleep(500);
+    if (!await p.eval(`${DLG}.querySelector('.pass-text').textContent.includes(${JSON.stringify(answer[k].trim())})`)) throw new Error('not this answer: ' + k);
+    out[k] = await p.eval(FITS());
+    await p.eval(`(()=>{for(const b of [...${DLG}.querySelectorAll('.later-pick button')].slice(0,20))b.click()})()`); await sleep(100); out[k + ' 20'] = await p.eval(FITS());
+    if (out[k].listTop !== out[k + ' 20'].listTop) out[k].bad.push('the list moved under the press');
+    const ids = hub.state.list.map((x) => x.id);
+    await rule(p, { m: 'POST', has: '/api/replies', status: 200, body: { results: ids.slice(1, 21).map((sessionId) => ({ sessionId, error: 'outbox_full' })) }, times: 1 });
+    await click(p, dlgSend); await p.waitFor(`/Not sent/.test(${DLG}.querySelector('.status').textContent)`); await sleep(100); out[k + ' error'] = await p.eval(FITS());
+    await click(p, DLG + '.querySelector(".sheet-top .btn")'); await p.waitFor('!' + DLG); await sleep(700);
+  }
+  return [Object.keys(out).length === 9 && Object.values(out).every((x) => !x.bad.length), fitSum(out)];
+});
+def('TELL@why', 'what could not be sent to several is said once per reason, with every name', async ({ open, hub }) => {
+  hub.state.list.forEach((x, i) => { x.title = 'Room ' + (i + 1); });
+  addRow(hub, askRow(hub, 'aaaaa1')); const p = await open('/', SET()); await p.waitFor(cards + '.length===1');
+  await click(p, cards + '[0].querySelectorAll(".ask-choice")[1]'); await click(p, cards + '[0].querySelector(".btn.primary")'); await p.waitFor(cards + '.length===0');
+  const B = byText("document.querySelector('#asks-done')", '/^Tell other sessions/'); await p.waitFor('!!' + B); await click(p, B); await p.waitFor('!!' + DLG);
+  await p.eval(`(()=>{for(const b of [...${DLG}.querySelectorAll('.later-pick button')].filter(n=>/^Room [2-6]$/.test(n.querySelector('b').textContent)))b.click()})()`);
+  const id = (i) => hub.state.list[i - 1].id;
+  await rule(p, { m: 'POST', has: '/api/replies', status: 200, body: { results: [{ sessionId: id(2) }, { sessionId: id(3), error: 'outbox_full' }, { sessionId: id(4), error: 'unknown_session' }, { sessionId: id(5), error: 'outbox_full' }, { sessionId: id(6), error: 'outbox_full' }] }, times: 1 });
+  await click(p, dlgSend); await p.waitFor(`/Not sent/.test(${DLG}.querySelector('.status').textContent)`);
+  const t = await p.eval(DLG + '.querySelector(".status").textContent'), says = await p.eval(`import('/js/several.js').then(m=>['outbox_full','unknown_session'].map(m.why))`);
+  return [t === `Queued for 1 of 5. Not sent to "Room 3", "Room 5", "Room 6": ${says[0]} Not sent to "Room 4": ${says[1]}` && says[0] !== says[1], { t, says }];
 });
 def('Q8', 'when the questions or orders cannot be read, the page says so', async ({ open, hub }) => {
   fs.writeFileSync(path.join(askDir(hub), 'questions.jsonl'), 'x'.repeat(6000001));

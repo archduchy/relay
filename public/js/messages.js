@@ -6,6 +6,7 @@ import { withNewLine, newLine } from './panel-bits.js';
 import { markSeen } from './row-bits.js';
 import { formatted } from './format.js';
 import { aloudBtn } from './aloud.js';
+import { passOn } from './pass-on.js';
 import { noStore } from './fault.js';
 
 const $ = (id) => document.getElementById(id);
@@ -49,7 +50,30 @@ function msgNode(m) {
   const now = () => (n.classList.contains('whole') ? [M.whole.get(m.key).text, 'Message copied'] : [text, cut ? 'Copied the part that is shown' : 'Message copied']);
   n.append(el('div', { class: 'msg-h' }, el('span', { class: 'who', text: who, title: role === 'peer' ? who : null }), el('span', { class: 'msg-end' }, el('time', { text: clock(m.at) }), role === 'tool' ? null : aloudBtn(m.key || role + m.at, () => n.querySelector('.msg-t')), copyBtn(now))), textOf(role, text));
   if (cut) n.append(moreBtn(m, n, role, text));
+  if (role === 'user') n.append(passBtn(m, text));
   return n;
+}
+/** The message in full; read once, then kept with the session's messages. */
+async function wholeOf(own, key) {
+  if (!own.whole.has(key)) {
+    const d = await request('GET', '/api/sessions/' + encodeURIComponent(own.id) + '/message?key=' + encodeURIComponent(key));
+    own.whole.set(key, { text: String((d && d.message && d.message.text) || ''), cut: !!(d && d.message && d.message.cut) });
+  }
+  return own.whole.get(key);
+}
+// typed into the wrong session: the same words to another one, the whole of them
+function passBtn(m, text) {
+  const b = el('button', { class: 'msg-pass pass-on', type: 'button', text: 'Send to another session…' }); // (on a line of its own: in the header it would break it, and the list moves)
+  b.addEventListener('click', async () => {
+    if (b._busy) return;
+    b._busy = true;
+    const own = M, name = S.openTitle;
+    try {
+      const t = m.cut && m.key ? (await wholeOf(own, m.key)).text : text;
+      if (own === M) passOn({ from: own.id, name, text: t });
+    } catch (e) { if (own === M) toast(friendly(e), 'error'); } finally { b._busy = false; }
+  });
+  return b;
 }
 // a shortened message opens to its whole length in place, and closes again
 function moreBtn(m, n, role, text) {
@@ -74,9 +98,8 @@ function moreBtn(m, n, role, text) {
     setText(b, 'Reading…');
     const own = M;
     try {
-      const d = await request('GET', '/api/sessions/' + encodeURIComponent(own.id) + '/message?key=' + encodeURIComponent(m.key));
+      await wholeOf(own, m.key);
       if (own !== M || !n.isConnected) return;
-      own.whole.set(m.key, { text: String((d && d.message && d.message.text) || ''), cut: !!(d && d.message && d.message.cut) });
       show(true);
     } catch (e) {
       if (own !== M) return;

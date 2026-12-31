@@ -44,14 +44,18 @@ function tagMenu(btn, id) {
 // ---------- dialogs ----------
 let N = 0;
 /** A small form in the app's dialog. save(sayBad) returns false to stay open; dirty(): something typed, so closing it asks first. */
-/** needs: false while there is nothing to save; it is asked after every key and press in the sheet. */
-export function sheet({ title, body, ok = 'Save', save, dirty = () => false, focus, needs = null }) {
+/** needs: false while there is nothing to save; it is asked after every key and press in the sheet. ok: a text, or a function that
+ *  gives it, asked at the same moments. Returns the way to close it, with .look() to ask both now, .say(text, bad), .isOpen(). closed():
+ *  runs once it is closed, however that came about. */
+export function sheet({ title, body, ok = 'Save', save, dirty = () => false, focus, needs = null, closed = null }) {
   const id = 'sheet-' + ++N, status = el('p', { class: 'status', role: 'status', 'aria-live': 'polite' });
   const no = el('button', { class: 'btn', type: 'button', title: 'Close (Esc)', text: 'Close' }); // Keystone's dialogs: the title, and "Close" at its right
-  const go = save ? el('button', { class: 'btn primary', type: 'submit', text: ok }) : null;
+  const go = save ? el('button', { class: 'btn primary', type: 'submit' }) : null;
   const form = el('form', { novalidate: true, autocomplete: 'off' }, el('div', { class: 'sheet-top' }, el('h2', { id, text: title }), no), ...body, status, go ? el('div', { class: 'row-end' }, go) : null);
-  const look = () => { go.disabled = !needs(); };
-  if (needs) { look(); form.addEventListener('input', look); form.addEventListener('click', look); }
+  const words = typeof ok === 'function' ? ok : () => ok;
+  const look = () => { if (needs) go.disabled = !needs(); if (go) setText(go, words()); };
+  if (needs) { form.addEventListener('input', look); form.addEventListener('click', look); }
+  look();
   const dlg = el('dialog', { class: 'sheet', 'aria-labelledby': id }, form);
   const shut = () => closeDialog(dlg), leave = async () => { if (await mayLose(dirty)) shut(); };
   form.addEventListener('submit', (e) => { e.preventDefault(); if (!save || save((t) => say(status, t, true)) !== false) shut(); });
@@ -61,10 +65,11 @@ export function sheet({ title, body, ok = 'Save', save, dirty = () => false, foc
   dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) leave(); });
   // closed from outside too (a tab change): it never stays in the page
   dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), T.exit + 200));
+  if (closed) dlg.addEventListener('close', closed);
   document.body.appendChild(dlg);
   showDialog(dlg);
   if (focus) { focus.focus(); if (focus.select && focus.type === 'text') focus.select(); }
-  return shut;
+  return Object.assign(shut, { look, say: (t, bad = false) => say(status, t, bad), isOpen: () => dlg.open });
 }
 const oneLine = (t) => t.replace(/\s+/g, ' ').trim();
 function rename(id) {

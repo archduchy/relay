@@ -938,7 +938,7 @@ main.ushell:not([data-show=tokens]) .tok,main.ushell:not([data-show=resets]) .re
 .quick.ovf{-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--fl,0px),#000 calc(100% - var(--fr,0px)),transparent calc(100% - var(--fe,0px)));mask-image:linear-gradient(90deg,transparent,#000 var(--fl,0px),#000 calc(100% - var(--fr,0px)),transparent calc(100% - var(--fe,0px)))}
 .quick.ovf-r{--fr:76px;--fe:26px;scroll-padding-right:76px} /* what goes on beyond the edge fades out before the arrow, never cut in a letter */
 .quick.ovf-r:not([hidden]) + .reply::before{content:"";position:absolute;right:11px;top:-25px;width:14px;height:14px;background:var(--ink2);clip-path:var(--ic-next-14);pointer-events:none} /* more to the right */
-.view-only :is(#later-btn,.quick,.fullrow,.take,.quick-card,.more,#panel-more,#pm-done){display:none}
+.view-only :is(#later-btn,.quick,.fullrow,.take,.pass-on,.quick-card,.more,#panel-more,#pm-done){display:none}
 .view-only .quick:not([hidden]) + .reply{box-shadow:inset 0 1px 0 var(--line)}
 .reply{padding:10px 16px 14px;background:var(--pop);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:inset 0 1px 0 var(--line)}
 .reply label{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap} /* for screen readers: what the box is for is seen from its place and the button under it (it has no placeholder) */
@@ -974,7 +974,26 @@ main.ushell:not([data-show=tokens]) .tok,main.ushell:not([data-show=resets]) .re
 .track li.done{color:var(--okfg)}
 .track li.cur[data-status=held]{color:var(--warnfg)}
 .track li.cur[data-status=failed]{color:var(--badfg)}
-.take{margin-top:8px}
+.take,.out .pass-on{margin:8px 8px 0 0}
+.msg-pass{display:block;max-width:100%;min-height:24px;margin-top:4px;padding:0;border:0;background:none;color:var(--mute);font-size:12px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.msg-pass:hover,.msg-pass:focus-visible{color:var(--ink)}
+/* passing a text on (pass-on.js): the text itself, and the headings in the list of sessions */
+.pass-text{max-height:min(22vh,180px);overflow-y:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:12px;padding:9px 12px;font-size:13.5px}
+.pass-text ~ .note{overflow-wrap:anywhere}
+.pass-text ~ input[type=text]{margin-top:10px}
+.later-pick .pick-h{padding:8px 12px 2px;font-size:12.5px;font-weight:600;color:var(--mute)}
+.pass-text ~ .later-pick + .note{margin-top:0}
+.pass-text ~ .note.for{margin:10px 0 0;max-height:4lh;overflow-y:auto}
+/* its title, "Close" and "Send" stay in sight: what is long scrolls inside itself. The list gives way first (the text above
+   it stays where it is while sessions are picked), then the text, last a long status. In a window too low even for the
+   least heights the dialog scrolls; its bottom padding is on the last row, so it is there then too */
+.sheet:has(.pass-text){padding-bottom:0}
+.sheet:has(.pass-text) form{display:flex;flex-direction:column;max-height:calc(82vh - 22px)}
+.sheet:has(.pass-text) form > *{flex:none}
+.sheet:has(.pass-text) form > .row-end{padding-bottom:22px}
+.sheet:has(.pass-text) .later-pick{flex:0 1000000 auto;height:calc-size(fit-content,min(size,44vh,380px));min-height:54px;min-height:calc-size(fit-content,min(size,124px))}
+.sheet:has(.pass-text) .pass-text{flex:0 1000 auto;height:calc-size(fit-content,min(size,22vh,180px));min-height:calc(1lh + 18px);min-height:calc-size(fit-content,min(size,3lh + 18px))}
+.sheet:has(.pass-text) form > .status{flex:0 1 auto;min-height:calc-size(fit-content,min(size,3lh));overflow-y:auto;overscroll-behavior:contain}
 
 /* ---------- the ask bar: Overarch's Explore bar (bible_page.html .explore/.xhead/.xrow/.sugs 305-324, 463, 466, 477-478) ----------
    It floats at the bottom centre; the operator chat and the requests open upward inside it, like Explore's list. */
@@ -1435,7 +1454,7 @@ body.chrome .m-squeeze{z-index:0}
 }
 /* Windows high contrast: shapes drawn with shadows and tints get a line, colour-coded parts keep their colours */
 @media (forced-colors:active){
- :is(.btn,.chip,.tabs a,.iconbtn,.seg-b,.upoint,.xmin,.copy,.msg-more,.fold-toggle,.more,.cfold,.note-i,.goto,.work-file,.lights button,select,input[type=text],textarea){border:1px solid ButtonText}
+ :is(.btn,.chip,.tabs a,.iconbtn,.seg-b,.upoint,.xmin,.copy,.msg-more,.msg-pass,.fold-toggle,.more,.cfold,.note-i,.goto,.work-file,.lights button,select,input[type=text],textarea){border:1px solid ButtonText}
  :is(.card,.panel,.explore,dialog.sheet,.toast,#ddmenu,.dpmenu,.pill,.msg,.out,.pr-card){border:1px solid CanvasText}
  :is(.tabs a[aria-current=page],.chip[aria-pressed=true],.seg-b[aria-pressed=true],.session.selected > .row-main,.selecting .session.ticked > .row-main,#ddmenu .ddi.act,.pal-i.on){forced-color-adjust:none;background:Highlight;color:HighlightText}
  :is(.meter,progress.ctx,.sw,input[type=checkbox],input[type=radio],input[type=range],.flag,.xmark,.newdot,.tagdot,.waitmark,.health .dot,.lights button),.l1::before,.selecting .row-main::after{forced-color-adjust:none}
@@ -1589,6 +1608,7 @@ main.shell,.panel-body,.quick,.reply,.several,.chat,.queue-body{zoom:var(--hub-z
 
 @media (pointer:coarse){
  .msg .copy{opacity:1;min-height:32px;padding:4px 12px}
+ .msg-pass{min-height:44px}
  .msg-more{min-height:44px;padding:8px 16px}
  .side-body > .question > .msg-more{top:0;right:4px}
  .side-body > .question > h3{min-height:30px;padding-right:100px}

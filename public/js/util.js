@@ -2142,7 +2142,9 @@ if (HAS_DOC) {
 
 // ---------- command palette (80-extras.js: Ctrl+Shift+K) ----------
 export function openPalette() {
-  if (document.querySelector('dialog.palette')) return;
+  const last = document.querySelector('dialog.palette');
+  if (last && last.open) return;
+  if (last) last.remove(); // closed a moment ago, and only waiting to be taken out of the page
   const inp = el('input', { type: 'text', class: 'pal-q', placeholder: 'Go to a page, a filter or a session, or run a command', 'aria-label': 'Command', autocomplete: 'off', spellcheck: 'false', role: 'combobox', 'aria-controls': 'pal-list', 'aria-expanded': 'true', 'aria-autocomplete': 'list' });
   const list = el('div', { class: 'pal-list', id: 'pal-list', role: 'listbox', 'aria-label': 'Commands' });
   const dlg = el('dialog', { class: 'sheet palette', 'aria-label': 'Command palette' }, el('div', { class: 'pal-row' }, inp, el('kbd', { text: 'Esc' })), list);

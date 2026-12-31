@@ -140,15 +140,27 @@ async function takeBack(it, b) {
   B.loadOutbox();
   if (it.type === 'ask' && B.S.chatOpen) B.loadChat(); // the hub took its line out of the chat too
 }
+const draftOf = (id) => (B.S.openId === id ? $('reply-text').value : B.S.drafts.get(id) || '');
+function setDraft(id, text) {
+  if (text) B.S.drafts.set(id, text); else B.S.drafts.delete(id);
+  if (B.S.openId === id) { $('reply-text').value = text; B.updateCount(); }
+  B.keepDrafts();
+}
+/** A text taken back that is on its way to another session (pass-on.js) stands in its old reply box meanwhile, under
+ *  what is being written there. Returns the way to take it out again. */
+export function putAside(id, text) {
+  const was = draftOf(id), now = was.trim() ? was.replace(/\s+$/, '') + '\n\n' + text : text;
+  setDraft(id, now);
+  const there = draftOf(id); // (a text box writes line ends its own way)
+  return () => { if (draftOf(id) === there) setDraft(id, was); };
+}
 /** Its text goes where it was written, unless something else is being written there. */
 function putBack(it, text) {
   const { S } = B;
   if (it.type === 'reply' && it.targetId) {
-    const box = $('reply-text'), open = S.openId === it.targetId;
-    if (!(open ? box.value : S.drafts.get(it.targetId) || '').trim()) {
-      S.drafts.set(it.targetId, text);
-      if (open) { box.value = text; B.updateCount(); box.focus({ preventScroll: true }); }
-      B.keepDrafts();
+    if (!draftOf(it.targetId).trim()) {
+      setDraft(it.targetId, text);
+      if (S.openId === it.targetId) $('reply-text').focus({ preventScroll: true });
       return;
     }
   } else if (it.type === 'ask' && !$('ask-text').value.trim()) {
