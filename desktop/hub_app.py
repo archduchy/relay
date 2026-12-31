@@ -36,7 +36,7 @@ LOCAL = ("win_state", "win_frame", "win_drag", "win_min", "win_zoom", "win_fulls
 SIZE, MIN_SIZE = (1280, 860), (800, 500)
 LONGEST = 4096  # characters: the longest arguments a call of the page ever needs
 LOG_CAP = 200_000  # bytes; past this the oldest half of app.log is dropped
-FIRST_LIMIT = 55.0  # seconds: longer than the kit may take to end a closed window (its CALL, END and KILL limits: 48); only then is the way free
+FIRST_LIMIT = 115.0  # seconds: longer than the kit may take to end a closed window (its CALL, END and KILL limits: 108); only then is the way free
 # another pair of ports when a second session has a test hub on these: HUB_SELFTEST_PORTS=4394,4395
 SELFTEST_PORT, NOHUB_PORT = (int(x) for x in os.environ.get("HUB_SELFTEST_PORTS", "4398,4399").split(","))
 
@@ -536,11 +536,14 @@ class Relay(suitewin.Window):
             self.shell.post("forward")
 
     # ---- size switches: suitewin's, and the mini window's two
-    def _stage_begin(self, seq: int, why: str) -> bool:
+    def _stage_begin(self, seq: int, why: str, drawn: bool = True) -> bool:
         """The morph for this switch, or False and the plain one: also when it starts or ends on a monitor with another scaling."""
         fs, st = self.full, self.full.stage
         if not (st and st.ok) or _HIDDEN.get("noStage"):
             fs.path = "cloak: stage off"
+            return False
+        if not drawn:
+            fs.path = "cloak: page not drawn"
             return False
         places = (suitewin._placement(self.hwnd), fs.place if fs.on else None, _MINI["place"] if _MINI["on"] else None)
         rects = [(p.normal.left, p.normal.top, p.normal.right, p.normal.bottom) for p in places if p]
@@ -553,16 +556,31 @@ class Relay(suitewin.Window):
             self.log(f"window switch {why}: {fs.path}")
             st.cancel("mixed-dpi")  # a stage still up from the last switch goes too
             return False
-        return st.begin(self.hwnd, seq, why)
+        if (began := st.begin(self.hwnd, seq, why)) is not None:
+            return began
+        fs.path, fs.drawn = "cloak: no picture", False  # as suitewin: the page's frame of this size is not there yet
+        if self._off_screen() or not self._drawn() or self._off_screen():
+            return False
+        if (began := st.begin(self.hwnd, seq, why)) is not None:
+            fs.path = "stage"
+            return began
+        if not self._off_screen():
+            st.no_picture()
+        return False
 
-    def _begin(self, why: str, morph: bool) -> int:
-        """With fs.turn: the window is not to be seen until the page has drawn its new size. The number of this switch."""
+    def _begin(self, why: str, morph: bool, drawn: bool = True) -> int | None:
+        """With fs.turn: the window is not to be seen until the page has drawn its new size. The number of this switch, or None:
+        it was minimized or closed while its picture was taken, and nothing changes."""
         fs, staged = self.full, False
         with fs.lock:
             fs.seq += 1
             seq, fs.hidden = fs.seq, True
         try:
-            staged = morph and self._stage_begin(seq, why)
+            staged = morph and self._stage_begin(seq, why, drawn)
+            if morph and not staged and self._off_screen():
+                with fs.lock:
+                    fs.hidden = False
+                return None
             self.shell.do("see", on=False)
         except Exception:
             self.log()
@@ -579,7 +597,11 @@ class Relay(suitewin.Window):
     def mini_enter(self) -> None:
         u, fs, h = _u32(), self.full, self.hwnd
         with fs.turn:
-            was_full, iconic = fs.on, bool(u.IsIconic(h))
+            iconic = bool(u.IsIconic(h))
+            drawn = iconic or self._drawn()
+            if not iconic and self._off_screen():  # minimized or closed while it waited
+                return
+            was_full = fs.on
             place = fs.place if was_full else suitewin._placement(h)
             if _MINI["on"] or place is None or _W["closed"]:
                 return
@@ -587,7 +609,10 @@ class Relay(suitewin.Window):
                 place.show = 3 if place.flags & 2 else 1
             real = _window_rect(h) if not (was_full or iconic or u.IsZoomed(h)) else None
             rect = _MINI["next"] = _mini_rect(h)
-            seq = self._begin("mini-in", morph=not iconic)  # a minimized window has no picture to morph from
+            seq = self._begin("mini-in", not iconic, drawn)  # a minimized window has no picture to morph from
+            if seq is None:
+                _MINI["next"] = None
+                return
             try:
                 if was_full:
                     self._full(False)
@@ -601,7 +626,8 @@ class Relay(suitewin.Window):
                 wp.normal = W.RECT(rect[0] - ox, rect[1] - oy, rect[2] - ox, rect[3] - oy)
                 wp.show, wp.flags = 4, 0  # SW_SHOWNOACTIVATE: normal size, and never the focus
                 u.SetWindowPlacement(h, ctypes.byref(wp))
-                u.SetWindowPos(h, None, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], 0x0010 | 0x0020 | 0x0200 | 0x0004)
+                # -1: on top of all windows. The shell's own "top" can leave it undone and still say it is done
+                u.SetWindowPos(h, -1, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], 0x0010 | 0x0020 | 0x0200)
             except Exception:
                 self.log()
             finally:
@@ -612,12 +638,16 @@ class Relay(suitewin.Window):
         """Back to the exact place, size and state from before. full: to full screen or not, whatever it was before."""
         u, fs, h = _u32(), self.full, self.hwnd
         with fs.turn:
-            if not _MINI["on"] or _W["closed"]:
+            iconic = bool(u.IsIconic(h))
+            drawn = iconic or self._drawn()
+            if not _MINI["on"] or _W["closed"] or not iconic and self._off_screen():
                 return
             place, real = _MINI["place"], _MINI["real"]
             full = _MINI["fs"] if full is None else full
             _MINI["rect"] = _normal_rect(h) or _MINI["rect"]
-            seq = self._begin("mini-out", morph=not u.IsIconic(h))
+            seq = self._begin("mini-out", not iconic, drawn)
+            if seq is None:
+                return
             try:
                 _MINI.update(on=False, place=None, fs=False, real=None)
                 u.SetWindowLongPtrW(h, -16, (u.GetWindowLongPtrW(h, -16) or 0) | 0x00010000)
@@ -625,7 +655,7 @@ class Relay(suitewin.Window):
                 if self.hidden and place.show == 1:
                     place.show = 4
                 u.SetWindowPlacement(h, ctypes.byref(place))
-                u.SetWindowPos(h, None, 0, 0, 0, 0, 0x0020 | 0x0002 | 0x0001 | 0x0004 | 0x0010 | 0x0200)
+                u.SetWindowPos(h, -2, 0, 0, 0, 0, 0x0020 | 0x0002 | 0x0001 | 0x0010 | 0x0200)
                 if real and real != _window_rect(h) and _on_screen(real):
                     u.SetWindowPos(h, None, real[0], real[1], real[2] - real[0], real[3] - real[1], 0x0004 | 0x0010 | 0x0200)
                 self.shell.do("minsize", w=MIN_SIZE[0], h=MIN_SIZE[1])

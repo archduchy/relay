@@ -867,47 +867,130 @@ function piecesOf(root, c, stay = []) {
 }
 // the parts of a view outside its <main> (the board's filter row and ask bar)
 const extrasOf = (v) => (v ? [...document.querySelectorAll('[data-view="' + v + '"]:not(html):not(body):not(main):not(a.skip):not(dialog):not(section.panel)')].filter(shown) : []);
-const stripIds = (c) => { for (const x of [c, ...c.querySelectorAll('*')]) { x.removeAttribute('id'); x.removeAttribute('name'); x.removeAttribute('for'); x.removeAttribute('autofocus'); x.removeAttribute('data-view'); } };
+const bareIds = (x) => { x.removeAttribute('id'); x.removeAttribute('name'); x.removeAttribute('for'); x.removeAttribute('autofocus'); x.removeAttribute('data-view'); };
+const stripIds = (c) => { for (const x of [c, ...c.querySelectorAll('*')]) bareIds(x); };
+// the copy of a screen, made from what shows of it: a long board has thousands of nodes below the window, and copying them
+// held up the first frame. What shows nowhere is an empty hidden node, and what lies wholly off screen (c) an empty box of its
+// size: both stay in their place, so the rest lies as it did. keep: the pieces and what holds them; copies: each node's copy;
+// far: gets what lies wholly off screen (parkRows)
+function copyScreen(main, keep, c, copies, far = []) {
+  const copy = (e) => { const n = e.cloneNode(false); bareIds(n); copies.set(e, n); return n; };
+  const fill = (e, n) => {
+    for (const k of e.childNodes) {
+      if (k.nodeType !== 1) { n.appendChild(k.cloneNode(false)); continue; }
+      const m = n.appendChild(copy(k));
+      if (!k.getClientRects().length) {
+        if (getComputedStyle(k).display === 'contents') fill(k, m); else m.style.setProperty('display', 'none', 'important');
+        continue;
+      }
+      if (!keep.has(k)) {
+        const r = k.getBoundingClientRect();
+        if ((r.bottom <= c.top || r.top >= c.bottom || r.right <= c.left || r.left >= c.right) && /^(block|flex|grid|flow-root|list-item)$/.test(getComputedStyle(k).display)) {
+          const z = zoomOf(k);
+          far.push({ el: k, w: r.width / z, h: r.height / z });
+          m.style.setProperty('content-visibility', 'hidden');
+          m.style.setProperty('contain-intrinsic-size', px(r.width / z) + ' ' + px(r.height / z));
+          if (k.hasChildNodes()) m.append(' '); // (still not :empty for the style sheet)
+          continue;
+        }
+      }
+      fill(k, m);
+    }
+  };
+  const root = copy(main);
+  fill(main, root);
+  return root;
+}
+// ---- a long board comes back with only what shows laid out. Its rows are thousands of nodes, and laying them all out held up
+// the first frame of the change to it. When it is left, each card and row wholly off screen keeps its measured size and its
+// inside is skipped (parkRows); when it is back, what shows is laid out at once (wakeShown) and the rest after the change, a few
+// at a time (wakeInTurn), before anything that waits for the change to end reads or compares a list.
+const ROWS = '.account, .session', parked = new Map(); // element -> had a style attribute
+let parkKey = '';
+const layoutKey = (main) => { const cs = getComputedStyle(main), h = document.documentElement; return [innerWidth, devicePixelRatio, main.clientWidth, zoomOf(main), cs.fontSize, cs.fontFamily, h.className, JSON.stringify({ ...h.dataset, view: '' })].join('|'); };
+// measured with the old screen, written once it is hidden (written before, it would cost a layout of its own)
+const rowSizes = (main, far) => {
+  const rows = far.filter((f) => !parked.has(f.el) && f.el.matches(ROWS)).map((f) => {
+    const cs = getComputedStyle(f.el), n = (k) => parseFloat(cs[k]) || 0;
+    return { el: f.el, w: f.w - n('paddingLeft') - n('paddingRight') - n('borderLeftWidth') - n('borderRightWidth'), h: f.h - n('paddingTop') - n('paddingBottom') - n('borderTopWidth') - n('borderBottomWidth') };
+  });
+  return rows.length ? { rows, key: layoutKey(main) } : null;
+};
+function parkRows(sizes) {
+  if (!sizes || sizes.rows.some((f) => f.el.getClientRects().length)) return; // (still on screen: nothing was left)
+  if (sizes.key !== parkKey) for (const el of [...parked.keys()]) wake(el);
+  parkKey = sizes.key;
+  for (const { el, w, h } of sizes.rows) {
+    parked.set(el, el.hasAttribute('style'));
+    el.style.setProperty('contain-intrinsic-size', Math.max(0, w).toFixed(3) + 'px ' + Math.max(0, h).toFixed(3) + 'px');
+    el.style.setProperty('content-visibility', 'hidden');
+  }
+}
+// the first time a view shows nothing of it was measured: its rows stand at the least height a row can have, so those that show are
+// found in one layout (laid out they only grow, which moves the next ones down, never up into the window)
+const ROW_MIN = 40, ROW_FEW = 40, guess = new Set(); // guess: rows without a measured size, also those in a closed fold
+function parkFirst(main) {
+  const rows = main ? [...main.querySelectorAll('.session')].filter((el) => !parked.has(el)) : [];
+  if (rows.length < ROW_FEW) return;
+  for (const el of rows) {
+    parked.set(el, el.hasAttribute('style'));
+    guess.add(el);
+    el.style.setProperty('contain-intrinsic-size', '0px ' + ROW_MIN + 'px');
+    el.style.setProperty('content-visibility', 'hidden');
+  }
+  parkKey = layoutKey(main);
+}
+function wake(el) {
+  if (!parked.has(el)) return;
+  const had = parked.get(el);
+  parked.delete(el);
+  guess.delete(el);
+  el.style.removeProperty('content-visibility');
+  el.style.removeProperty('contain-intrinsic-size');
+  if (!had && !el.style.length) el.removeAttribute('style'); // (lists are compared with their attributes)
+}
+const parkedHere = () => { for (const el of [...parked.keys()]) if (!el.isConnected) wake(el); return [...parked.keys()].filter((el) => el.getClientRects().length); };
+const wakeAll = () => { for (const el of [...parkedHere(), ...guess]) wake(el); };
+// what of it shows now; all of it when the window, the text size or the like changed since it was measured
+function wakeShown(main) {
+  if (!parked.size) return;
+  const here = parkedHere();
+  if (!here.length) return;
+  const c = screenBox(), all = main && layoutKey(main) !== parkKey;
+  for (const el of all ? here : here.filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > c.top && r.top < c.bottom && r.right > c.left && r.left < c.right; })) wake(el);
+}
+function wakeInTurn(then) {
+  const here = parkedHere(), t = performance.now();
+  if (document.hidden) { for (const el of here) wake(el); here.length = 0; }
+  while (here.length && performance.now() - t < 6) { const el = here.shift(); wake(el); void el.offsetHeight; }
+  if (here.length) setTimeout(() => wakeInTurn(then), 0); else { for (const el of [...guess]) wake(el); then(); }
+}
+if (HAS_DOC) {
+  document.addEventListener('scroll', () => wakeShown(null), { capture: true, passive: true });
+  document.addEventListener('keydown', () => { if (parked.size) wakeAll(); }, true); // (a key may move to any row)
+}
 // before the change: the old screen measured at rest and copied (the copy is laid under the page by morphScreen)
 // stay: see piecesOf; such a part keeps showing while the rest changes, and slides if the change moved it
 export function snapScreen(main, extras = [], stay = []) {
   if (mode() !== 'full' || !main || !main.isConnected) return null;
   const t0 = performance.now();
   settleScreen();
+  if (guess.size) wakeAll(); // (left again before all of it was laid out: the real sizes are needed now)
   stay = stay.filter(shown);
   const c = screenBox(), list = piecesOf(main, c, stay), kept = stay.map((el) => ({ el, r: snapR(el.getBoundingClientRect()) }));
   kept.forEach((k, i) => cancel('kept' + i)); // (measured where they are seen; from here on they are at rest)
   const mr = main.getBoundingClientRect(), cs = getComputedStyle(main);
-  const clone = main.cloneNode(true);
-  for (const p of list) {
-    const path = [];
-    for (let x = p.el; x && x !== main; x = x.parentElement) path.unshift([...x.parentElement.children].indexOf(x));
-    p.cl = path.reduce((n, i) => (n ? n.children[i] : null), clone);
-  }
-  const all = main.querySelectorAll('*'), cl = clone.querySelectorAll('*');
-  // and what lies wholly off screen is kept at its size with its inside skipped (nothing of it is ever drawn)
-  const held = new Set(list.map((p) => p.el)), up = new Set(), off = new Set();
-  for (const p of list) for (let x = p.el.parentElement; x && x !== main; x = x.parentElement) up.add(x);
-  for (let i = 0; i < all.length; i++) {
-    const e = all[i];
-    if (!cl[i] || off.has(e.parentElement)) { off.add(e); continue; }
-    if (!e.getClientRects().length) { if (getComputedStyle(e).display !== 'contents') { cl[i].style.setProperty('display', 'none', 'important'); cl[i].replaceChildren(); off.add(e); } continue; } // (nothing of it shows, so nothing of it is laid under the page: Settings hides a whole board)
-    if (held.has(e) || up.has(e)) continue;
-    const r = e.getBoundingClientRect(), zz = zoomOf(e);
-    if (r.bottom > c.top && r.top < c.bottom && r.right > c.left && r.left < c.right) continue;
-    if (!/^(block|flex|grid|flow-root|list-item)$/.test(getComputedStyle(e).display)) continue;
-    cl[i].style.setProperty('content-visibility', 'hidden');
-    cl[i].style.setProperty('contain-intrinsic-size', px(r.width / zz) + ' ' + px(r.height / zz));
-    off.add(e);
-  }
-  stripIds(clone);
+  const held = new Set(list.map((p) => p.el)), copies = new Map();
+  for (const p of list) for (let x = p.el.parentElement; x && x !== main; x = x.parentElement) held.add(x);
+  const far = [], clone = copyScreen(main, held, c, copies, far);
+  for (const p of list) p.cl = copies.get(p.el);
   const ex = extras.map((n) => { const r = box(n), k = n.cloneNode(true); stripIds(k); return { r, cl: k, look: lookOf(n), cs: getComputedStyle(n) }; });
-  return { main, c, list, clone, mr: { left: mr.left, top: mr.top, width: mr.width }, pad: cs.padding, z: zoomOf(main), ex, kept, t0, ms: performance.now() - t0 };
+  return { main, c, list, clone, rows: rowSizes(main, far), mr: { left: mr.left, top: mr.top, width: mr.width }, pad: cs.padding, z: zoomOf(main), ex, kept, t0, ms: performance.now() - t0 };
 }
 let SCR = null, PROBE = false;
 const atRest = [];
 // fn runs once the screen change is at rest (now if none runs)
-let landing = false; // the two frames after a change, while its panels still carry m-notr
+let landing = false; // after a change, while its panels still carry m-notr (two frames) and the parked rows are laid out
 export function afterScreen(fn) { if (SCR || landing) atRest.push(fn); else fn(); }
 // the same as a promise, for a read whose answer lands while the screen changes: `await screenRest()` before drawing it
 export async function screenRest() { while (SCR || landing) await new Promise((done) => atRest.push(done)); }
@@ -938,17 +1021,17 @@ export function settleScreen() {
   const land = () => {
     if (once) return;
     once = true;
-    landing = false;
     for (const n of s.bare) { void getComputedStyle(n).backgroundColor; n.classList.remove('m-notr'); }
-    runAtRest();
+    wakeInTurn(() => { landing = false; runAtRest(); });
   };
   requestAnimationFrame(() => requestAnimationFrame(land));
   setTimeout(land, 150); // (no frames come while the window is minimised)
 }
 // a change that fails while it is built ends at rest at once: nothing bare, no layer, the waiting re-reads run
 export function morphScreen(old, main, extras = []) {
-  try { return morphScreen_(old, main, extras); } catch (e) {
+  try { const s = morphScreen_(old, main, extras); if (!s) wakeAll(); return s; } catch (e) {
     fail('screen', e);
+    wakeAll();
     if (SCR) settleScreen();
     cancel('screen');
     for (const n of document.querySelectorAll('.m-bare')) n.classList.remove('m-bare');
@@ -962,6 +1045,7 @@ function morphScreen_(old, main, extras = []) {
   if (!old || !main || mode() !== 'full') { settleScreen(); return null; }
   const m0 = performance.now();
   settleScreen();
+  wakeShown(main);
   const c = screenBox(), news = piecesOf(main, c, old.kept.map((k) => k.el));
   if (!news.length && !old.list.length) return null;
   const mr = main.getBoundingClientRect();
@@ -1129,6 +1213,7 @@ function morphScreen_(old, main, extras = []) {
   for (const it of s.items) if (it.a) it.a.startTime = now;
   firstFrames(s, now);
   s.dbg = { plans: plans.map((pl) => (pl.old ? 'morph' : 'open')), snapMs: +old.ms.toFixed(1), swapMs: +(m0 - old.t0 - old.ms).toFixed(1), morphMs: +(performance.now() - m0).toFixed(1), root }; // (root: the self-test counts the copied nodes after the change, not in it)
+  parkRows(old.rows);
   SCR = s;
   s.armed = true;
   if (s.pend <= 0) { settleScreen(); return null; }
@@ -2490,6 +2575,8 @@ function showView(v, push = true) {
   for (const c of VBODY) b.toggle(c, s.body.includes(c));
   for (const c of Object.values(VCLS)) b.toggle(c, c === VCLS[v]);
   document.documentElement.dataset.view = v;
+  if (snap && !s.y && !s.shown) parkFirst(viewMain(v));
+  s.shown = true;
   // every write first, then one layout (the bar measured), then the scroll
   const nav = document.getElementById('tabs');
   for (const a of nav.querySelectorAll('a[href]')) {

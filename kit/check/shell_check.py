@@ -1,5 +1,6 @@
 """The shared window by itself, with a tiny app of its own: what an app can't try in its own checks. Hidden windows, temporary
-data folders. Run under the lock: python check/shell_check.py [plain|talk|signout|guard|killed|ending|ways|local|front|through] (all of them: about two minutes)."""
+data folders. Run under the lock: python check/shell_check.py [plain|talk|signout|guard|killed|ending|ways|local|front|through|notes] (all of them: about two minutes).
+'low' runs only when it is named: a real window that waits on the taskbar for a few seconds."""
 import ctypes
 import json
 import os
@@ -481,7 +482,8 @@ def ways():
         check("not one refused address has arrived", not [h for h in hits if h[0].startswith("/no-")], hits)
         me.shell.post("close")
     me.show(drive, html=None, url=base + "/", origin=base, guard=ask)
-    check("closes without a word", not me.losses and [x for x in me.logs if "load-failed" not in x] == [], me.logs)  # those it made itself
+    said = [x for x in me.logs if "load-failed" not in x]  # those it made itself
+    check("the log has the two frames it refused, once each, and nothing else", not me.losses and len(said) == 2 and all(sum(f"could not be loaded: {base}{p}: " in x for x in said) == 1 for p in ("/no-frame", "/no-frame-redirect")), me.logs)
     for w in (web, away):
         w.shutdown()
         w.server_close()
@@ -608,6 +610,85 @@ def ending():
     clean(d)
 
 
+def notes():
+    """What the window program can't do, or won't allow, stands in the app's log, each thing once."""
+    d, hits = folder(), []
+    (d / "held.png").write_bytes(b"x")
+    (d / "fine.png").write_bytes(b"x")
+    k = ctypes.WinDLL("kernel32")
+    k.CreateFileW.restype = W.HANDLE
+    held = k.CreateFileW(str(d / "held.png"), 0x80000000, 0, None, 3, 0, None)  # nobody else may open it
+
+    def routes(path):
+        if path.startswith("/cut?"):
+            raise ConnectionAbortedError("on purpose")
+    web, base = serve(hits, routes)
+    web.handle_error = lambda *a: None
+    me = App(d)
+
+    def drive():
+        js = me.shell.js
+        told = lambda *words: wait(lambda: any(all(w in x for w in words) for x in me.logs), 10)
+        check("an icon that isn't there", told("icon", "none.ico"), me.logs)
+        get = lambda n: js(f"fetch('media://pics/{n}').then(r=>r.status,()=>0)")
+        check("a picture that is there, one that isn't, one that can't be read", [get(n) for n in ("fine.png", "none.png", "%E0%A4%A.png", "held.png")] == [200, 404, 404, 500]
+              and told("held.png") and not any("none.png" in x for x in me.logs), me.logs)
+        js("Notification.requestPermission().then(()=>1,()=>0)")
+        check("a permission the page may not have", told("may not have", "notifications"), me.logs)
+        for _ in range(2):
+            js("(()=>{const a=document.createElement('a');a.href='/file';a.download='x.txt';document.body.append(a);a.click();a.remove()})();1", gesture=True)
+            time.sleep(0.5)
+        check("a download the app does not allow, said once", told("download", "x.txt") and sum("x.txt" in x for x in me.logs) == 1, me.logs)
+        js("(()=>{const f=document.createElement('iframe');f.src='/cut?key=1';document.body.append(f)})();1")
+        check("a frame that fails, without what follows the ?", told("frame", "/cut") and not any("key=" in x for x in me.logs), (me.logs[4:], hits[-2:], js("(()=>{const f=document.querySelector('iframe');try{return String(f.contentDocument&&f.contentDocument.URL)}catch(e){return String(e)}})()")))
+        n = len(me.logs)
+        js("addEventListener('beforeunload',()=>{for(;;);});1", gesture=True)
+        begun = time.monotonic()
+        me.shell.post("close")
+        check("a page that hangs while it closes", me.shell.wait(20) and time.monotonic() - begun < 8, (time.monotonic() - begun, me.logs[n:]))
+    me.show(drive, html=None, url=base + "/", origin=base, icon=d / "none.ico", media={"pics": str(d)})
+    rest = [x for x in me.logs if "'ev': 'stuck'" not in x]
+    check("nothing else is in the log", len(rest) == 5 and all(sum(w in x for x in rest) == 1 for w in ("none.ico", "held.png", "notifications", "x.txt", "/cut")) and not me.losses, me.logs)
+    k.CloseHandle(W.HANDLE(held))
+    web.shutdown()
+    web.server_close()
+    clean(d)
+
+
+def low():
+    """Started with "Run: Minimized": on the taskbar, without the focus, and as large as it was when it is opened from there."""
+    d = folder()
+    (d / "window.json").write_text(json.dumps({"rect": [120, 90, 1100, 800], "max": True}))
+    how = subprocess.STARTUPINFO(dwFlags=1, wShowWindow=7)
+    r = subprocess.run([sys.executable, "-B", __file__, "app", str(d), "low"], startupinfo=how, capture_output=True, text=True, timeout=90, env={**os.environ, "OVERARCH_SHELL": str(RUNTIME)})
+    got = json.loads(r.stdout.strip().split("\n")[-1]) if r.stdout.strip() else {}
+    check("on the taskbar, never in front", got.get("low") is True and got.get("front") == 0, f"{got} {r.stderr[-300:]}")
+    check("the page is there and works", got.get("here") == 1, got)
+    check("an error of the page is in the log, without what follows the ?", any("page: lost" in x and "secret" not in x for x in got.get("logs", [])), got)
+    check("it will be large again", json.loads((d / "window.json").read_text()) == {"rect": [120, 90, 1100, 800], "max": True}, (d / "window.json").read_text())
+    clean(d)
+
+
+def low_app(d):
+    me, out, stop = App(d), {"front": 0}, threading.Event()
+    me.hidden = False
+    shellwin.runtime = lambda test=False: Path(os.environ["OVERARCH_SHELL"]) / "electron.exe"  # a real window would take the shared program
+
+    def look():
+        while not stop.wait(0.002):
+            out["front"] += bool(me.hwnd and u.GetForegroundWindow() == me.hwnd)
+
+    def drive():
+        out.update(low=bool(u.IsIconic(W.HWND(me.hwnd))), here=me.shell.js("window.here"))
+        me.shell.js("console.error('lost https://a.b/c?key=secret');1")
+        time.sleep(1.5)
+        me.shell.post("close")
+    threading.Thread(target=look, daemon=True).start()
+    me.show(drive)
+    stop.set()
+    print(json.dumps({**out, "logs": me.logs}), flush=True)
+
+
 def front():
     """A check's window that starts maximized must not come to the front: it would take the keyboard away from whoever works on this PC."""
     for turn in (1, 2, 3):
@@ -731,8 +812,8 @@ def main(names):
                 print("FAIL  took the focus, stopped at once after:", last[0], flush=True)
                 os._exit(1)
     threading.Thread(target=watch, daemon=True).start()
-    parts = {"plain": plain, "talk": talk, "signout": signout, "guard": guard, "killed": killed, "ending": ending, "ways": ways, "local": local, "front": front, "through": through}
-    for n in names or parts:
+    parts = {"plain": plain, "talk": talk, "signout": signout, "guard": guard, "killed": killed, "ending": ending, "ways": ways, "local": local, "front": front, "through": through, "notes": notes, "low": low}
+    for n in names or [n for n in parts if n != "low"]:
         t = time.monotonic()
         parts[n]()
         print(f"      {n}: {time.monotonic() - t:.0f} s", flush=True)
@@ -743,7 +824,7 @@ def main(names):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["app"]:
-        app(sys.argv[2])
+        (low_app if sys.argv[3:] == ["low"] else app)(sys.argv[2])
     else:
         shutil.rmtree(RUNTIME, ignore_errors=True)
         shutil.copytree(SHARED, RUNTIME, copy_function=os.link, ignore=lambda d, names: ["app"] if Path(d).name == "resources" else [])

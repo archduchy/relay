@@ -2,7 +2,7 @@
 
 Why: the owner wants no Microsoft Edge in any app, and WebView2 is Edge's engine. pywebview goes; Python stays the app.
 Pattern to copy: Checkpoint (`marquee/window.py`, `tests/window_check.py`). State of the whole job: `work/shell/HANDOFF.md`.
-The window's own checks: `check/shell_check.py` (parts `plain talk signout guard killed ways local front through`). After a change there: `python sync.py --program`, then `python sync.py <app folder>` with each app's next version.
+The window's own checks: `check/shell_check.py` (parts `plain talk signout guard killed ways local front through notes`; `low` only by name, it shows a window on the taskbar). After a change there: `python sync.py --program`, then `python sync.py <app folder>` with each app's next version.
 
 | File | What it is |
 |---|---|
@@ -24,7 +24,7 @@ The window's own checks: `check/shell_check.py` (parts `plain talk signout guard
    focus, blur, minimize... It runs on the reader thread: start a thread for anything that waits. `window_lost(why)`: the
    window program died; write it down, nothing that waits. The box for the owner comes after `show_window` has returned and the
    app's lock is free: `self.lost` says why (Checkpoint: end of `run()`).
-4. Python to page: `self.shell.js(code)` (value back), `self.shell.do("dialog", kind="open"|"save", options={...})` for file
+4. Python to page: `self.shell.js(code)` (value back; `None` also for a value that can't be sent over, like a function or an element), `self.shell.do("dialog", kind="open"|"save", options={...})` for file
    dialogs, `"title"`, `"load"`, `"html"`, `"top"`, `"minsize"`, `"icon"` (badge), `"blur"` (`until=` in ms: gives the keyboard to the window below; Overarch uses it). Options of `show_window`: `downloads=True`,
    `permissions=[...]`, `media={"name": folder}` (`media://name/file`, pictures, sound and video of that one folder).
 5. Page: nothing changes (`window.pywebview.api.<name>` is still there, a refused call now throws). Drop `'unsafe-eval'` from
@@ -36,6 +36,15 @@ The window's own checks: `check/shell_check.py` (parts `plain talk signout guard
 8. Go through "What every app has to do" below, point by point.
 9. No compiled helper programs and no changed `electron.exe`: Bitdefender flagged one of our own (Emboss, 2026-12-27).
    Before and after going live, check that every program file is still there.
+
+## What the window program writes down
+What it can't do or won't allow comes as `note` and stands in the app's log as `window: ...`, each text once, at most 200 per
+start: a refused permission or download, an icon, picture or sound that can't be read, a frame that fails to load, a page that
+hangs while it closes, errors in the page's console (addresses without what follows the `?`), a hotkey or tray menu that fails.
+
+## Started small
+A shortcut with "Run: Minimized" (or `STARTUPINFO` with `SW_SHOWMINNOACTIVE`) opens the window on the taskbar, without the
+focus. Opened from there it has its saved size, maximized too. Check: `check/shell_check.py low`.
 
 ## Own pages beside a server (Relay: "starting", "not running")
 With an http origin, `html=` is the app's own local page, on the fixed address `app://local/`. Without `url=` the window starts

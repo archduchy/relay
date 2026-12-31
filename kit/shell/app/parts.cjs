@@ -3,7 +3,7 @@
 // "Parts"). main.cjs loads this file only for an app that asks. A check's window (cfg.hidden) never gets a real icon, hotkey,
 // clipboard or drag: a stand-in does the same steps, and DO.stand lets the check press it.
 const { app, Menu, Tray, globalShortcut, nativeImage } = require('electron');
-module.exports = ({ win, cfg, say, ask, button }) => {
+module.exports = ({ win, cfg, say, ask, button, note }) => {
   const want = cfg.parts, wc = win.webContents, test = !!cfg.hidden, DO = {};
   say({ ev: 'lap', name: 'parts', ms: 0 });
 
@@ -21,7 +21,7 @@ module.exports = ({ win, cfg, say, ask, button }) => {
   const rows = (list) => list.map((i) => (i === '-' ? { type: 'separator' } : { label: String(i.text).replace(/&/g, '&&'), enabled: !i.off, ...(i.on !== undefined && { type: 'checkbox', checked: !!i.on }),
     ...(i.items ? { submenu: rows(i.items) } : { click: () => say({ ev: 'tray', id: i.id }) }) }));
   async function menu() { // the app is asked only now, so a window that is put away costs nothing
-    const list = await ask({ ev: 'tray-menu' }, 2000);
+    const list = await ask({ ev: 'tray-menu' }, 2000); if (list === undefined) note('the menu beside the clock has only Open and Quit: the app gave no answer within 2 s');
     if (tray) tray.popUpContextMenu(Menu.buildFromTemplate(rows(Array.isArray(list) ? list : plain)));
   }
   if (want.tray) {
@@ -49,7 +49,7 @@ module.exports = ({ win, cfg, say, ask, button }) => {
   const keys = test ? { mine: new Map(), register(k, f) { if (want.taken && want.taken.includes(k)) return false; this.mine.set(k, f); return true; }, unregister(k) { this.mine.delete(k); }, unregisterAll() { this.mine.clear(); } } : globalShortcut;
   let key = '', again = null;
   const pressed = () => say({ ev: 'hotkey' });
-  const take = (k) => { try { return keys.register(k, pressed); } catch { return false; } };
+  const take = (k) => { try { return keys.register(k, pressed); } catch (e) { note(`the keys ${k} can't be used: ${(e && e.message) || e}`); return false; } };
   if (want.hotkey !== undefined) {
     // After an update the new program opens while the old one still holds the key: it is asked for again for a minute.
     let tries = 0; const first = () => {
@@ -98,7 +98,7 @@ module.exports = ({ win, cfg, say, ask, button }) => {
   // ---- a file dragged out. The app has looked it up and checked it; the page never named a path.
   if (want.drag) DO.drag = async (m) => {
     let icon = null;
-    if (!test) { icon = await Promise.race([app.getFileIcon(m.files[0]).catch(() => null), new Promise((r) => setTimeout(r, 300))]); if (!icon || icon.isEmpty()) icon = picture(cfg.icon); }
+    if (!test) { icon = await Promise.race([app.getFileIcon(m.files[0]).catch((e) => { note(`a dragged file shows the app's icon: ${(e && e.message) || e}`); return null; }), new Promise((r) => setTimeout(r, 300))]); if (!icon || icon.isEmpty()) icon = picture(cfg.icon); }
     if (!button()) return false; // let go meanwhile: Windows would drop the file right where the mouse is
     setImmediate(() => { // it lasts until the file is dropped; the answer goes out first
       try { if (test) { const t = Date.now(); while (Date.now() - t < (want.drag.lasts || 0)); say({ ev: 'dragged', files: m.files }); } else wc.startDrag({ file: m.files[0], files: m.files, icon }); }
@@ -122,6 +122,9 @@ module.exports = ({ win, cfg, say, ask, button }) => {
     state: () => ({ tray: !!tray && !tray.isDestroyed(), tip: tray && tray.tip, away, visible: win.isVisible(), keys: [...(keys.mine || new Map()).keys()], zoom: wc.getZoomFactor() }),
   })[m.what]();
 
-  const end = () => { clearTimeout(again); try { if (key) keys.unregister(key); key = ''; if (tray && !tray.isDestroyed()) tray.destroy(); } catch {} tray = null; };
+  const end = () => {
+    clearTimeout(again); const last = (what, f) => { try { f(); } catch (e) { note(`${what} at the end: ${(e && e.message) || e}`); } };
+    last('giving back the keys', () => { if (key) keys.unregister(key); key = ''; }); last('taking the icon away', () => { if (tray && !tray.isDestroyed()) tray.destroy(); tray = null; });
+  };
   return { DO, hand, wasByHand, back, holdBack, end };
 };

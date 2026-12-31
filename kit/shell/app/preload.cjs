@@ -29,10 +29,11 @@ if (process.isMainFrame && own && arg('words') && names.includes('win_words')) {
     const mine = seen, new_ = [...new Set(words)].filter((w) => !mine.has(w) && w.length <= 60);
     try {
       for (let i = 0; i < new_.length; i += 400) {
-        const some = new_.slice(i, i + 400), r = await ipcRenderer.invoke('call', 'win_words', [some]), bad = new Set((r && r.ok) || []);
+        const some = new_.slice(i, i + 400), r = await ipcRenderer.invoke('call', 'win_words', [some]); if (!r || !Array.isArray(r.ok)) throw new Error('no answer');
+        const bad = new Set(r.ok);
         for (const w of some) mine.set(w, bad.has(w));
       }
-    } catch { /* closing */ }
+    } catch { ipcRenderer.send('unmarked'); } // the main process writes it down, unless the window is closing
     done(words.filter((w) => mine.get(w) === true));
   } });
 }

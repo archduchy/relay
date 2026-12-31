@@ -12,8 +12,8 @@ const BAD = ['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging
 if (BAD.some((s) => app.commandLine.hasSwitch(s))) app.exit(3);
 
 app.enableSandbox();
-// A page that is not on the screen yet would run at the lowest priority: on a full PC it never got a turn and the window never came.
-// No shared workers and (below) no service workers: their web sockets don't come past the lock on addresses (tried 2026-12-27).
+// disable-renderer-backgrounding: the first page is drawn before its window is shown, and a page out of sight has the lowest priority.
+// No shared workers and (below) no service workers: their web sockets don't come past the lock on addresses.
 for (const [k, v] of [['disable-shared-workers'], ['disable-renderer-backgrounding'], ['disable-background-networking'], ['disable-component-update'], ['disable-domain-reliability'], ['no-pings'], ['no-proxy-server'],
   ['disable-features', 'ElasticOverscroll,CalculateNativeWinOcclusion,SpareRendererForSitePerProcess,MediaRouter,Translate,AutofillServerCommunication']]) app.commandLine.appendSwitch(k, v);
 protocol.registerSchemesAsPrivileged([
@@ -25,6 +25,8 @@ let parts = null, handAsked = false, askAgain = false; // parts.cjs, for an app 
 let pipe = null, win = null, cfg = null, html = '', nextId = 1, over = false, letClose = false, asking = false, going = false;
 const waiting = new Map();
 const say = (o) => { if (pipe && !pipe.destroyed) pipe.write(JSON.stringify(o) + '\n'); };
+const told = new Set(), note = (text) => { text = String(text).slice(0, 400); if (told.size < 200 && !told.has(text)) { told.add(text); say({ ev: 'note', text }); } }; // for the app's log, each text once
+const why = (e) => String((e && e.message) || e).slice(0, 200), bare = (u) => String(u).replace(/[?#].*$/s, ''); // bare: an address without what may be private in it
 const lap = (name) => say({ ev: 'lap', name, ms: Date.now() - born });
 const end = () => { // the last lines still go out
   if (over) return; over = true; if (parts) parts.end();
@@ -80,7 +82,7 @@ function open() {
   ses.setSpellCheckerEnabled(false);
   const mayAsk = new Set(cfg.permissions || ['clipboard-sanitized-write']);
   const fine = (wc, what, from) => !!win && wc === win.webContents && mayAsk.has(what) && originOf(from || '') === cfg.origin;
-  ses.setPermissionRequestHandler((wc, what, done, d) => done(fine(wc, what, d.requestingUrl)));
+  ses.setPermissionRequestHandler((wc, what, done, d) => { const yes = fine(wc, what, d.requestingUrl); if (!yes) note(`the page may not have: ${what}`); done(yes); });
   ses.setPermissionCheckHandler((wc, what, from) => fine(wc, what, from));
   ses.setDevicePermissionHandler(() => false);
   ses.webRequest.onBeforeRequest((d, done) => { // the last lock: only this app's own address
@@ -96,7 +98,7 @@ function open() {
     if (no) say({ ev: 'blocked', url: d.url.slice(0, 200) }); done({ cancel: no });
   });
   ses.on('will-download', (e, item) => {
-    if (!cfg.downloads) { e.preventDefault(); return; }
+    if (!cfg.downloads) { e.preventDefault(); note(`a download the app does not allow: ${path.basename(item.getFilename())}`); return; }
     item.setSaveDialogOptions({ defaultPath: path.basename(item.getFilename()) });
     item.once('done', (_x, state) => say({ ev: 'download', state, name: item.getFilename() }));
   });
@@ -106,9 +108,10 @@ function open() {
   });
   if (cfg.media) ses.protocol.handle('media', (req) => media(req, folders));
 
-  const p = cfg.place || {};
+  const p = cfg.place || {}, face = cfg.icon ? nativeImage.createFromPath(cfg.icon) : null;
+  if (face && face.isEmpty()) note(`the window's icon can't be read: ${cfg.icon}`);
   win = new BrowserWindow({
-    title: cfg.title, icon: cfg.icon && fs.existsSync(cfg.icon) ? nativeImage.createFromPath(cfg.icon) : undefined, show: false,
+    title: cfg.title, icon: face && !face.isEmpty() ? face : undefined, show: false,
     width: cfg.width - EDGE[0], height: cfg.height - EDGE[1], minWidth: cfg.min[0] - EDGE[0], minHeight: cfg.min[1] - EDGE[1], useContentSize: false,
     titleBarStyle: 'hidden', backgroundColor: cfg.back, opacity: cfg.hidden ? 0 : 1, skipTaskbar: !!cfg.hidden, focusable: !cfg.hidden, alwaysOnTop: !!cfg.top,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false,
@@ -122,7 +125,7 @@ function open() {
   say({ ev: 'window', hwnd, pid: process.pid });
   for (const msg of cfg.messages || []) win.hookWindowMessage(msg, (wp) => say({ ev: 'message', msg, wp: Number(wp.readBigUInt64LE(0)) }));
   const wc = win.webContents;
-  if (cfg.parts) { parts = require('./parts.cjs')({ win, cfg, say, ask, button: () => { const h = held; held = false; return h; } }); for (const k of Object.keys(parts.DO)) { if (Object.hasOwn(DO, k)) throw new Error(k); DO[k] = parts.DO[k]; } }
+  if (cfg.parts) { parts = require('./parts.cjs')({ win, cfg, say, ask, note, button: () => { const h = held; held = false; return h; } }); for (const k of Object.keys(parts.DO)) { if (Object.hasOwn(DO, k)) throw new Error(k); DO[k] = parts.DO[k]; } }
   for (const [ev, name] of [['maximize', 'maximize'], ['unmaximize', 'restore'], ['minimize', 'minimize'], ['restore', 'restore'], ['enter-full-screen', 'full'], ['leave-full-screen', 'unfull'],
     ['focus', 'focus'], ['blur', 'blur'], ['session-end', 'session-end']]) win.on(ev, () => say({ ev: name }));
   win.on('close', async (e) => {
@@ -133,18 +136,21 @@ function open() {
     const more = askAgain; askAgain = false;
     if (yes !== true || !win) { if (more && win) win.close(); return; }
     letClose = true; ses.flushStorageData(); win.close();
-    setTimeout(() => { if (win) win.destroy(); }, 5000); // a page that hangs
+    setTimeout(() => { if (win) { note('the page did not end within 5 s after closing and was stopped: what it had not saved is lost'); win.destroy(); } }, 5000);
   });
   win.on('closed', () => { if (parts) parts.end(); say({ ev: 'closed' }); win = null; });
   win.on('page-title-updated', (e) => e.preventDefault());
   wc.on('input-event', (_e, i) => { if (i.type === 'mouseDown' || i.type === 'gestureTap' || (/^(raw)?keydown$/i.test(i.type) && /^(Enter| |Space)$/.test(i.key))) pressed = Date.now();
     if (i.type === 'mouseDown') held = i.button === 'left'; else if (i.type === 'mouseUp') held = false; });
-  wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
+  wc.on('dom-ready', () => { wc.setVisualZoomLevelLimits(1, 1).catch((e) => { if (win && !over && !letClose && !going) note(`the page can be zoomed with two fingers: ${why(e)}`); }); }); // each new page starts without the limit
   wc.on('did-finish-load', () => { lap('loaded'); going = false; say({ ev: 'loaded', local: isLocal(wc.getURL()) }); });
-  wc.on('did-fail-load', (_e, code, text, url, main) => { going = false; if (main && code !== -3) { say({ ev: 'load-failed', code, text }); show(p.max); } });
+  wc.on('did-fail-load', (_e, code, text, url, main) => { // -3: called off, by the next page the app asked for or by a lock that has said so itself
+    going = false; if (code === -3) return;
+    if (main) { say({ ev: 'load-failed', code, text }); show(p.max); } else note(`a frame could not be loaded: ${bare(url)}: ${text || code}`);
+  });
   wc.on('render-process-gone', (_e, d) => say({ ev: 'page-gone', reason: d.reason }));
   wc.on('unresponsive', () => say({ ev: 'stuck' }));
-  if (cfg.hidden) wc.on('console-message', (e) => say({ ev: 'console', level: e.level, text: String(e.message).slice(0, 2000) }));
+  wc.on('console-message', (e) => { if (cfg.hidden) say({ ev: 'console', level: e.level, text: String(e.message).slice(0, 2000) }); else if (e.level === 'error') note(`page: ${String(e.message).replace(/\?\S*/g, '?')}`); });
   win.once('ready-to-show', () => { lap('drawn'); show(p.max); });
   load(cfg.url || `${home()}/`);
 }
@@ -157,6 +163,7 @@ function show(max) { // once: with the first picture, or when the first page can
   if (cfg.hidden) { // a check: maximize() on a window not yet shown would make it the active one. Afterwards Windows does it only while the window is switched on
     win.showInactive(); // 'app': the Python side does it, on the switched-off window; an older copy of the kit says true
     if (max && max !== 'app') { win.setEnabled(true); win.maximize(); win.setEnabled(false); }
+  } else if (cfg.low) { win.minimize(); if (max) win.once('restore', () => { if (win) win.maximize(); });
   } else if (max) { win.maximize(); win.focus(); } else win.show();
   lap('shown'); say({ ev: 'shown' });
 }
@@ -173,8 +180,13 @@ async function media(req, folders) { // files of the one folder an app has named
     if (r && (r[1] || r[2])) { if (r[1]) { a = +r[1]; if (r[2]) b = Math.min(b, +r[2]); } else a = Math.max(0, size - +r[2]); if (a > b) return no(416); }
     const h = { ...headers(type), 'accept-ranges': 'bytes', 'content-length': String(size ? b - a + 1 : 0), 'access-control-allow-origin': cfg.origin };
     if (r) h['content-range'] = `bytes ${a}-${b}/${size}`;
-    return new Response(size ? require('node:stream').Readable.toWeb(fs.createReadStream(file, { start: a, end: b })) : '', { status: r ? 206 : 200, headers: h });
-  } catch { return no(404); }
+    if (!size) return new Response('', { status: r ? 206 : 200, headers: h });
+    const from = (await fs.promises.open(file)).createReadStream({ start: a, end: b }); from.on('error', (e) => { if (e.syscall) note(`${file} can't be read: ${why(e)}`); }); // without a syscall: the page has stopped reading
+    return new Response(require('node:stream').Readable.toWeb(from), { status: r ? 206 : 200, headers: h });
+  } catch (e) {
+    if (e instanceof URIError || ['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'EINVAL', 'ERR_INVALID_ARG_VALUE'].includes(e.code)) return no(404); // not there, or no possible name
+    note(`a picture or sound can't be read: ${why(e)}`); return no(500);
+  }
 }
 ipcMain.handle('call', async (e, name, args) => {
   const f = e.senderFrame;
@@ -185,6 +197,7 @@ ipcMain.handle('call', async (e, name, args) => {
   if (text.length > (cfg.longest || 40000)) return { err: 'too long' };
   return ask({ ev: 'call', name, args });
 });
+ipcMain.on('unmarked', (e) => { if (win && e.sender === win.webContents && !over && !letClose) note('wrong words could not be marked: the word list gave no answer'); });
 const DO = { // what the Python side may ask of its window
   js: async (m) => { try { return await win.webContents.executeJavaScript(m.code, !!m.gesture); } catch (e) { if (/could not be cloned/.test(String(e))) return null; throw e; } }, // it ran, its value is a page thing
   html: (m) => { html = m.html; going = true; load(`${home()}/`); }, load: (m) => { if (!allowedPage(m.url)) throw new Error('address'); going = true; load(m.url); },

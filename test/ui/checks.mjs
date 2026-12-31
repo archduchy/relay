@@ -3444,6 +3444,64 @@ def('Q8', 'when the questions or orders cannot be read, the page says so', async
   return [/too long to read/.test(files) && /can't be read right now/.test(files.split('|')[1]) && /can't be read right now/.test(hubs.split('|')[0]) && /can't be read right now/.test(hubs.split('|')[1]), { files, hubs }];
 });
 
+def('LB1', 'a long board comes back with only what shows laid out, at the same height and place, and the rest follows', async ({ open, hub }) => {
+  const one = hub.state.list[0];
+  for (let i = 0; i < 150; i++) hub.state.list.push({ ...one, id: 'long-' + i, title: 'Long board row ' + i });
+  const p = await open('/', { settings: { reduceMotion: false }, height: 900 });
+  await p.waitFor('document.querySelectorAll(".session").length>150'); await sleep(800);
+  const look = `(()=>{const sc=document.getElementById('scroller')||document.scrollingElement;const all=[...document.querySelectorAll('.account,.session')];
+    return {tall:sc.scrollHeight,y:sc.scrollTop,off:all.filter(e=>e.style.contentVisibility==='hidden'),seen:all.filter(e=>e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();return r.top.toFixed(1)+' '+r.height.toFixed(1)}),all}})()`;
+  const short = `((l)=>({tall:l.tall,y:l.y,off:l.off.length,blank:l.off.filter(e=>{const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}).length,marks:l.all.filter(e=>e.getAttribute('style')==='').length}))`;
+  await p.eval(`(document.getElementById('scroller')||document.scrollingElement).scrollTop=1500`); await sleep(300);
+  const before = await p.eval(`(()=>{const l=${look};window.__was=l.seen;return ${short}(l)})()`), out = {};
+  const ways = { tab: [`document.querySelector('#tabs a[href^="/devices"]').click()`, `document.querySelector('#tabs a[href="/"]').click()`], settings: [`(window.__u.openSettings(),0)`, `(window.__u.closeSettings(),0)`] };
+  await p.eval(`import('/js/util.js').then(m=>{window.__u=m;return 1})`);
+  for (const [way, [go, back]] of Object.entries(ways)) {
+    await p.eval(go); await sleep(1500);
+    out[way] = await p.eval(`(()=>{${back};const l=${look},s=${short}(l);s.moved=l.seen.filter((x,i)=>x!==window.__was[i]).length;return s})()`);
+    await p.waitFor('!document.querySelector("#m-screen")'); await sleep(900);
+    out[way + ' after'] = await p.eval(`(()=>{const l=${look},s=${short}(l);s.moved=l.seen.filter((x,i)=>x!==window.__was[i]).length;return s})()`);
+  }
+  // a scroll while the change runs shows rows, never blank places; a key lays out the rest at once
+  await p.eval(ways.tab[0]); await sleep(1500);
+  out.scroll = await p.eval(`new Promise(r=>{${ways.tab[1]};const sc=document.getElementById('scroller')||document.scrollingElement;sc.scrollTop=5000;requestAnimationFrame(()=>requestAnimationFrame(()=>r(${short}(${look}))))})`);
+  await sleep(1200); await p.eval(ways.tab[0]); await sleep(1500);
+  out.key = await p.eval(`(()=>{${ways.tab[1]};document.dispatchEvent(new KeyboardEvent('keydown',{key:'Shift',bubbles:true}));return ${short}(${look})})()`);
+  // another window width while it was away: nothing keeps its old size
+  await sleep(1200); await p.eval(ways.tab[0]); await sleep(1500);
+  await p.s('Emulation.setDeviceMetricsOverride', { width: 760, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(400);
+  out.width = await p.eval(`(()=>{${ways.tab[1]};return ${short}(${look})})()`);
+  const same = (s) => s.tall === before.tall && s.y === before.y && !s.moved && !s.blank && !s.marks;
+  return [before.off === 0 && before.y > 0 && ['tab', 'settings'].every((w) => out[w].off > 20 && same(out[w]) && out[w + ' after'].off === 0 && same(out[w + ' after'])) && out.scroll.blank === 0 && out.key.off === 0 && out.width.off === 0, { before, ...out }];
+});
+
+def('LB2', 'the first visit to a long board lays out only what shows, moves nothing that shows, and a closed card keeps no hidden rows', async ({ open, hub }) => {
+  const one = hub.state.list[0];
+  for (let i = 0; i < 150; i++) hub.state.list.push({ ...one, id: 'long-' + i, title: 'Long board row ' + i, account: i % 2 ? one.account : 'account2' });
+  const p = await open('/', { settings: { reduceMotion: false }, height: 900 });
+  await p.waitFor('document.querySelectorAll(".session").length>150'); await sleep(800);
+  const look = `(()=>{const sc=document.getElementById('scroller')||document.scrollingElement,all=[...document.querySelectorAll('.session')],off=all.filter(e=>e.style.contentVisibility);
+    const show=e=>{const r=e.getBoundingClientRect();return r.height>0&&r.bottom>0&&r.top<innerHeight};
+    const top=e=>{let y=-sc.scrollTop;for(let x=e;x;x=x.offsetParent)y+=x.offsetTop;return y}; // where it is laid out: the change slides the cards while it runs
+    return {tall:sc.scrollHeight,off:off.length,blank:off.filter(show).length,shut:all.filter(e=>!e.getClientRects().length).length,at:all.filter(e=>e.getClientRects().length&&top(e)+e.offsetHeight>0&&top(e)<innerHeight).map(e=>all.indexOf(e)+' '+top(e)+' '+e.offsetHeight)}})()`;
+  await p.eval(`[...document.querySelectorAll('.account')].filter(a=>a.querySelectorAll('.session').length>50).pop().querySelector('.cfold').click()`); await sleep(1200);
+  const want = await p.eval(look);
+  await p.goto('/usage.html');
+  await p.waitFor('document.querySelectorAll(".session").length>150'); await sleep(1200);
+  const first = await p.eval(`(()=>{document.querySelector('#tabs a[href="/"]').click();return ${look}})()`);
+  await p.waitFor('!document.querySelector("#m-screen")'); await sleep(900);
+  const after = await p.eval(look);
+  // left again at once, before the rest was laid out: the way back still has every real height
+  await p.goto('/usage.html');
+  await p.waitFor('document.querySelectorAll(".session").length>150'); await sleep(1200);
+  await p.eval(`document.querySelector('#tabs a[href="/"]').click()`); await sleep(120);
+  await p.eval(`document.querySelector('#tabs a[href^="/devices"]').click()`); await sleep(1500);
+  await p.eval(`document.querySelector('#tabs a[href="/"]').click()`); await sleep(1500);
+  const again = await p.eval(look), at = (l) => l.at.join('|');
+  return [want.off === 0 && want.shut > 50 && want.at.length > 3 && first.off > 60 && first.blank === 0 && at(first) === at(want) && [after, again].every((l) => l.off === 0 && l.tall === want.tall && at(l) === at(want)),
+    { want: { ...want, at: want.at.slice(0, 2) }, first: { ...first, at: first.at.length, same: at(first) === at(want), other: want.at.map((x, i) => [x, first.at[i]]).filter(([x, y]) => x !== y).slice(0, 4), counts: [want.at.length, first.at.length] }, after: { ...after, at: at(after) === at(want) }, again: { ...again, at: at(again) === at(want) } }];
+});
+
 const only = process.argv[2] ? process.argv[2].split(',') : null;
 const names = Object.keys(C).filter((k) => !only || only.includes(k) || only.includes(k.split(/[@ ]/)[0]));
 // Three lanes, each a process of its own with its own browser and hubs: a starting hub blocks its whole process.

@@ -1,7 +1,7 @@
 """The parts an app can ask for (shell/suiteparts.py, shell/app/parts.cjs, suite.js), with a small trial app: hidden windows,
 temporary folders, stand-ins for the clipboard, the icon, the hotkey, the drag and the registry entry. Run under the lock:
 
-    python check/parts_check.py [words sync nothing first picture text page keep size red drag tray away startup hotkey]
+    python check/parts_check.py [words sync nothing first picture text page keep size red drag tray away startup hotkey told]
 
 RUNTIME: a copy of the window program with this kit's shell/app in it (made and removed by this file, hard links)."""
 import ctypes
@@ -214,9 +214,7 @@ def sync():
         r = subprocess.run([sys.executable, "-B", str(NEXT / "sync.py"), *a, str(d / "app")], capture_output=True, text=True, creationflags=0x08000000)
         return r.returncode, {p.relative_to(pack).as_posix() for p in pack.rglob("*") if p.is_file()} - {"window.py"}
     page_ = {"page/suite.css", "page/suite.js", "page/icons.js", "suitewin.py", "winmotion.py"}
-    check("an app without the shared window gets five files", go()[1] == page_)
-    (pack / "shellwin.py").touch()
-    check("one on the shared window gets shellwin.py and no part", go()[1] == page_ | {"shellwin.py"})
+    check("an app gets the page's three files, the window's three and no part", go()[1] == page_ | {"shellwin.py"})
     (pack / "suiteparts.py").touch()
     check("one that asks for parts gets suiteparts.py", go()[1] == page_ | {"shellwin.py", "suiteparts.py"} and (pack / "suiteparts.py").stat().st_size > 1000)
     (pack / "spelling.py").touch()
@@ -351,7 +349,7 @@ def first():
         a.js("window.requestAnimationFrame = () => 0; void document.querySelector('#wzoom').click()")
         wait(lambda: a.full.log and a.full.log[-1]["ev"] == "reveal", 10)
         check("a page that draws nothing: the switch comes without a morph", u.IsZoomed(a.hwnd) and a.full.path == "cloak: page not drawn" and not a.full.stage.report()["runs"], (a.full.path, a.full.log))
-        check("a page that draws nothing: the log says it once", len(a.logs) == 1 and "the page had not drawn in time" in a.logs[0], a.logs)
+        check("a page that draws nothing: the log says once why there was no morph and once who showed the window", len(a.logs) == 2 and "the page had not drawn in time" in a.logs[0] and "by the timer, not by its page" in a.logs[1], a.logs)
     run(None, undrawn, data=d)
     clean(d)
 
@@ -586,6 +584,58 @@ def size():
     def again(a):
         check("kept until next time, from the first picture on", round(a.stand("state")["zoom"], 2) == 1.2 and a.js("Suite.settings(true)||document.querySelector('.setgrid').textContent.includes('120 %')"))
     run({"size": True}, again, data=d)
+    clean(d)
+
+
+def told():
+    """A setting that can't be saved is said; a menu too long for the window shows that there is more."""
+    d = folder()
+
+    def then(a):
+        said = lambda: a.js("[...document.querySelectorAll('.toast')].map(n=>n.textContent).join('|')")  # noqa: E731
+        away = lambda: a.js("document.querySelectorAll('.toast').forEach(n=>n.remove())")  # noqa: E731
+        a.js("Suite.settings(true)")
+        flip = lambda label: a.js(f"document.querySelector('.setgrid [aria-label=\"{label}\"]').click()")  # noqa: E731
+        real, a._write = a._write, lambda name, v: False
+        for label in ("Reduce motion", "Mark misspelled words"):
+            away()
+            time.sleep(0.8)  # the same text again within 0.7 s is one toast
+            flip(label)
+            check(f"{label}: not saved, and that is said", wait(lambda: "be saved" in said(), 5) and "Less motion" not in said(), said())
+        away()
+        time.sleep(0.8)
+        a.js("document.querySelector('.setgrid [title=Larger]').click()")
+        check("text size too", wait(lambda: "be saved" in said(), 5), said())
+        a._write = real
+        away()
+        flip("Mark misspelled words")
+        time.sleep(0.5)
+        check("saved again: nothing is said", said() == "", said())
+        a.js("Suite.settings(false)")
+        time.sleep(0.4)
+
+        ends = lambda: a.js("[...document.querySelectorAll('.menu:not(.leaving) .more')].map(n=>n.classList.contains('on')?1:0).join('')")  # noqa: E731
+        menu = lambda n, o="{}": a.js(f"void Suite.menu({{x:20,y:60}},Array.from({{length:{n}}},(_,i)=>({{text:'Row '+i,value:i}})),{o})")  # noqa: E731
+        menu(5)
+        check("a short menu has no arrows", ends() == "00", ends())
+        a.shut()
+        time.sleep(0.4)
+        for o in ("{}", "{filter:'Find a row'}"):
+            menu(80, o)
+            time.sleep(0.4)
+            seen = lambda s: a.js(f"""(()=>{{const m=document.querySelector('.menu:not(.leaving)').getBoundingClientRect(),r=document.querySelector('.menu:not(.leaving) .more.{s} .ic').getBoundingClientRect(),
+              f=document.querySelector('.menu:not(.leaving) .find');return r.top>=(f?f.getBoundingClientRect().bottom-1:m.top)&&r.bottom<=m.bottom&&r.width>10}})()""")  # noqa: E731
+            check(f"a long one says there is more below {o}", ends() == "01" and seen("down"), (ends(), seen("down")))
+            for _ in range(5):
+                a.key("PageDown")
+            check(f"in the middle both ways {o}", wait(lambda: ends() == "11", 5) and seen("up") and seen("down"), (ends(), seen("up"), seen("down")))
+            a.key("PageDown", on="document.activeElement")
+            for _ in range(6):
+                a.key("PageDown")
+            check(f"at the end only above {o}", wait(lambda: ends() == "10", 5), ends())
+            a.shut()
+            time.sleep(0.4)
+    run({"size": True, "words": True}, then, data=d)
     clean(d)
 
 
@@ -1090,7 +1140,7 @@ def hotkey():
 
 
 RUNTIME = NEXT / f".runtime-{os.getpid()}"  # deleted at the end: never a folder named from outside
-ALL = [words, sync, nothing, first, picture, text, page, keep, size, red, drag, tray, away, startup, hotkey]
+ALL = [words, sync, nothing, first, picture, text, page, keep, size, red, drag, tray, away, startup, hotkey, told]
 
 
 def runtime(on):

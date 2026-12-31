@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -396,6 +397,40 @@ class HubLog(unittest.TestCase):
         win.run_js.side_effect = RuntimeError("text of the page")
         hub_side._to_page(win, "/usage.html")
         self.assertEqual(self.told, ["signed in, but the page did not change: RuntimeError"])
+
+
+class Switches(unittest.TestCase):
+    """Relay's own size switches (the mini window) when there is no picture of the page, without a window."""
+    def window(self, pictures, off=(), drawn=True):
+        w = object.__new__(hub_app.Relay)
+        did, off, pictures = [], list(off), list(pictures)
+        w.hwnd, w.hidden, w.log, w.full = 0, True, lambda *a: did.append("log"), suitewin._Full()
+        w.full.stage = types.SimpleNamespace(ok=True, begin=lambda *a: pictures.pop(0), no_picture=lambda: did.append("no picture"), cancel=lambda why: None)
+        w.shell = types.SimpleNamespace(do=lambda what, **k: did.append(what))
+        w._off_screen, w._drawn = lambda: off.pop(0) if off else False, lambda: drawn
+        return w, did
+
+    def begin(self, w, **k):
+        with mock.patch.object(hub_app.winmotion, "monitor_dpis", lambda *a: {"system": 96, "monitors": [96]}), \
+                mock.patch.object(hub_app.suitewin, "_placement", lambda h: None):
+            return w._begin("mini-in", True, **k)
+
+    def test_a_second_picture_is_taken_when_the_first_was_missing(self):
+        w, did = self.window([None, True])
+        self.assertEqual((self.begin(w), w.full.path, did), (1, "stage", ["see"]))
+        self.assertTrue(w.full.log[-1]["stage"])
+
+    def test_no_picture_at_all_switches_plainly_and_says_so(self):
+        w, did = self.window([None, None])
+        self.assertEqual((self.begin(w), w.full.path, did), (1, "cloak: no picture", ["no picture", "see"]))
+
+    def test_a_page_not_drawn_switches_plainly(self):
+        w, did = self.window([])
+        self.assertEqual((self.begin(w, drawn=False), w.full.path, did), (1, "cloak: page not drawn", ["see"]))
+
+    def test_minimized_while_its_picture_was_taken_nothing_changes(self):
+        w, did = self.window([None], off=[True, True])
+        self.assertEqual((self.begin(w), w.full.hidden, did, list(w.full.log)), (None, False, [], []))
 
 
 if __name__ == "__main__":

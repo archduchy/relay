@@ -10,7 +10,6 @@ Keystone's code and this kit differ, Keystone's code wins.
 | `suite.js` | `<package>/page/` | one global, `Suite`: title bar, full screen, theme, Settings, menus, dialogs, toasts, motion |
 | `icons.js` | `<package>/page/` | `SuiteIcons`: 50 Lucide icons (made by `work/icons/make-lucide.mjs`; its first comment, the licence, stays in) |
 | `shell/` | `<package>/` | the shared window (`shellwin.py`, `suitewin.py`) and the parts an app asks for: `shell/README.md` |
-| `suitewin.py` | `<package>/` | the same window on pywebview; `sync.py` gives it only to an app without `shellwin.py` |
 | `winmotion.py` | `<package>/` | the morph of maximize, restore and full screen |
 
 Stays here: `sync.py`, `test_winmotion.py`, `logo.py`, `check/` (`compare.mjs`: the comparison with Keystone; the rest under "Checks").
@@ -31,9 +30,8 @@ Stays here: `sync.py`, `test_winmotion.py`, `logo.py`, `check/` (`compare.mjs`: 
      `save_place` and the `_u` entries only they used. Use `suitewin.WM_BRING`.
    - `allowed()`: first `known = self.win_allowed(name, args)`, and when it is not `None`, return it. Drop the app's theme
      message (`hub_theme`, `app_theme`...).
-   - `create_window(..., min_size=suitewin.MIN_SIZE, background_color=suitewin.BACK[self.theme])`.
-   - `before_show`: set the window's property, then `self.dress(saved)`; it does the hidden styles, colours, place, title
-     bar, maximized start and the morph.
+   - `self.show_window(Api(self), html=..., origin=..., profile=..., then=...)`: size, colours, place, title bar, maximized
+     start and the morph are its own work (`shell/README.md`).
    - `class Api(suitewin.WinApi)`: only the app's own messages; the window is `self._win`.
    - Something to end before Windows signs out (a server, a copy): define `signing_out()`, done within 3 seconds; the
      place is saved already and signing out is never held up.
