@@ -4,7 +4,7 @@
 // so the card says what a revert needs afterwards. Text from the hub goes in with textContent only.
 import { request, friendly, CLOCK_BEHIND } from './api.js';
 import { compareVersions } from './version-diff.js';
-import { el, clock, ago, say, toast, confirmBox, showDialog, closeDialog, T, mode, box, clipRun, afterScreen, screenRest, sameNodes } from './util.js';
+import { el, clock, ago, say, toast, confirmBox, showDialog, closeDialog, onBeside, T, mode, box, clipRun, afterScreen, screenRest, sameNodes } from './util.js';
 
 const KIND = { manual: 'Saved by hand', auto: 'Saved at hub start', 'pre-revert': 'Saved before a revert' };
 const NEEDS = {
@@ -181,7 +181,7 @@ export function mountVersions(card) {
       // Close and a press beside the box: the same as Cancel, and like Escape nothing while the revert is on its way
       const leave = () => { if (!busy) finish(null); };
       shut.addEventListener('click', leave);
-      dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) leave(); });
+      onBeside(dlg, leave);
       dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (!busy) finish(null); });
       // closed from outside (a tab change): that is Cancel, unless the revert is already on its way
       dlg.addEventListener('close', () => { if (!sent) finish(null); });

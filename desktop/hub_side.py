@@ -470,16 +470,26 @@ def _run(window, js: str, wait: float = 10.0):
     return box.get("v")
 
 
-def _page(window, js: str, wait: float = 10.0):
+def _begin(window, js: str, wait: float) -> str:
     key = "__hubSide" + str(time.time_ns())
+    _run(window, f"window.{key}=0;" + js.replace("KEY", key), wait)
+    return key
+
+
+def _result(window, key: str, wait: float):
+    """What the script begun under `key` found. None: it is still at work. {"gone": True}: another page is shown by now, and its
+    requests ended with it."""
     end = time.time() + wait
-    _run(window, js.replace("KEY", key), wait)
     while time.time() < end:
         time.sleep(0.1)
-        got = _run(window, f"(()=>{{const v=window.{key};if(v)delete window.{key};return v||null}})()", wait)
+        got = _run(window, f"(()=>{{const v=window.{key};if(v===undefined)return {{gone:true}};if(v)delete window.{key};return v||null}})()", wait)
         if got:
             return got
     return None
+
+
+def _page(window, js: str, wait: float = 10.0):
+    return _result(window, _begin(window, js, wait), wait)
 
 
 def sign_in(window, retries: int = 2, env: dict | None = None, device_name: str = DEVICE_NAME,
@@ -521,14 +531,21 @@ def _sign_in(window, retries: int, env: dict | None, device_name: str, only_expi
             code = None
             if not verify_hub(env)["ok"]:
                 return False
-            r = _page(window, js, 30) or {}
+            key = _begin(window, js, 30)
             js = None
+            # one try at a time: while the hub still has this one, no second code goes out (the later answer of the two would
+            # decide which sign-in counts). It gets the time of the tries that are left
+            r = _result(window, key, 30) or _result(window, key, 30 * (retries - attempt))
+            if r is None:
+                LAST["why"] = "no answer"
+                _tell("the hub gave no answer to the sign-in: the sign-in page stays")
+                return False
             if r.get("status") == 200:
                 _to_page(window, page)
                 return True
             if attempt == retries:
                 return False
-            if not r.get("status"):  # no answer in time: the next round asks whether it went through
+            if not r.get("status"):  # the connection broke, or the page changed: the next round asks whether it went through
                 continue
             if r.get("status") not in (401, 429):
                 return False

@@ -65,7 +65,11 @@ async function raw(method, path, body, opts) {
     }
   }
   if (res.status === 423 && data && data.error === 'screen_locked') lockScreen();
-  if (isLocked() && !LOCKED_OK.has(path)) return never();
+  if (isLocked() && !LOCKED_OK.has(path)) {
+    // the hub did it all the same: what is put aside for after the code must know (`landed`), nothing else hears of it
+    if (res.ok && opts.landed) opts.landed(data);
+    return never();
+  }
   // signed in again in another tab: the cookie is shared, the token is per sign-in. The hub refused before doing
   // anything, so the same request goes once more with the new token
   if (res.status === 403 && data && data.error === 'csrf' && method !== 'GET' && !opts.again) {
@@ -81,6 +85,7 @@ async function raw(method, path, body, opts) {
   return data;
 }
 
+/** opts.landed(data): for an ok answer that comes once the screen is locked. The caller itself never hears of that one. */
 export function request(method, path, body, opts = {}) {
   return raw(method, path, body, opts);
 }

@@ -2,30 +2,13 @@
 // history, kept while the file is unchanged), and which files it edited between two moments, where that is cheap to know.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { lookAt } from './ended.js';
 import { readTail, parseLines, UUID_RE } from './transcript.js';
 import { orNull, warnUnlessMissing } from '../warn.js';
 
-const KEEP = 4000;
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const EDIT_STEPS = [256 * 1024, 1024 * 1024, 4 * 1024 * 1024];
 const AGENT_FILES = 100;
 const AGENT_DEPTH = 3;
-
-const looked = new Map(); // file -> { mtimeMs, promise }
-
-/** As a row of the ended sessions, without the account. `h`: { id, file, dir, mtimeMs } from mainHistories. */
-export function lookAtHistory(h) {
-  let hit = looked.get(h.file);
-  if (!hit || hit.mtimeMs !== h.mtimeMs) {
-    looked.delete(h.file);
-    hit = { mtimeMs: h.mtimeMs, promise: lookAt(h) };
-    looked.set(h.file, hit);
-    hit.promise.catch(() => { if (looked.get(h.file) === hit) looked.delete(h.file); });
-    if (looked.size > KEEP) looked.delete(looked.keys().next().value);
-  }
-  return hit.promise;
-}
 
 /** The history of one session id, as mainHistories lists it, or null. */
 export async function historyOf(id, file) {

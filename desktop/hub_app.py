@@ -901,16 +901,19 @@ def _claim_instance() -> bool:
     """True for the first instance (it keeps the mutex for its life). A second one finds the first window (marked
     with a window property), lets it take the foreground, asks it to come forward and returns False. When there is no
     such window (the first one is still being built, or was just closed and is ending) it waits, and becomes the first
-    instance if the mutex is let go meanwhile."""
+    instance if the mutex is let go meanwhile. When the first one has closed and Windows is still clearing it away, a small
+    box says so."""
     end = time.time() + FIRST_LIMIT
-    while True:
-        if _take_mutex():
-            return True
-        r = _forward()
-        if r["ok"] or time.time() >= end:
-            _W["forwarded"] = r
-            return False
-        time.sleep(0.2)
+    with suitewin.StillClosing(TITLE, _CFG["app_id"], quiet=bool(_HIDDEN["on"])) as note:
+        while True:
+            if _take_mutex():
+                return True
+            r = _forward()
+            if r["ok"] or time.time() >= end:
+                _W["forwarded"] = r
+                return False
+            note.look()
+            time.sleep(0.2)
 
 
 def _take_mutex() -> bool:

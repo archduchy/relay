@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { startHub, stubSessions, SID1, SID2, SID3 } from './helpers.js';
+import { loadConfig } from '../../src/config.js';
 import { createTokens } from '../../src/tokens.js';
 import { TokenStore } from '../../src/tokens-store.js';
 
@@ -65,6 +66,57 @@ test('ended: hours checked, one listing shared and kept 60 s, one that runs agai
     assert.equal(sessions.seen.ended.length, 3);
   });
   assert.ok(sessions.seen.stopped >= 1);
+});
+
+// Kept apart from every other timer of the hub by its odd length.
+const AHEAD = 15013;
+/** The timer of the read-ahead, as the hub made it: { ms, run, timer }, or undefined. */
+function aheadOf(t) {
+  const made = t.mock.method(globalThis, 'setTimeout');
+  return () => made.mock.calls.filter((c) => c.arguments[1] === AHEAD).map((c) => ({ run: c.arguments[0], timer: c.result }));
+}
+
+test('ended, read ahead: 15 s after the start of the real hub, never for a hub with a data folder of its own', () => {
+  assert.equal(loadConfig({}, {}).endedFirstMs, 15000);
+  assert.equal(loadConfig({}, { dataDir: path.join(os.tmpdir(), 'hub-ahead') }).endedFirstMs, 0);
+});
+
+test('ended, read ahead: one timer that keeps nothing awake; it asks for the longest period once the running sessions are known', async (t) => {
+  const clock = Date.now(), sessions = provider(), order = [], ahead = aheadOf(t);
+  const { scanSessions, listEnded } = sessions;
+  let scans = 0;
+  sessions.scanSessions = async (...a) => { scans++; order.push('scan'); return scanSessions(...a); };
+  sessions.listEnded = async (o) => { order.push('list'); sessions.seen.accounts = o.accounts; return listEnded(o); };
+  const h = await startHub(t, { sessions, now: () => clock, overrides: { endedFirstMs: AHEAD } });
+  const made = ahead();
+  assert.equal(made.length, 1);
+  assert.equal(made[0].timer.hasRef(), false);
+  assert.deepEqual(sessions.seen.ended, [], 'nothing is read at the start itself');
+  await made[0].run();
+  assert.deepEqual(sessions.seen.ended, [clock - 168 * 3600000]);
+  assert.ok(sessions.seen.accounts instanceof Map);
+  assert.ok(scans >= 1 && order.indexOf('scan') < order.indexOf('list'), order.join());
+  // the page asks for no longer period than that
+  assert.equal((await h.as(h.makeDevice('view'), 'GET', '/api/ended?hours=169')).status, 400);
+});
+
+test('ended, read ahead: a failure is one warning and the list still answers; a hub that stops first reads nothing', async (t) => {
+  const ahead = aheadOf(t), warned = [], sessions = provider();
+  const list = sessions.listEnded;
+  sessions.listEnded = async () => { throw Object.assign(new Error('no'), { code: 'EBUSY' }); };
+  const h = await startHub(t, { sessions, warn: (x) => warned.push(x), overrides: { endedFirstMs: AHEAD } });
+  const [one] = ahead();
+  await one.run();
+  assert.deepEqual(warned.filter((x) => /read ahead/.test(x)), ['warning: the ended sessions were not read ahead (EBUSY)']);
+  sessions.listEnded = list;
+  assert.equal((await h.as(h.makeDevice('view'), 'GET', '/api/ended')).status, 200);
+
+  const second = provider();
+  await t.test('stopped', async (tt) => { await startHub(tt, { sessions: second, overrides: { endedFirstMs: AHEAD } }); });
+  const stopped = ahead()[1];
+  assert.equal(stopped.timer._destroyed, true, 'the stop takes the timer away');
+  await stopped.run();
+  assert.deepEqual(second.seen.ended, []);
 });
 
 test('story, family, doc: unknown sessions and wrong names', async (t) => {

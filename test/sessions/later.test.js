@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -41,6 +42,48 @@ function history(claudeDir, sid, entries, { cwd = 'D:\\work\\game', ago = 0, tit
   fs.utimesSync(file, when, when);
   return file;
 }
+
+test('ended: a second look reads only the histories that changed since; one that could not be read is tried again', async (t) => {
+  const dir = tmp(t), all = { claudeDir: dir, since: NOW - 86400_000 };
+  const ids = Array.from({ length: 20 }, (_, i) => `${String(i).padStart(8, '0')}-2222-4222-8222-222222222222`), files = ids.map((s, i) => history(dir, s, [user('go', 500), said('words ' + i, 400 - i)], { ago: 400 - i, title: 'T' + i }));
+  const real = fsp.open, opened = [];
+  let broken = files[3];
+  t.mock.method(fsp, 'open', (f, ...a) => { opened.push(f); return f === broken ? Promise.reject(Object.assign(new Error('busy'), { code: 'EBUSY' })) : real(f, ...a); });
+  assert.equal((await listEnded(all)).length, 19);
+  assert.ok(files.every((f) => opened.includes(f)));
+  broken = null; opened.length = 0;
+  fs.appendFileSync(files[5], lines([said('new words', 10)]));
+  const got = await listEnded(all);
+  assert.deepEqual([got.length, got[0].lastText], [20, 'new words']);
+  assert.deepEqual([...new Set(opened)].sort(), [files[3], files[5]].sort());
+});
+
+test('ended: a history in which nothing was said is not read again either, until it changes', async (t) => {
+  const dir = tmp(t), all = { claudeDir: dir, since: NOW - 86400_000 };
+  const silent = history(dir, A, [{ type: 'last-prompt', lastPrompt: 'nothing was said' }], { ago: 50 });
+  history(dir, B, [user('go', 100), said('words', 90)], { ago: 90 });
+  const real = fsp.open, opened = [];
+  t.mock.method(fsp, 'open', (f, ...a) => { opened.push(f); return real(f, ...a); });
+  assert.deepEqual((await listEnded(all)).map((s) => s.id), [B]);
+  assert.ok(opened.includes(silent));
+  opened.length = 0;
+  assert.deepEqual((await listEnded(all)).map((s) => s.id), [B]);
+  assert.deepEqual(opened, []);
+  fs.appendFileSync(silent, lines([user('go', 5), said('now it speaks', 4)]));
+  assert.deepEqual((await listEnded(all)).map((s) => s.id), [A, B]);
+});
+
+test('ended: a hub that stops reads no more than the histories it has begun', async (t) => {
+  const dir = tmp(t);
+  for (let i = 0; i < 40; i++) history(dir, `${String(i).padStart(8, '0')}-3333-4333-8333-333333333333`, [user('go', 500), said('words', 400 - i)], { ago: 400 - i, title: 'T' });
+  const real = fsp.open, opened = new Set();
+  let stop = true;
+  t.mock.method(fsp, 'open', (f, ...a) => { opened.add(f); if (stop && opened.size === 3) stopReading(); return real(f, ...a); });
+  await listEnded({ claudeDir: dir, since: NOW - 86400_000 });
+  assert.equal(opened.size, 8);
+  stop = false;
+  assert.equal((await listEnded({ claudeDir: dir, since: NOW - 86400_000 })).length, 40); // a later look is whole
+});
 
 test('ended: the period, no live ones, no agents, no sidechain or synthetic words, secrets hidden, newest first', async (t) => {
   const dir = tmp(t);

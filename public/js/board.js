@@ -1,6 +1,6 @@
 import { request, requireAuth, friendly, signedOut } from './api.js';
 import { rights } from './role.js';
-import { onLockKeep } from './lock.js';
+import { onLockKeep, sentAside, changeAside } from './lock.js';
 import { drawHealth, initHealth } from './health.js';
 import { isQuiet } from './quiet.js';
 import { loadStuck } from './stuck.js';
@@ -38,7 +38,7 @@ import { initSince, lookNow } from './since.js';
 import {
   el, reconcile, stickScroll, ago, until, clock, fmtK, say,
   T, mode, box, clipRun, closeInPlace, clearClosing, foldOpen, foldClose,
-  morphList, placeLens, ddOpen, ddClose, ddIsOpen, showDialog, closeDialog, wireDialog,
+  morphList, placeLens, ddOpen, ddClose, ddIsOpen, showDialog, closeDialog, wireDialog, onBeside,
   toast, chime, command, paletteSource, setting, onSettings, onSettingsClosed, FILTERS, edgeFade, pageScroller,
   openWhole, currentView, onView, afterScreen, screenRest, viewDrawn, goView, setText, setHidden, setProp, setClass, setAttr, icon, setMark, foldText } from './util.js';
 import { fault, works, noStore } from './fault.js';
@@ -589,12 +589,13 @@ function showChat() { if (S.chatOpen) { loadChat(); loadOutbox(); } else setChat
 
 // ---------- events ----------
 // the outcome is a toast (Overarch OA.toast); inside a dialog, whose veil would hide a toast, it is the dialog's line
-async function send(btnForm, path, body, ok, statusEl = null) {
+// landed: the hub took it, but the screen was locked before its answer came (api.js)
+async function send(btnForm, path, body, ok, statusEl = null, landed = null) {
   const btns = Array.isArray(btnForm) ? btnForm : [...btnForm.querySelectorAll('button[type=submit]')];
   if (btns.some((b) => b._busy)) return false; // Ctrl+Enter submits also while the button is off
   btns.forEach((b) => { b._busy = true; b.disabled = true; });
   try {
-    await request('POST', path, body);
+    await request('POST', path, body, { landed });
     if (ok) toast(ok, 'ok');
     return true;
   } catch (e) {
@@ -613,10 +614,10 @@ async function sendReply(id, when, ok, btns = [$('reply-form').querySelector('[t
   if (!id || !text) return void toast('Write a reply first.', 'warn');
   if (!S.canSend || !S.byId.has(id) || sending.has(id)) return; // the button is off then; Ctrl+Enter comes here all the same
   sending.add(id);
-  if (await send(btns, '/api/sessions/' + encodeURIComponent(id) + '/reply', when ? { text, when } : { text }, ok).finally(() => sending.delete(id))) {
+  if (await send(btns, '/api/sessions/' + encodeURIComponent(id) + '/reply', when ? { text, when } : { text }, ok, null, () => sentAside(id, text)).finally(() => sending.delete(id))) {
     // another session may have been opened, or more typed, while it was being sent: that text stays
     if ((S.drafts.get(id) || '').trim() === text) S.drafts.delete(id);
-    keepDrafts();
+    keepDrafts(true);
     if (S.openId === id && $('reply-text').value.trim() === text) { $('reply-text').value = ''; updateCount(); }
     drawSide();
     loadOutbox();
@@ -756,9 +757,9 @@ function wire() {
     e.preventDefault();
     const text = $('ask-text').value.trim();
     if (!text) return toast('Write a question first.', 'warn');
-    if (await send($('ask-form'), '/api/operator/ask', { text }, 'Sent to the operator.')) {
+    if (await send($('ask-form'), '/api/operator/ask', { text }, 'Sent to the operator.', null, () => changeAside((d) => { if (d.ask.trim() === text) d.ask = ''; }))) {
       if ($('ask-text').value.trim() === text) $('ask-text').value = '';
-      keepDrafts();
+      keepDrafts(true);
       showChat();
     }
   });
@@ -766,7 +767,7 @@ function wire() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveCache(); else if (onBoard()) refreshNow(); });
   const dlg = $('new-dialog');
   wireDialog(dlg);
-  dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) closeDialog(dlg); });
+  onBeside(dlg, () => closeDialog(dlg));
   $('new-btn').addEventListener('click', () => {
     say($('new-status'), '');
     showDialog(dlg);
@@ -962,11 +963,12 @@ async function tick() {
   const kept = readDrafts();
   S.drafts = kept.replies;
   if (kept.ask && !$('ask-text').value) $('ask-text').value = kept.ask;
-  startDrafts(() => ({ replies: S.drafts, ask: $('ask-text').value }));
+  S.answers = kept.answers;
+  startDrafts(() => ({ replies: S.drafts, ask: $('ask-text').value, answers: S.answers }));
   onLockKeep(() => { deskLocked(); return placeNow(); });
   initMarks((id) => { renderBoard(); if (S.openId === id) renderPanelHead(); checkDue(); });
   initMenu({ S, openPanel, extra: () => [...textItems(S.byId.get(S.openId), S.openTitle), ...widthItems()], onDue: () => { if (onBoard()) refreshBoard(); if (S.openId) renderPanelHead(); } });
-  const keepAll = () => { keepDrafts(); drawSide(); }; // (a draft changed: the second panel's box too)
+  const keepAll = (sent) => { keepDrafts(sent); drawSide(); }; // (a draft changed: the second panel's box too)
   initSide({ S, onBoard, openPanel, setFlag, sendReply, keepDrafts, rowOf, redraw: (pre) => renderBoard(pre) });
   initDesk({ S, onBoard, refresh: refreshNow });
   initOrder({ look: () => ({ filter: S.filter, q: S.q }), apply: lookAt, redraw: () => renderBoard() });

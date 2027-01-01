@@ -2,7 +2,7 @@
 
 Why: the owner wants no Microsoft Edge in any app, and WebView2 is Edge's engine. pywebview goes; Python stays the app.
 Pattern to copy: Checkpoint (`marquee/window.py`, `tests/window_check.py`). State of the whole job: `work/shell/HANDOFF.md`.
-The window's own checks: `check/shell_check.py` (parts `plain talk signout guard killed ways local front through notes`; `low` only by name, it shows a window on the taskbar). After a change there: `python sync.py --program`, then `python sync.py <app folder>` with each app's next version.
+The window's own checks: `check/drag_check.py` (moving and sizing by the page, on a hidden desktop) and `check/shell_check.py` (parts `plain talk signout guard killed ways local front through notes`; `low` only by name, it shows a window on the taskbar). After a change there: `python sync.py --program`, then `python sync.py <app folder>` with each app's next version.
 
 | File | What it is |
 |---|---|
@@ -79,7 +79,8 @@ with it; `self.shell.post("html", html=...)` shows it again at any time, `self.s
   `on_close`'s job, also what the page saves a moment after the last key: Alt+F4 and the taskbar's Close do not go through the
   page's own close button (Checkpoint's `on_close`, 2 seconds at most, errors never hold the window). The window waits up to 3 seconds for calls that still run, the app up to 8 more after the window has gone,
   then `show_window` waits for the window program to put its profile away. So release the app's "one at a time" lock only after
-  `show_window` has returned.
+  `show_window` has returned. From the moment the window closes until then a second start can tell that this one is ending
+  (`suitewin.StillClosing`, README.md step 2).
 - **Sign-out and shut-down.** Nobody is asked and `on_close` is not called. An unseen window of the Python process gets Windows'
   message; the place is saved, running calls get 1.5 seconds, then `signing_out()` runs, all inside that message. Windows waits
   about 5 seconds in all: keep `signing_out()` under 3. It runs in its own thread, the page is usually still there and may be

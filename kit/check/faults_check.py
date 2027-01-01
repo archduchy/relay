@@ -1,8 +1,11 @@
 """What goes wrong is said in the app's log, once, without what was in it, and nothing breaks over it. No window, no browser:
     python check/faults_check.py"""
+import ctypes
 import errno
 import inspect
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -179,12 +182,147 @@ def threads():
     check("a link that can't be opened is said, without the link", len(logs) == 2 and "secret" not in logs[1], logs[1:])
 
 
+def switches():
+    """A size switch Windows did not do counts as failed; one of a window that is minimized or closing had nothing to do."""
+    def go(why="zoom", zoomed=(0, 1), minimized=False, leaving=False, full=None, **shell):
+        w, left = App(Path(tempfile.gettempdir())), list(zoomed)
+        w.hwnd, w.bar_hides = 1, True
+        w.shell = types.SimpleNamespace(gone=threading.Event(), leaving=leaving, laps={}, do=lambda do, *a, **k: full if do == "state" else None, post=lambda *a, **k: True, _once=w.log, **shell)
+        real = suitewin._u
+        suitewin._u = types.SimpleNamespace(**{n: getattr(real, n) for n in ("GetClientRect", "GetWindowPlacement")}, IsIconic=lambda h: minimized, IsZoomed=lambda h: left.pop(0) if len(left) > 1 else left[0], ShowWindow=lambda *a: 1)
+        try:
+            return w._switch(why), w.said()
+        finally:
+            suitewin._u = real
+    said = [t for t in go(zoomed=(0, 0))[1] if "did not do" in t]
+    check("maximize that Windows did not do: failed, and in the log", go(zoomed=(0, 0))[0] == {"ok": False} and len(said) == 1, (go(zoomed=(0, 0)), said))
+    check("maximize that worked: ok", go()[0] == {"ok": True}, go())
+    check("full screen that did not come: failed", go("full", full={"full": False})[0] == {"ok": False}, go("full", full={"full": False}))
+    check("full screen that came: ok", go("full", full={"full": True})[0] == {"ok": True}, go("full", full={"full": True}))
+    check("a minimized window: nothing to switch", go(minimized=True)[0] == {"ok": False, "off": True}, go(minimized=True))
+    check("a closing window: nothing to switch", go(leaving=True)[0] == {"ok": False, "off": True}, go(leaving=True))
+
+
+def aim():
+    """Chromium's first maximized size ends 2 px short for a moment: the morph aims at the size after it."""
+    def go(sizes):
+        w, left, seen = App(Path(tempfile.gettempdir())), list(sizes), []
+        w.hwnd, w.shell = 1, types.SimpleNamespace(gone=threading.Event())
+        w.full.stage = types.SimpleNamespace(engaged=lambda seq: True, moved=lambda seq, r: seen.append(r))
+        w.fs_reveal = lambda *a: None
+        real, rect = suitewin._u, winmotion.client_rect
+
+        def monitor(_m, ref):
+            ref._obj.rcWork = suitewin.W.RECT(0, 0, 2560, 1392)
+            return 1
+        suitewin._u = types.SimpleNamespace(IsZoomed=lambda h: 1, MonitorFromWindow=lambda *a: 1, GetMonitorInfoW=monitor)
+        winmotion.client_rect = lambda h: left.pop(0) if len(left) > 1 else left[0]
+        try:
+            w._size_moved(7)
+            first = len(w.logs)
+            w._size_moved(8)
+        finally:
+            suitewin._u, winmotion.client_rect = real, rect
+        return seen, first, len(w.logs)
+    short, whole = (0, 0, 2560, 1390), (0, 0, 2560, 1392)
+    check("the passing size is waited out, in silence", go([short] * 4 + [whole]) == ([whole, whole], 0, 0), go([short] * 4 + [whole]))
+    check("a taskbar that hides itself: the 2 px stay, said once", go([short]) == ([short, short], 1, 1), go([short]))
+
+
+def owners():
+    'Details left out.'
+    me, root = shellwin._owner(Path(shellwin.__file__)), Path(Path(shellwin.__file__).anchor) / "overarch" / "shell" / "runtime"
+    check("the owner of a file and of Windows' own", me.startswith("S-1-5-21-") and shellwin._owner(Path(r"C:\Windows\explorer.exe")) in shellwin.WINDOWS and shellwin._owner(Path("C:\\")) in shellwin.WINDOWS, me)
+    tmp = Path(tempfile.mkdtemp(prefix="kitowner-"))
+    place, real, isfile = tmp / "overarch" / "shell" / "runtime", shellwin._owner, Path.is_file
+    (place / "resources" / "app").mkdir(parents=True)
+    for f in ("electron.exe", "resources/app/main.cjs"):
+        (place / f).touch()
+    try:
+        check("all of it ours: taken", shellwin._ours(place))
+        strange = []
+        for one in (place.parent.parent, place.parent, place, place / "electron.exe", place / "resources", place / "resources" / "app", place / "resources" / "app" / "main.cjs"):
+            shellwin._owner = lambda p, one=one: "S-1-5-21-1-2-3-1002" if p == one else real(p)
+            strange.append(shellwin._ours(place))
+        check("one folder or file of another account in it: not taken", strange == [False] * 7, strange)
+        shellwin._owner = lambda p: "S-1-5-21-1-2-3-1002" if "overarch" in p.parts and p.parts[1] == "overarch" else real(p)
+        Path.is_file = lambda p: p == root / "electron.exe"
+        ours, shellwin._ours = shellwin._ours, lambda p: False
+        err = ""
+        try:
+            shellwin.runtime()
+        except shellwin.ShellError as e:
+            err = str(e)
+        finally:
+            shellwin._ours = ours
+        check("one at the root of the drive that isn't ours: refused, with the reason", "another account" in err, err)
+        shellwin._ours = lambda p: True
+        try:
+            check("one at the root that is ours: taken", shellwin.runtime() == root / "electron.exe")
+        finally:
+            shellwin._ours = ours
+    finally:
+        shellwin._owner, Path.is_file = real, isfile
+        shutil.rmtree(tmp)
+
+
+def closing():
+    """A second start that waits for the last run says so in a box that goes by itself. The box is made on a desktop of its own,
+    where nobody sees it."""
+    u, k = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    u.CreateDesktopW.argtypes, u.CreateDesktopW.restype = [ctypes.c_wchar_p] + [ctypes.c_void_p] * 2 + [ctypes.c_ulong] * 2 + [ctypes.c_void_p], ctypes.c_void_p
+    u.SetThreadDesktop.argtypes = u.CloseDesktop.argtypes = [ctypes.c_void_p]
+    desk, app_id, texts = u.CreateDesktopW(f"kitfaults{os.getpid()}", None, None, 0, 0x10000000, None), f"Trial.Closing.{os.getpid()}", []
+    check("a desktop nobody sees", bool(desk), ctypes.get_last_error())
+    seen = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(lambda h, _l: texts.append(h) or 1)
+
+    class Note(suitewin.StillClosing):
+        AFTER = 0.3
+
+        def _show(self):
+            if not u.SetThreadDesktop(desk):
+                raise ctypes.WinError(ctypes.get_last_error())
+            super()._show()
+    with Note("Trial", app_id) as n:
+        time.sleep(0.4)
+        n.look()
+        check("the other one is only starting: no box", n.box is None)
+        mark = suitewin._k.CreateEventW(None, True, False, suitewin._closing_name(app_id))
+        n.look()
+        box, end = n.box, time.monotonic() + 10
+        while box and box.is_alive() and not texts and time.monotonic() < end:
+            u.EnumThreadWindows(box.native_id, ctypes.cast(seen, ctypes.c_void_p), 0)
+            time.sleep(0.05)
+        check("it is closing: a box says so", bool(texts) and box.is_alive() and "still closing" in n.text())
+        n.look()
+        check("only one box", n.box is box)
+    check("the waiting is over: the box has gone by itself", bool(box) and not box.is_alive())
+    with Note("Trial", app_id) as n:
+        n.look()
+        check("not in the first moments", n.box is None)
+    with Note("Trial", app_id, quiet=True) as n:
+        time.sleep(0.4)
+        n.look()
+        check("a check never opens a box", n.box is None)
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    k.CloseHandle(mark)
+    check("the last run is over: nothing says closing any more", not suitewin.StillClosing("Trial", app_id).closing())
+    u.CloseDesktop(desk)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:]:
+        for name in sys.argv[1:]:
+            globals()[name]()
+        print(f"{len(bad)} failed" if bad else "all ok")
+        sys.exit(1 if bad else 0)
     calls()
     ending()
     with tempfile.TemporaryDirectory(prefix="kitfaults-") as tmp:
         saving(Path(tmp))
     drawing()
     threads()
+    for f in (switches, aim, owners, closing):
+        f()
     print(f"{len(bad)} failed" if bad else "all ok")
     sys.exit(1 if bad else 0)

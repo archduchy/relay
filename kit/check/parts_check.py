@@ -240,8 +240,9 @@ def nothing():
             return
     old = out.pop("old")
     for name, new in out.items():
+        want = old if name == "old kit, new program" else {**old, **{k: sorted({*old[k], *more}) for k, more in ADDED.items()}}
         for k in old:
-            check(f"asks for nothing, {name}: {k} as before", old[k] == new[k], f"\n   before {json.dumps(old[k])[:700]}\n   now    {json.dumps(new[k])[:700]}")
+            check(f"asks for nothing, {name}: {k} as before", want[k] == new[k], f"\n   before {json.dumps(want[k])[:700]}\n   now    {json.dumps(new[k])[:700]}")
     check("the comparison saw something", len(old) >= 9 and old["first message"] and old["names"], list(old))
 
 
@@ -302,8 +303,9 @@ def trace():
 # ---- the first size switch, asked for as soon as the page can: the picture that moves shows the whole page
 def first():
     from kitwin import winmotion
+    aims = []
     u.IsZoomed.argtypes, real = [W.HWND], winmotion.snapshot
-    for name, big, button in (("a window that opens maximized", True, "wzoom"), ("a new window to full screen", False, "wfull")):
+    for name, big, button in (("a window that opens maximized", True, "wzoom"), ("a new window to full screen", False, "wfull"), ("a new window to maximized", False, "wzoom")):
         d, seen = folder(), []
         (d / "window.json").write_text(json.dumps({"rect": [120, 90, 1160, 840], "max": big}), "utf-8")
 
@@ -320,9 +322,15 @@ def first():
             wait(lambda: a.full.log and a.full.log[-1]["ev"] == "reveal", 10)
             wait(lambda: a.full.stage.report()["runs"], 5)
             run_ = (a.full.stage.report()["runs"] or [{}])[-1]
+            if not big:
+                aims.append(run_.get("r1"))
             check(f"{name}: both pictures show the whole page", len(seen) == 2 and all(n > 20 and corner == 0x111115 for _, _, n, corner in seen), seen)
             check(f"{name}: the morph ends on the page's new picture", run_.get("end") == "handed" and run_.get("handWith") == "new", (run_.get("end"), run_.get("handWith"), a.full.log[-1]))
             check(f"{name}: nothing in the log", not a.logs, a.logs)
+            if not big:
+                time.sleep(0.5)
+                ends = winmotion.client_rect(a.hwnd)
+                check(f"{name}: the morph aims at the place the window keeps", aims[-1] == list(ends), (aims[-1], ends))
         winmotion.snapshot = snap
         try:
             run(None, then, data=d)
@@ -1139,6 +1147,7 @@ def hotkey():
         clean(folder_)
 
 
+ADDED = {}  # {"messages to the window": [...]}: what this kit says and the live one does not yet, emptied when it goes live
 RUNTIME = NEXT / f".runtime-{os.getpid()}"  # deleted at the end: never a folder named from outside
 ALL = [words, sync, nothing, first, picture, text, page, keep, size, red, drag, tray, away, startup, hotkey, told]
 

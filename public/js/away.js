@@ -1,7 +1,7 @@
 // The Away dialog (docs/features-build.md G33, G34): until when, the sign-in code, and below them "Ready to leave?",
 // what the hub can see of the PC. The dialog grows only at its lower end, so an answer that lands moves no field.
 import { request, friendly, CLOCK_BEHIND } from './api.js';
-import { el, say, showDialog, closeDialog, wireDialog, segCtl, setText, setHidden, setAttr, setClass, setMark } from './util.js';
+import { el, say, showDialog, closeDialog, wireDialog, onBeside, segCtl, setText, setHidden, setAttr, setClass, setMark } from './util.js';
 import { at12 } from './later.js';
 
 const $ = (id) => document.getElementById(id);
@@ -112,7 +112,7 @@ export function initAway(onDone) {
   done = onDone;
   const dlg = $('away-dialog');
   wireDialog(dlg);
-  dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) closeDialog(dlg); });
+  onBeside(dlg, () => closeDialog(dlg));
   dlg.addEventListener('close', () => { clearInterval(timer); asked++; });
   $('away-cancel').addEventListener('click', () => closeDialog(dlg));
   seg = segCtl('Until', [['1', '1 hour'], ['3', '3 hours'], ['max', '12 hours'], ['time', 'A time']], () => pick, (v) => { pick = v; seg._sync(); drawUntil(); });

@@ -594,17 +594,22 @@ def ending():
     """What is left of the window program clears it away: in its last moments it has to get its turns, also on a full PC."""
     k = ctypes.WinDLL("kernel32")
     k.GetPriorityClass.argtypes = [W.HANDLE]
-    d, seen = folder(), []
+    d, seen, marks = folder(), [], []
     me = App(d)
+    note = suitewin.StillClosing("Trial", me.app_id)
 
     def drive():
         h = int(me.shell.proc._handle)
         seen.append(k.GetPriorityClass(h))
+        marks.append(note.closing())
         me.shell.post("close")
+        me.shell.gone.wait(20)
+        marks.append(note.closing())
         while me.shell.proc.poll() is None:
             seen.append(k.GetPriorityClass(h))
             time.sleep(0.005)
     me.show(drive)
+    check("while it ends, a second start can tell: it is closing, not starting", marks == [False, True] and not note.closing(), marks)
     check("normal while it runs, high while it ends", seen[0] == 0x20 and 0x80 in seen, sorted(set(seen)))
     check("nothing in the log", not me.logs, me.logs)
     clean(d)

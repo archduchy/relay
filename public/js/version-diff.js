@@ -3,7 +3,7 @@
 // as text. Always read from the older one to the newer one, whichever way round they were picked.
 import { request, friendly } from './api.js';
 import { rights } from './role.js';
-import { el, clock, say, setText, showDialog, closeDialog, wireDialog, T } from './util.js';
+import { el, clock, say, setText, showDialog, closeDialog, wireDialog, onBeside, T } from './util.js';
 
 const WAIT = { timeoutMs: 120000 }, NOW = 'now', LOOK_AT_MOST = 80;
 const WORDS = {
@@ -81,7 +81,7 @@ export function compareVersions(v, versions, nameOf) {
     el('div', { class: 'vd-pick' }, el('span', { class: 'vd-of', text: label(v) }), el('label', { class: 'vd-with' }, el('span', { text: 'compared with' }), pick)), dir, st, list);
   wireDialog(dlg);
   shut.addEventListener('click', () => closeDialog(dlg));
-  dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) closeDialog(dlg); });
+  onBeside(dlg, () => closeDialog(dlg));
   const role = () => { if (!rights().canControl && dlg.open) closeDialog(dlg); };
   document.addEventListener('hub-role', role);
   dlg.addEventListener('close', () => { run++; document.removeEventListener('hub-role', role); setTimeout(() => dlg.remove(), T.exit + 200); });

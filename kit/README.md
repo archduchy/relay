@@ -33,6 +33,10 @@ Stays here: `sync.py`, `test_winmotion.py`, `logo.py`, `check/` (`compare.mjs`: 
    - `self.show_window(Api(self), html=..., origin=..., profile=..., then=...)`: size, colours, place, title bar, maximized
      start and the morph are its own work (`shell/README.md`).
    - `class Api(suitewin.WinApi)`: only the app's own messages; the window is `self._win`.
+   - A second start that waits for the last run to end: `with suitewin.StillClosing(self.title, self.app_id, quiet=self.hidden) as note:`
+     around the waiting loop, and `note.look()` each time round. After 2 seconds a small box says that the app is still closing and opens
+     by itself; it goes when the waiting is over. It never comes for a run that is only slow to start. The app's own "try again"
+     box comes after the `with`.
    - Something to end before Windows signs out (a server, a copy): define `signing_out()`, done within 3 seconds; the
      place is saved already and signing out is never held up.
    - `build_page`: `"THEME": self.look_class()` and `**suitewin.page_parts()`.
@@ -55,7 +59,7 @@ Stays here: `sync.py`, `test_winmotion.py`, `logo.py`, `check/` (`compare.mjs`: 
    button, window buttons, resize strips and the gear are added by `Suite.init`.
 4. `app.js`: delete the bar, drag, theme and focus code; call `Suite.init({cards: [...]})` once, before drawing, and
    `Suite.ready(run)` for the first call to Python.
-5. `app.css`: only what the app alone has. No `:root` colours; `.btn.icon` becomes `.iconbtn`, `.banner` `.notice`.
+5. `app.css`: only what the app alone has. No `:root` colours; white text on blue gets `var(--bluefill)` as its ground, not `var(--blue)`; `.btn.icon` becomes `.iconbtn`, `.banner` `.notice`.
 6. **Icon and app id** (Windows caches both): copy the set to the app's `logo\<app>\`, and `icons\<app>.ico` to its `icon\`
    under a new file name (`<app>-1.ico`; the next change is `-2`). Point the window and the shortcut at it, and raise the
    number at the end of the app id by one, in the app and its shortcut together (the shortcut maker reads the same value).
@@ -98,6 +102,10 @@ nothing higher than 34 px there. While Settings is open no tab is lit, only the 
 `aria-disabled="true"` instead of `disabled`; the app must ignore presses on it. The focus ring of a blue button lies outside it:
 leave 4 px of room, a clipping box would cut it (dialogs have it).
 
+**Blue:** `--blue` is the owner's colour, for lines, icons, rings and ticks. `--bluefill` is the same hue just dark enough for white text
+(4.5 to 1: dark theme `#3a69ff`, 4.52; light theme the blue itself, 5.17). Only the ground right behind white text takes it.
+Said by the kit itself, as a toast: full screen or the window's size that did not change, a setting that could not be kept.
+
 Every `<select>` opens the suite's menu by itself, and `change` fires as usual. Esc closes, in this order: menu, dialog,
 the app's own (it must call `preventDefault` when it used the key), Settings, full screen.
 Text on the page cannot be marked with the mouse; `class="copyable"` allows it (a path, an error).
@@ -111,6 +119,7 @@ An element in motion gets a neighbour `<i class="rim">`: leave it out of `:nth-c
 - `python check/faults_check.py` and `node check/faults.mjs`: what goes wrong is said once in the app's log or the page's console,
   without what was in it, and closing keeps its time limits
 - `python check/shell_check.py`: the shared window by itself
+- `python check/drag_check.py`: the title bar moves the window and its top edge sizes it, on a hidden desktop
 - `node check/menus.mjs`: menus and outlines; `node check/parts.mjs <page.html>`: menu filter, held dialog and the like on an app's page
 - `node check/compare.mjs <dark.html> <light.html>`: the app's page as files (Overarch: `python tests/shots.py <folder>
   --pages`) against Keystone's real page, about 130 values per theme and kind. `check/explained.json` lists the wanted

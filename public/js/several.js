@@ -2,6 +2,7 @@
 // tick, and the ask bar at the bottom into one text box. One press on the button that names the number sends it; the
 // answer says per session what became of it. The ticks are kept by session, so polls, filters and folds leave them.
 import { request, friendly, ApiError } from './api.js';
+import { sentAside } from './lock.js';
 import { el, setText, setHidden, setAttr, setProp, setClass, say, toast, setting, command, ddIsOpen, settingsOpen, foldOpen, edgeFade } from './util.js';
 import { nameOf } from './marks.js';
 
@@ -102,7 +103,7 @@ async function sendAll() {
   setText(b, 'Sending…');
   B.syncSend();
   let res = null;
-  try { res = ((await request('POST', '/api/replies', { ids, text })) || {}).results || []; } catch (e) {
+  try { res = ((await request('POST', '/api/replies', { ids, text }, { landed: (d) => { if (!((d && d.results) || []).some((r) => r.error)) sentAside(DRAFT, text); } })) || {}).results || []; } catch (e) {
     say($('several-status'), e.status === 404 ? 'This hub is an older one: restart it to reply to several.' : friendly(e), true);
   }
   b._busy = false;
@@ -110,7 +111,7 @@ async function sendAll() {
     const bad = res.filter((r) => r.error);
     // the ones it went to are done with; the others stay chosen and the text stays, so one more press tries them again
     for (const r of res) if (!r.error) ticked.delete(r.sessionId);
-    if (!bad.length && $('several-text').value.trim() === text) { $('several-text').value = ''; B.S.drafts.delete(DRAFT); B.keepDrafts(); }
+    if (!bad.length && $('several-text').value.trim() === text) { $('several-text').value = ''; B.S.drafts.delete(DRAFT); B.keepDrafts(true); }
     $('several-result').replaceChildren(
       el('p', { class: 'note', text: bad.length ? 'Queued for ' + (res.length - bad.length) + ' of ' + res.length + '. The others are still chosen.' : 'Queued for the operator: ' + (res.length === 1 ? '1 session.' : res.length + ' sessions.') }),
       el('ul', {}, [...bad, ...res.filter((r) => !r.error)].map((r) => el('li', { 'data-bad': r.error ? 'true' : null }, el('b', { text: names.get(r.sessionId) || 'Session' }), el('span', { text: r.error ? 'Not sent. ' + why(r.error) : 'Queued' })))));

@@ -147,6 +147,10 @@ export function loadConfig(env = process.env, overrides = {}) {
       autoAtStart: !env.HUB_DATA_DIR && env.HUB_AUTO_BACKUP !== '0',
     },
 
+    // so long after the start the ended sessions are read once, so that the first look at them is quick. null: on for the real
+    // data folder only; 0: not
+    endedFirstMs: null,
+
     // Token count (src/tokens.js, docs/token-count.md). `enabled` null: on for the real data folder only, off with HUB_TOKENS=0.
     // A hub on any other data folder is a test or a spare one: it counts only what a `claudeDir` of its own points at.
     tokens: {
@@ -202,6 +206,7 @@ export function loadConfig(env = process.env, overrides = {}) {
   cfg.backups.root = path.resolve(cfg.backups.root);
   cfg.backups.dir = path.resolve(cfg.backups.dir || path.join(cfg.backups.root, 'backups', 'versions'));
   const own = cfg.dataDir === path.join(PROJECT_ROOT, 'data');
+  cfg.endedFirstMs ??= own ? 15 * SEC : 0;
   const T = cfg.tokens;
   T.enabled = own ? T.enabled ?? env.HUB_TOKENS !== '0' : Boolean(T.enabled && T.claudeDir);
   T.claudeDir = T.claudeDir ? path.resolve(T.claudeDir) : own ? path.join(os.homedir(), '.claude') : null;

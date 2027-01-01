@@ -8,22 +8,28 @@ import { lastRecap } from './recap.js';
 import { orNull, warnUnlessMissing } from '../warn.js';
 
 export const ENDED_MAX = 200;
+const KEEP = 4000;
 const AT_ONCE = 8; // the polls read files through the same few threads
 const TEXT_CHARS = 300;
 
 const turn = () => new Promise((r) => setImmediate(r));
+let stops = 0;
+
+/** The hub is stopping: a listing under way ends after the few files it has begun. */
+export function stopListing() { stops++; }
 
 /** Every main history changed at or after `since`, newest first: [{ id, file, dir, mtimeMs }]. Links are not followed. */
 export async function mainHistories(claudeDir, since) {
-  const root = path.join(claudeDir, 'projects');
+  const root = path.join(claudeDir, 'projects'), run = stops;
   let dirs = [];
   try { dirs = (await fs.readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()); } catch (err) { warnUnlessMissing('the folder of the session histories was not read', err); }
   const found = [];
   for (const d of dirs) {
+    if (run !== stops) break;
     let entries;
     try { entries = await fs.readdir(path.join(root, d.name), { withFileTypes: true }); } catch (err) { warnUnlessMissing('a folder of session histories was left out', err); continue; }
     const files = entries.filter((e) => e.isFile() && e.name.endsWith('.jsonl') && UUID_RE.test(e.name.slice(0, -6)));
-    for (let i = 0; i < files.length; i += AT_ONCE) {
+    for (let i = 0; i < files.length && run === stops; i += AT_ONCE) {
       const part = files.slice(i, i + AT_ONCE).map((e) => path.join(root, d.name, e.name));
       const stats = await Promise.all(part.map((f) => fs.stat(f).catch(orNull('a session history was left out'))));
       stats.forEach((st, n) => {
@@ -38,14 +44,14 @@ export function titleOf(state) {
   return redact(state.title || state.agentName || (state.lastPrompt ? redact(state.lastPrompt.replace(/\s+/g, ' ')).slice(0, 80) : '')).slice(0, 120);
 }
 
-/** What one ended session shows, from the end of its history, or null when nothing was ever said in it. */
+/** What one ended session shows, from the end of its history. null: nothing was ever said in it; undefined: not readable just now. */
 export async function lookAt(h) {
   let state = null;
   let said = null;
   let recap = null;
   for (const step of TAIL_STEPS.slice(0, 2)) {
     const tail = await readTail(h.file, step).catch(orNull('an ended session was left out: its history was not read'));
-    if (!tail) return null;
+    if (!tail) return undefined;
     const entries = parseLines(tail.text);
     state = deriveState(entries);
     said = lastSaid(entries);
@@ -77,14 +83,28 @@ function lastSaid(entries) {
   return null;
 }
 
-/** Sessions whose last words are inside the period, newest first, at most ENDED_MAX, without those in `skip`. */
+const looked = new Map(); // file -> { mtimeMs, promise }
+
+/** lookAt, kept until the history changes. `h`: { id, file, dir, mtimeMs } from mainHistories. */
+export function lookAtHistory(h) {
+  let hit = looked.get(h.file);
+  if (!hit || hit.mtimeMs !== h.mtimeMs) {
+    looked.delete(h.file);
+    hit = { mtimeMs: h.mtimeMs, promise: lookAt(h) };
+    looked.set(h.file, hit);
+    const drop = () => { if (looked.get(h.file) === hit) looked.delete(h.file); };
+    hit.promise.then((s) => { if (s === undefined) drop(); }, drop);
+    if (looked.size > KEEP) looked.delete(looked.keys().next().value);
+  }
+  return hit.promise;
+}
+
+/** Sessions whose last words are inside the period, newest first, at most ENDED_MAX, without those in `skip`. Only what
+ *  changed since the last look is read, a few histories at once. */
 export async function endedSessions(claudeDir, { since, skip = new Set() }) {
-  const out = [];
-  for (const h of await mainHistories(claudeDir, since)) {
-    if (skip.has(h.id)) continue;
-    const s = await lookAt(h);
-    if (s && s.endedAt >= since) out.push(s);
-    if (out.length >= ENDED_MAX) break;
+  const run = stops, out = [], all = (await mainHistories(claudeDir, since)).filter((h) => !skip.has(h.id));
+  for (let i = 0; i < all.length && out.length < ENDED_MAX && run === stops; i += AT_ONCE) {
+    for (const s of await Promise.all(all.slice(i, i + AT_ONCE).map(lookAtHistory))) if (s && s.endedAt >= since && out.length < ENDED_MAX) out.push(s);
     await turn();
   }
   return out.sort((a, b) => b.endedAt - a.endedAt);

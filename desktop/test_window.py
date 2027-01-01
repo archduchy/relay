@@ -399,6 +399,92 @@ class HubLog(unittest.TestCase):
         self.assertEqual(self.told, ["signed in, but the page did not change: RuntimeError"])
 
 
+class SecondStart(unittest.TestCase):
+    def test_waiting_for_a_closing_window_is_said_and_taken_away_again(self):
+        did, tries = [], iter([False, False, False, True])
+
+        class Note:
+            def __init__(self, title, app_id, quiet=False):
+                did.append((title, app_id, quiet))
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_a):
+                did.append("gone")
+
+            def look(self):
+                did.append("look")
+        with mock.patch.object(hub_app.suitewin, "StillClosing", Note), mock.patch.object(hub_app, "_take_mutex", lambda: next(tries)), \
+                mock.patch.object(hub_app, "_forward", lambda: {"ok": False, "hwnd": 0}), mock.patch.dict(hub_app._HIDDEN, {"on": False}):
+            self.assertTrue(hub_app._claim_instance())
+        self.assertEqual(did, [(hub_app.TITLE, hub_app._CFG["app_id"], False), "look", "look", "look", "gone"])
+
+
+class SignIn(unittest.TestCase):
+    """hub_side.sign_in against a page that answers by a clock of its own (nothing waits)."""
+
+    def setUp(self):
+        self.now, self.logins, self.keys, self.answer, self.signed = 1000.0, 0, {}, None, False
+        clock = types.SimpleNamespace(time=lambda: self.now, sleep=self.wait, time_ns=lambda: int(self.now * 1e9))
+        for p in (mock.patch.object(hub_side, "time", clock), mock.patch.object(hub_side, "verify_hub", lambda env=None: {"ok": True}),
+                  mock.patch.object(hub_side, "_code", lambda env: "0000000")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def wait(self, secs):
+        self.now += secs
+
+    def run_js(self, js):
+        key = re.search(r"window\.(__hubSide\d+)", js)
+        if key is None:
+            return 0
+        key = key[1]
+        if "/api/auth/login" in js:
+            self.logins += 1
+            self.keys[key] = self.answer(self.logins)  # (when, result, does it sign in)
+        elif "/api/auth/state" in js:
+            self.keys[key] = (self.now, {"state": "in" if self.signed else "out", "knows": True, "csrf": ""}, False)
+        else:
+            if key not in self.keys:
+                return {"gone": True} if "gone" in js else None
+            at, got, _in = self.keys[key]
+            return got if got and self.now >= at else None
+        return 0
+
+    def test_a_try_the_hub_still_has_is_waited_for_and_not_sent_twice(self):
+        self.answer = lambda n: (self.now + 45, {"status": 200}, True)
+        self.assertTrue(hub_side.sign_in(self))
+        self.assertEqual(self.logins, 1)
+
+    def test_no_answer_at_all_ends_with_the_form_and_one_try(self):
+        self.answer = lambda n: (self.now + 1e9, {"status": 200}, True)
+        said = []
+        with mock.patch.object(hub_side, "LOG", said.append):
+            self.assertFalse(hub_side.sign_in(self))
+        self.assertEqual((self.logins, hub_side.LAST["why"]), (1, "no answer"))
+        self.assertEqual(said, ["the hub gave no answer to the sign-in: the sign-in page stays"])
+
+    def test_a_broken_connection_is_tried_again(self):
+        self.answer = lambda n: (self.now + 1, {"status": 0} if n == 1 else {"status": 200}, True)
+        self.assertTrue(hub_side.sign_in(self))
+        self.assertEqual(self.logins, 2)
+
+    def test_a_page_that_changed_meanwhile_is_asked_how_it_stands(self):
+        real = self.run_js
+
+        def run_js(js):
+            real(js)
+            if "/api/auth/login" in js:  # it went through, and the window shows another page
+                self.signed = True
+                self.keys.clear()
+                return 0
+            return real(js)
+        self.answer, self.run_js = lambda n: (self.now, None, True), run_js
+        self.assertTrue(hub_side.sign_in(self))
+        self.assertEqual(self.logins, 1)
+
+
 class Switches(unittest.TestCase):
     """Relay's own size switches (the mini window) when there is no picture of the page, without a window."""
     def window(self, pictures, off=(), drawn=True):

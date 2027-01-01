@@ -145,7 +145,7 @@ const markOf = (id, choice, chars) => `${id}:${choice}:${chars}`;
 export function createQuestions({ dir = null, fileBytes, pictureBytes, version = '' } = {}, { now = () => Date.now(), warn = () => {}, given = null } = {}) {
   const at = (name) => path.join(dir, name);
   let kept = null; // { sig, all }
-  let told = false;
+  let told = false, stopped = false;
   const warned = new Set();
   const once = (text) => { if (!warned.has(text)) { warned.add(text); warn(text); } };
 
@@ -180,11 +180,19 @@ export function createQuestions({ dir = null, fileBytes, pictureBytes, version =
     return !!log;
   }
   const unproven = new WeakSet();
+  const text = JSON.stringify({ version }) + '\n';
   function announce() {
-    if (told || !here()) return;
+    if (told || stopped || !here()) return;
     told = true;
-    const text = JSON.stringify({ version }) + '\n';
     try { if (readPlain(at('page.json'), 10000) !== text) fs.writeFileSync(at('page.json'), text); } catch (err) { warn(`warning: page.json for the questions was not written (${err.code || err.message})`); }
+  }
+
+  /** The hub stops: nobody sees a question here any more. Only the file this hub stands for, never a link in its place. */
+  function leave() {
+    stopped = true;
+    if (!told) return;
+    told = false;
+    try { if (readPlain(at('page.json'), 10000) === text) fs.unlinkSync(at('page.json')); } catch (err) { warn(`warning: page.json for the questions was not taken away (${err.code || err.message})`); }
   }
 
   const made = new WeakMap(); // a question as the page gets it: masked once, not at every look (a changed file gives new objects)
@@ -207,6 +215,7 @@ export function createQuestions({ dir = null, fileBytes, pictureBytes, version =
 
   return {
     announce,
+    leave,
     /** { on, questions, trouble? }: the open ones, oldest first, then the newest answered ones of the last 7 days. */
     view() {
       if (!here()) return { on: false, questions: [] };

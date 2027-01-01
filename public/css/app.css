@@ -1,7 +1,8 @@
 
+/* --bluefill is the blue right behind white words (4.5:1); --blue is every line, icon, ring and dot. */
 /* ---------- tokens (bible_page.html lines 7-20, 23-24, 443-450, 485-487; 95-motion.css line 8) ---------- */
 :root{color-scheme:dark;--canvas:#111115;--card:#1a1a20;--ink:#f1f1f5;--ink2:#c8c8d2;--mute:#90909d;--line:#2a2a33;--soft:#22222a;--fill:rgba(255,255,255,.07);--seg:#33333d;
- --blue:#4b76ff;--green:#16a34a;--orange:#f59e2c;--red:#e5484d;--teal:#06b6d4;
+ --blue:#4b76ff;--bluefill:#3a69ff;--green:#16a34a;--orange:#f59e2c;--red:#e5484d;--teal:#06b6d4;
  --okbg:#14351f;--okfg:#6fdc93;--badbg:#3d1719;--badfg:#ff8a8e;--warnbg:#3a2a10;--warnfg:#f3b65a;
  --bar:rgba(6,6,8,.82);--pop:rgba(30,30,38,.9);--glow:rgba(47,91,255,.5);--rim:rgba(255,255,255,.06);
  --shadow:0 0 0 1px var(--rim),0 1px 2px rgba(0,0,0,.3),0 8px 28px rgba(0,0,0,.35);--r:16px;--rc:8px;
@@ -24,7 +25,7 @@
  --oa-t-fast:160ms;--oa-t-small:220ms;--oa-t-mid:280ms;--oa-t-panel:320ms;--oa-t-slow:360ms;--oa-t-exit:220ms;--oa-t-warp:440ms;
  --oa-ease:cubic-bezier(.35,0,.15,1);--oa-ease-out:cubic-bezier(.2,.8,.2,1)}
 :root.light{color-scheme:light;--canvas:#f5f5f7;--card:#fff;--ink:#1d1d1f;--ink2:#424245;--mute:#67676c;--line:rgba(60,60,67,.14);--soft:rgba(118,118,128,.10);--fill:rgba(118,118,128,.12);--seg:#fff;
- --blue:#2f5bff;--okbg:#e2f6e9;--okfg:#116d33;--badbg:#fde8e9;--badfg:#c62a30;--warnbg:#fff1dc;--warnfg:#a55704;
+ --blue:#2f5bff;--bluefill:#2f5bff;--okbg:#e2f6e9;--okfg:#116d33;--badbg:#fde8e9;--badfg:#c62a30;--warnbg:#fff1dc;--warnfg:#a55704;
  --bar:rgba(245,245,247,.72);--pop:rgba(255,255,255,.78);--glow:rgba(47,91,255,.32);--rim:rgba(0,0,0,.06);
  --shadow:0 0 0 .5px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.05);
  --sb:rgba(20,20,40,.22);--sbh:rgba(20,20,40,.42);
@@ -70,7 +71,7 @@ code.nb{white-space:nowrap}
 :root{--mute2:color-mix(in srgb,var(--mute) 45%,var(--ink2));--bluefg:color-mix(in srgb,var(--blue) 77%,var(--ink))}
 .muted{color:var(--mute);font-size:13px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.skip{position:absolute;left:-999px;top:0;background:var(--blue);color:#fff;padding:8px 14px;border-radius:99px;z-index:60}
+.skip{position:absolute;left:-999px;top:0;background:var(--bluefill);color:#fff;padding:8px 14px;border-radius:99px;z-index:60}
 .skip:focus{left:8px;top:8px}
 /* scrollbars: thin rounded pills, no arrows, transparent track (bible_page.html 22-31) */
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--sb) transparent}}
@@ -93,8 +94,8 @@ button,select,input,textarea{font:inherit;color:inherit}
  text-decoration:none;cursor:pointer;white-space:nowrap;transition:transform .35s var(--spring),background-color .2s var(--ease)}
 .btn:hover:not(:disabled){background-color:var(--ctlh);text-decoration:none}
 .btn:active:not(:disabled){transform:scale(.96)}
-.btn.primary{background:var(--blue);color:#fff;box-shadow:0 0 14px var(--glow)}
-:root.light .btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--blue) 88%,#000)}
+.btn.primary{background:var(--bluefill);color:#fff;box-shadow:0 0 14px var(--glow)}
+:root.light .btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--bluefill) 88%,#000)}
 /* solid red and white, no glow; it stays red under the pointer in both themes (Keystone's turns blue in light: not copied) */
 .btn.danger,.btn.solid-danger,.btn.solid-danger:hover:not(:disabled),.btn.danger:hover:not(:disabled),:root.light .btn.solid-danger:hover:not(:disabled){background:var(--red);color:#fff;box-shadow:none}
 .btn.icon{width:30px;min-width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;font-size:15px}
@@ -157,7 +158,7 @@ select option{background:var(--card);color:var(--ink)}
 .dpg .oth{opacity:.38}
 .dpg button:disabled{opacity:.25;cursor:default}
 .dpg .now:not(.sel){color:var(--blue);font-weight:600}
-.dpmenu button.sel:not(.btn),.dpmenu button.sel:not(.btn):hover:not(:disabled){background:var(--blue);color:#fff;opacity:1}
+.dpmenu button.sel:not(.btn),.dpmenu button.sel:not(.btn):hover:not(:disabled){background:var(--bluefill);color:#fff;opacity:1}
 .dpt{display:flex;align-items:center;justify-content:center;gap:8px}
 .dpc{position:relative;height:190px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:2px;padding:0 4px;scrollbar-width:none}
 .dpc button:not(.btn){flex:none;min-width:48px}
@@ -501,11 +502,14 @@ ul.children{padding-left:5px;box-shadow:inset 1px 0 0 var(--line)}
    height of their content (never stretched), five across from a 1280 px window. */
 main.ushell{padding-bottom:28px}
 /* large text (above 120 %) on a screen 1000 px wide or more: --room is the height under the top bars, in the page's own px. Below
-   575 px the hint under the tiles goes (it is in the tooltip of "Refresh all" too), below 530 px the tiles stand closer. Both are 0px or 1px */
+   575 px the hint under the tiles goes (it is in the tooltip of "Refresh all" too), below 530 px the tiles stand closer, below
+   515 px the last line of every limit goes (it is in the tooltip of the line above and under Details). All three are 0px or 1px */
 @media (min-width:1000px){
  main.ushell{--room:calc((100vh - var(--chrome-h,0px) - 51px) / var(--hub-zoom,1));--big:clamp(0px,(var(--hub-zoom,1) - 1.2) * 100px,1px);
-  --low:min(var(--big),clamp(0px,575px - var(--room),1px));--tight:min(var(--big),clamp(0px,530px - var(--room),1px));padding-bottom:calc(28px - var(--big) * 20 - var(--low) * 4)}
+  --low:min(var(--big),clamp(0px,575px - var(--room),1px));--tight:min(var(--big),clamp(0px,530px - var(--room),1px));--least:min(var(--big),clamp(0px,515px - var(--room),1px));padding-bottom:calc(28px - var(--big) * 20 - var(--low) * 4)}
  main.ushell > .uhow{max-height:calc((1px - var(--low,0px)) * 100);overflow:hidden}
+ /* below 466 px the title moves up towards the bar, by what is missing (24 px at most) */
+ :root[data-view=usage] body:not(.set-view) main.ushell{padding-top:calc(54.2px / var(--hub-zoom,1) - min(calc(var(--big) * 24),max(0px,466px - var(--room))))}
 }
 @media (min-width:1000px) and (max-height:740px){main.ushell{padding-bottom:8px}} /* also with a plan line of two rows nothing scrolls */
 @media (min-width:860px){main.ushell{padding-left:20px;padding-right:20px}}
@@ -539,7 +543,7 @@ main.ushell{padding-bottom:28px}
 .utile .ustat[data-level=danger]{font-weight:600;color:var(--badfg)}
 .utile .meter-row .mest[data-kind=soon]{color:var(--badfg)}
 .utile .meter-row .mest[data-kind=safe]{color:var(--okfg)}
-.utile .meter-row .mest2{grid-area:f;color:var(--mute)}
+.utile .meter-row .mest2{grid-area:f;max-height:calc((1px - var(--least,0px)) * 16);color:var(--mute)}
 /* the meta line: source, plan pill, age, Details, at the same places on every tile; the pill's room is as wide as the
    page's widest plan (its text drawn unseen), also where the plan is not known. It is one line in
    the desktop window: a plan longer than "Ultra" gets its room from the letters' spacing and the ▸, on every tile alike,
@@ -1472,12 +1476,12 @@ body.chrome .m-squeeze{z-index:0}
 :root.reduce-motion :is(.tabs,.chips){scroll-behavior:auto}
 
 /* ---------- quality of life from Overarch (js/util.js: toast, command palette, settings panel, search) ---------- */
-/* toasts (00-core.css #oatoasts / .oatoast): at the foot of the page or over a panel's messages, each where no control is
-   (js/util.js toastPlace); each opens out of a thin bar at its right end and squeezes back into it. The coloured left edge is
+/* toasts (00-core.css #oatoasts / .oatoast): at the top right, or beside, below or above an open dialog (js/util.js
+   placeToasts, which also sets --toast-w); each opens out of a thin bar at its right end and squeezes back into it. The coloured left edge is
    Overarch's own: blue, green ok, orange warn, red error */
 /* (over an open dialog it is a popover, js/util.js raiseToasts: the browser's own look of one is undone here) */
 #toasts{position:fixed;left:auto;bottom:auto;right:16px;top:calc(var(--hdr-h,var(--chrome-h)) + 12px);z-index:300;margin:0;padding:0;border:0;background:none;color:inherit;overflow:visible;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
-.toast{max-width:min(420px,calc(100vw - 32px));pointer-events:none;padding:9px 14px;border-radius:12px;font-size:13px;background:var(--pop);color:var(--ink);overflow-wrap:anywhere;
+.toast{max-width:min(420px,calc(100vw - 32px),var(--toast-w,100vw));pointer-events:none;padding:9px 14px;border-radius:12px;font-size:13px;background:var(--pop);color:var(--ink);overflow-wrap:anywhere;
  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 0 0 1px var(--rim),0 8px 24px rgba(0,0,0,.3);border-left:3px solid var(--blue)}
 .toast.ok{border-left-color:var(--green)}
 .toast.warn{border-left-color:var(--orange)}
@@ -1642,6 +1646,7 @@ main.shell,.panel-body,.quick,.reply,.several,.chat,.queue-body{zoom:var(--hub-z
 /* ========== batch 8: accent (F35), panel width and two panels (F33), version compare (F36), mini window (F27) ========== */
 /* the accents: white on each one has 4.5:1 at least, each on a card 3:1; words in the accent (--bluefg) have 4.5:1 on its
    own tint too. Blue is the default and stays as it is on top of this file. The status colours are not touched. */
+:root[data-accent]{--bluefill:var(--blue)}
 :root[data-accent=violet]{--blue:#8b53ea;--glow:rgba(124,70,222,.5)}
 :root[data-accent=pink]{--blue:#cd3595;--glow:rgba(190,45,138,.5)}
 :root[data-accent=ocean]{--blue:#1078c7;--glow:rgba(16,120,199,.5)}

@@ -9,15 +9,31 @@
 // Only functions at the top level: api.js and this file import each other.
 import { request, authState, setCsrf, forget, toLogin, friendly, CLOCK_BEHIND } from './api.js';
 import { el, say, morphSelf, openWhole, command, toast, logo } from './util.js';
-import { fault, works } from './fault.js';
+import { fault, works, noStore } from './fault.js';
 
 let on = false;
 export const isLocked = () => on;
 
 // ---------- what is put aside (in memory) ----------
-let keepers = null, aside = null;
+let keepers = null, aside = null, opened = false;
 /** fn() -> { <sessionStorage key>: text or null }: what the board wants back after the code. */
 export function onLockKeep(fn) { keepers = fn; }
+/** The hub's answer to something sent before the lock came after it: `change({ replies, ask, answers })` brings the
+ *  half-written texts that are put aside (drafts.js) up to date. */
+export function changeAside(change) {
+  if (!aside) return;
+  let kept = null;
+  try { kept = JSON.parse(aside['hub-drafts'] || 'null'); } catch (e) { return void fault('half-written texts', new Error('damaged')); } // (not `e`: its words quote the text)
+  const d = { replies: {}, ask: '', answers: {}, ...kept };
+  change(d);
+  aside['hub-drafts'] = d.ask || Object.keys(d.replies).length || Object.keys(d.answers).length ? JSON.stringify(d) : null;
+  if (opened) putBack();
+}
+/** A reply went out: its text leaves the box it was written in, unless something else stands there by now. */
+export function sentAside(id, text) { changeAside((d) => { if ((d.replies[id] || '').trim() === text) delete d.replies[id]; }); }
+function putBack() {
+  try { for (const [k, v] of Object.entries(aside)) { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } } catch (e) { noStore(e); } // the page opens without them
+}
 
 // ---------- the other tabs of this browser share the sign-in, so they share the lock ----------
 let chan = null;
@@ -105,7 +121,10 @@ export function lockScreen() {
   for (const k of DEAF) window.addEventListener(k, (e) => e.stopImmediatePropagation(), true);
   for (const k of INNER) document.documentElement.addEventListener(k, (e) => e.stopPropagation());
   try { for (const a of document.getAnimations()) a.cancel(); } catch (e) { /* none running */ }
-  for (const d of document.querySelectorAll('dialog[open]')) { try { d.close(); } catch (e) { /* it goes anyway */ } }
+  for (const d of document.querySelectorAll('dialog[open]')) {
+    d.addEventListener('close', (e) => e.stopImmediatePropagation(), true); // told later, when what the page's own step works on is gone
+    d.close();
+  }
   const root = document.documentElement;
   delete root.dataset.view;
   const card = lockCard(), wrap = el('div', { class: 'login-wrap' }, card);
@@ -128,8 +147,8 @@ const TITLE = 'Relay';
 
 /** Opened, here or in another tab: the same address loads anew, with what was put aside. */
 function back() {
-  try { for (const [k, v] of Object.entries(aside || {})) if (v) sessionStorage.setItem(k, v); } catch (e) { /* none: the page opens without them */ }
-  aside = null;
+  opened = true;
+  if (aside) putBack();
   location.reload();
 }
 

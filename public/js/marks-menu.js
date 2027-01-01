@@ -1,4 +1,4 @@
-import { el, ddOpen, ddClose, ddIsOpen, showDialog, closeDialog, wireDialog, mayLose, say, toast, clock, T, setText, copyText } from './util.js';
+import { el, ddOpen, ddClose, ddIsOpen, showDialog, closeDialog, wireDialog, onBeside, mayLose, say, toast, clock, T, setText, copyText } from './util.js';
 import { timeField } from './pick-time.js';
 import { linkOf } from './link.js';
 import { isQuiet, quietEnd } from './quiet.js';
@@ -62,7 +62,7 @@ export function sheet({ title, body, ok = 'Save', save, dirty = () => false, foc
   form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.repeat) { e.preventDefault(); form.requestSubmit(); } });
   no.addEventListener('click', leave);
   wireDialog(dlg, leave);
-  dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) leave(); });
+  onBeside(dlg, leave);
   // closed from outside too (a tab change): it never stays in the page
   dlg.addEventListener('close', () => setTimeout(() => dlg.remove(), T.exit + 200));
   if (closed) dlg.addEventListener('close', closed);

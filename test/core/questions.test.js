@@ -188,6 +188,24 @@ test('at the start page.json is written when the folder is there; a link in its 
   assert.equal(fs.readFileSync(other, 'utf8'), 'mine\n');
 });
 
+test('page.json goes when the hub stops, and only its own: another text or a link in its place stays', async (t) => {
+  const a = await setup(t, { asks: [ask('aaaaa1')] }), page = (x) => path.join(x.dir, 'page.json');
+  assert.ok(fs.existsSync(page(a)));
+  const dev = a.h.makeDevice('view');
+  await a.h.as(dev, 'GET', '/api/questions');
+  a.h.hub.shutdown();
+  assert.ok(!fs.existsSync(page(a)), 'sessions are still told that the owner sees their questions');
+  const b = await setup(t, { asks: [] });
+  fs.writeFileSync(page(b), '{"version":"9.9.9"}\n'); // another hub stands there by now
+  b.h.hub.shutdown();
+  assert.equal(fs.readFileSync(page(b), 'utf8'), '{"version":"9.9.9"}\n');
+  const said = [], c = await setup(t, { asks: [], warn: (m) => said.push(m) }), own = fs.readFileSync(page(c), 'utf8'), other = path.join(c.base, 'other.json');
+  fs.rmSync(page(c)); fs.mkdirSync(other); fs.symlinkSync(other, page(c), 'junction');
+  c.h.hub.shutdown();
+  assert.ok(fs.lstatSync(page(c)).isSymbolicLink() && own.includes('version'));
+  assert.ok(said.some((m) => /page\.json for the questions was not taken away/.test(m)), said.join());
+});
+
 test('huge or broken files: said, never answered into, and the hub goes on', async (t) => {
   const { h, dir, saved } = await setup(t, { asks: [ask('aaaaa1')], questions: { fileBytes: 20000 } });
   const dev = h.makeDevice('answer'), f = path.join(dir, 'questions.jsonl');

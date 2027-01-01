@@ -1,5 +1,6 @@
 import { request } from './api.js';
-import { el, trouble, setText, setHidden, setAttr, setProp, setClass, say, toast, toMs, ago, clock, setting, command, ddIsOpen, settingsOpen, showDialog, closeDialog, wireDialog, foldOpen, mode, edgeFade } from './util.js';
+import { sentAside } from './lock.js';
+import { el, trouble, setText, setHidden, setAttr, setProp, setClass, say, toast, toMs, ago, clock, setting, command, ddIsOpen, settingsOpen, showDialog, closeDialog, wireDialog, onBeside, foldOpen, mode, edgeFade } from './util.js';
 import { needOf, stopOf, asksYou } from './row-bits.js';
 import { stopLines } from './panel-work.js';
 import { nameOf } from './marks.js';
@@ -186,12 +187,12 @@ async function answer(text, typed) {
   if (!text) return say($('queue-status'), 'Write a reply first, or press Skip.', true);
   const name = Q.title;
   setProp($('queue-back'), 'disabled', true);
-  const ok = await B.send(btns, '/api/sessions/' + encodeURIComponent(id) + '/reply', { text }, null, $('queue-status'));
+  const ok = await B.send(btns, '/api/sessions/' + encodeURIComponent(id) + '/reply', { text }, null, $('queue-status'), () => { if (typed) sentAside(id, text); });
   setProp($('queue-skip'), 'disabled', false); // (it sends nothing, so syncSend leaves it alone)
   if (ok) {
     settle(id);
     // more typed while it was being sent stays
-    if (typed && (B.S.drafts.get(id) || '').trim() === text) { B.S.drafts.delete(id); B.keepDrafts(); }
+    if (typed && (B.S.drafts.get(id) || '').trim() === text) { B.S.drafts.delete(id); B.keepDrafts(true); }
     B.loadOutbox();
   }
   if (!Q.on || Q.id !== id) return;
@@ -222,12 +223,7 @@ export function initQueue(board) {
   B = board;
   const dlg = $('queue-dialog');
   wireDialog(dlg);
-  // a press beside the sheet closes it; while a session settles, a press on its content lands on the dialog too
-  dlg.addEventListener('mousedown', (e) => {
-    if (e.target !== dlg || resting()) return;
-    const r = dlg.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
-  });
+  onBeside(dlg, () => { if (!resting()) close(); });
   dlg.addEventListener('close', () => { Q.on = false; Q.id = null; setQueueSession(null); B.closed(); });
   $('queue-btn').addEventListener('click', open);
   for (const id of ['queue-close', 'queue-done']) $(id).addEventListener('click', close);

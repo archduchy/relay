@@ -6,7 +6,7 @@ import { sheet } from './marks-menu.js';
 import { sessionPicker } from './pick-session.js';
 import { until } from './later.js';
 import { MOST, why } from './several.js';
-import { taken, putAside } from './panel-bits.js';
+import { taken, putAside, takenAside } from './panel-bits.js';
 import { folderKey } from './order.js';
 
 const LONGEST = 4000; // config textChars
@@ -64,7 +64,7 @@ function moveSheet({ from, name, text, item }) {
   async function takeBack() {
     was = now();
     try {
-      const d = await request('POST', '/api/outbox/' + encodeURIComponent(item.id) + '/cancel');
+      const d = await request('POST', '/api/outbox/' + encodeURIComponent(item.id) + '/cancel', null, { landed: (x) => takenAside(from, (x && x.text) || text) });
       taken.add(item.id);
       if (d && d.text) text = d.text;
       setText(textNode, text);
@@ -92,7 +92,7 @@ function moveSheet({ from, name, text, item }) {
     try {
       if (back && !(await takeBack())) return;
       const w = was && waitsFor(was, to);
-      await request('POST', '/api/sessions/' + encodeURIComponent(to) + '/reply', w ? { text, when: w } : { text });
+      await request('POST', '/api/sessions/' + encodeURIComponent(to) + '/reply', w ? { text, when: w } : { text }, { landed: () => { if (undo) undo.landed(); } });
       const moved = !!undo;
       if (undo) undo();
       undo = null;

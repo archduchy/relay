@@ -17,7 +17,7 @@ window.fetch=async(u,o={})=>{const url=String(u),m=o.method||'GET';const e={m,ur
 const r=N.rules.find(x=>x.m===m&&url.includes(x.has)&&(x.times===undefined||x.times-->0));
 if(r&&r.before)await new Promise(f=>setTimeout(f,r.before));if(r&&r.hold)await new Promise(f=>N.held.push(f));if(r&&r.hang)return new Promise((_,j)=>o.signal.addEventListener('abort',()=>j(o.signal.reason)));if(r&&r.down){e.b=performance.now();throw new TypeError('down')}
 if(r&&r.status){e.b=performance.now();return new Response(JSON.stringify(r.body||{}),{status:r.status,headers:{'Content-Type':'application/json'}})}
-const q=await real(u,o);if(r&&r.after){e.got=1;await new Promise(f=>setTimeout(f,r.after))}e.b=performance.now();return q};
+const q=await real(u,o);if(r&&r.late){e.got=1;await new Promise(f=>N.held.push(f))}if(r&&r.after){e.got=1;await new Promise(f=>setTimeout(f,r.after))}e.b=performance.now();return q};
 window.__hid=false;Object.defineProperty(Document.prototype,'hidden',{configurable:true,get(){return window.__hid}});
 window.__hide=(v)=>{window.__hid=v;document.dispatchEvent(new Event('visibilitychange'))};
 window.__toasts='';new MutationObserver((l)=>{for(const m of l)for(const n of m.addedNodes)if(n.nodeType===1&&n.classList.contains('toast'))window.__toasts+=n.textContent+'\\n'}).observe(document,{childList:true,subtree:true});
@@ -885,7 +885,7 @@ def('F3', 'half-written texts outlive a reload, go when sent and with the sign-i
   await p.waitFor('!/half/.test(sessionStorage.getItem("hub-drafts"))'); const left = await p.eval('sessionStorage.getItem("hub-drafts")'), local = await p.eval('Object.values(localStorage).join().includes("another")');
   await rule(p, { m: 'GET', has: '/api/sessions', status: 401, body: { error: 'unauthorized' } });
   await p.waitFor('location.pathname!=="/"', 10000); const had = await p.eval('window.__had');
-  return [back === 'half a reply|12/4000|half a question' && left === JSON.stringify({ replies: { [hub.uid(3)]: 'another' }, ask: '' }) && !local && had === null, { back, left, local, had }];
+  return [back === 'half a reply|12/4000|half a question' && left === JSON.stringify({ replies: { [hub.uid(3)]: 'another' }, ask: '', answers: {} }) && !local && had === null, { back, left, local, had }];
 });
 def('F4', 'one tap sends a quick reply and leaves what is typed; the list is the owner\'s own', async ({ open, hub }) => {
   const p = await open('/', SET());
@@ -1135,7 +1135,7 @@ def('G43', 'an account folds to one line with its counts, stays folded, and open
   const n = await rows(); const moves = await p.eval(`(()=>{${A}.querySelector('.cfold').click();return document.getAnimations().length})()`), shown = await rows(); await sleep(700);
   const line = await p.eval(`((c)=>({t:c.querySelector('.csum').textContent,h:Math.round(c.querySelector('.acct-head').offsetHeight),card:c.offsetHeight,e:c.querySelector('.cfold').getAttribute('aria-expanded')}))(${A})`);
   await p.goto('/'); const kept = await rows();
-  await search(p, 'session 27'); await p.waitFor(`!!${row(27)}`); const found = await rows(); await search(p, ''); await sleep(200); const closed = await rows();
+  await search(p, 'session 27'); await p.waitFor(`!!${row(27)}`); const found = await rows(); await search(p, ''); await p.waitFor(`!${row(27)}.getClientRects().length`); const closed = await rows();
   await click(p, `${A}.querySelector('.cfold')`); const open2 = await rows();
   return [n > 3 && moves > 2 && shown === 0 && line.t === '8 live · 8 need you' && line.h < 40 && line.card < 100 && line.e === 'false' && kept === 0 && found === 1 && closed === 0 && open2 === n, { n, moves, shown, line, kept, found, closed, open2 }];
 });
@@ -2581,7 +2581,7 @@ def('LK6@small', 'phones: a card\'s fold button beside its heading, a device\'s 
 
 // ---------- accent (F35), panel width and two panels (F33), version compare (F36), the hub's own window (F1, F2, F27)
 // the window's methods, as desktop/BRIDGE.md says them; `dead`: those that never answer. The size itself is the check's to change.
-const DESK = (o = {}) => `;(()=>{const w=window.__w=Object.assign({calls:[],dead:[],mini:false},${JSON.stringify(o)});if(sessionStorage.getItem('w-mini'))w.mini=true;const f=(n,g)=>(...a)=>{w.calls.push([n,...a]);return w.dead.includes(n)?new Promise(()=>{}):Promise.resolve(g?g(...a):{ok:true})};
+const DESK = (o = {}) => `;(()=>{const w=window.__w=Object.assign({calls:[],dead:[],mini:false},${JSON.stringify(o)});if(sessionStorage.getItem('w-mini'))w.mini=true;const f=(n,g)=>(...a)=>{w.calls.push([n,...a]);return w.dead.includes(n)?new Promise(()=>{}):w.says&&n in w.says?Promise.resolve(w.says[n]):Promise.resolve(g?g(...a):{ok:true})};
 const api={win_state:f('win_state',()=>({ok:true,max:false,fullscreen:false,chrome:true,mini:w.mini}))};for(const n of ['win_min','win_zoom','win_close','win_drag','win_fullscreen','win_frame'])api[n]=f(n);
 if(!w.old){api.win_badge=f('win_badge');api.win_notify=f('win_notify',()=>({ok:true,result:'shown'}));api.win_mini=f('win_mini',(v)=>{w.mini=v;return {ok:true}})}window.pywebview={api}})();`;
 const told8 = (p, n) => p.eval(`window.__w.calls.filter(c=>c[0]==='${n}').map(c=>c.slice(1))`);
@@ -2776,6 +2776,16 @@ def('LK7@usage', 'Usage at 1280x800 with large text: five identical tiles in one
   const q = await go(375, 800); await click(q, SEG('history')); await sleep(500); if (SHOTS) await q.shot(SHOTS + '/look7-10-375-140-dark.png'); await click(q, `[...document.querySelectorAll('#hs-bar button')].find(b=>/Table/.test(b.textContent))`); await sleep(300);
   const h = await q.eval(`({page:${OVER8},cut:[...document.querySelectorAll('.hist :is(td,th)')].filter(n=>n.getClientRects().length&&n.scrollWidth>n.clientWidth+1).map(n=>n.textContent)})`); if (SHOTS) await q.shot(SHOTS + '/look7-5-375-140-dark.png'); await click(q, SEG('tokens')); await sleep(400); await click(q, SEG('hour')); await sleep(400); const hour = await q.eval(OVER8); if (SHOTS) await q.shot(SHOTS + '/look7-7-375-140-dark.png');
   return [t.n === 5 && t.tops === 1 && t.sizes === 1 && t.bottom <= 800 && !t.cut.length && h.page <= 0 && !h.cut.length && hour <= 0, { t, h, hour }];
+});
+// large text on a low window: the tiles are measured where they stand, and the line that goes is the clock time, which the tooltip and Details keep
+const TILES140 = `(()=>{const sc=document.querySelector('#scroller'),e=sc||document.scrollingElement,b=sc?sc.getBoundingClientRect():{top:0,bottom:innerHeight},t=[...document.querySelectorAll('main.ushell .utile')],r=t.map(n=>n.getBoundingClientRect()),S=getComputedStyle(document.querySelector('main.ushell'));return {n:r.length,tops:new Set(r.map(x=>x.top)).size,sizes:new Set(r.map(x=>x.width.toFixed(1)+'x'+x.height.toFixed(1))).size,rows:new Set(t.map(n=>JSON.stringify([...n.querySelectorAll('.uh,.ml,.mv b,.meter,.mv span,.mest,.mest2,.usage-meta,.ustat')].map(x=>{const q=x.getBoundingClientRect(),o=n.getBoundingClientRect();return [Math.round(q.top-o.top),Math.round(q.height)]})))).size,top:Math.round(Math.min(...r.map(x=>x.top))-b.top),spare:Math.round(Math.min(b.bottom,innerHeight)-Math.max(...r.map(x=>x.bottom))),scrolls:e.scrollHeight-e.clientHeight,cut:t.flatMap(n=>[...n.querySelectorAll('*')]).filter(n=>!n.children.length&&n.getClientRects().length&&n.getBoundingClientRect().height>1&&n.scrollWidth>n.clientWidth+1&&getComputedStyle(n).overflowX!=='visible').map(n=>n.textContent),clock:t.map(n=>[...n.querySelectorAll('.mest2')].map(x=>Math.round(x.getBoundingClientRect().height)+' '+x.textContent)),parts:[...document.querySelectorAll('main.ushell > *')].filter(x=>x.getClientRects().length).map(x=>{const q=x.getBoundingClientRect();return [(x.id||x.className),Math.round(q.top-b.top),Math.round(q.height)]}),low:['--room','--low','--tight','--least'].map(v=>S.getPropertyValue(v)),big:parseFloat(S.getPropertyValue('--hub-zoom'))}})()`;
+for (const [w, h, desk] of [[1264, 712, 1], [1280, 720, 0], [1280, 800, 0], [1264, 852, 1]]) for (const alert of [90, 0]) def('USE140@' + w + 'x' + h + (alert ? '' : '/quiet'), 'Usage with the largest text on a low window: five identical tiles in one row, all in view, nothing scrolls, and the clock time of an estimate is in its tooltip and under Details', async ({ open }) => {
+  const body = PLANS(), iso = (h) => new Date(Date.now() + h * 3600000).toISOString(), at = { readAt: iso(0), sinceAt: iso(-3), basis: 'recent', perHour: 4 };
+  body.accounts[0].estimates = { '5-hour': { ...at, state: 'projected', hitAt: iso(1.5) }, 'Weekly · all models': { ...at, state: 'projected', hitAt: iso(28) } };
+  body.accounts[1].estimates = { '5-hour': { ...at, state: 'resets_first', atReset: 40 }, 'Weekly · all models': { ...at, state: 'not_rising' } };
+  const p = await open('/usage.html', { ...SET({ textSize: 140, usageAlert: alert }), width: w, height: h, init: usageInit(body) + (desk ? DESK() : '') }); await p.waitFor('document.querySelectorAll("main.ushell .utile").length===5' + (desk ? '&&!!document.querySelector("#scroller")' : '')); await sleep(500); const t = await p.eval(TILES140);
+  const said = await p.eval(`[...document.querySelectorAll('main.ushell .utile')].flatMap(n=>{const d=n.querySelector('.udet').textContent;return [...n.querySelectorAll('.meter-row')].filter(r=>/^around /.test(r.querySelector('.mest2').textContent)).map(r=>{const c=/\\d+:\\d\\d [AP]M/.exec(r.querySelector('.mest2').textContent)[0];return [r.querySelector('.mest').title.includes(c),d.includes(c)]})})`);
+  return [t.n === 5 && t.tops === 1 && t.sizes === 1 && t.rows === 1 && t.top >= 0 && t.spare >= 0 && t.scrolls <= 0 && !t.cut.length && said.length > 0 && said.every(([a, b]) => a && b), { ...t, said: said.length, ok: said.filter(([x, y]) => x && y).length }];
 });
 def('LK7@tip', 'the value bubble of the history chart stays inside its plot, at both ends', async ({ open }) => {
   const p = await open('/usage.html', { ...SET(), width: 375, height: 800, init: histInit() + burnInit() + usageInit(PLANS()) }); await click(p, SEG('history')); await sleep(500); const at = await p.eval('(()=>{const n=document.querySelectorAll(".hs-plot")[1];n.scrollIntoView({block:"center"});const r=n.getBoundingClientRect();return [r.left,r.width,r.top+20]})()'), out = [];
@@ -3655,6 +3665,127 @@ def('LB2', 'the first visit to a long board lays out only what shows, moves noth
   const again = await p.eval(look), at = (l) => l.at.join('|');
   return [want.off === 0 && want.shut > 50 && want.at.length > 3 && first.off > 60 && first.blank === 0 && at(first) === at(want) && [after, again].every((l) => l.off === 0 && l.tall === want.tall && at(l) === at(want)),
     { want: { ...want, at: want.at.slice(0, 2) }, first: { ...first, at: first.at.length, same: at(first) === at(want), other: want.at.map((x, i) => [x, first.at[i]]).filter(([x, y]) => x !== y).slice(0, 4), counts: [want.at.length, first.at.length] }, after: { ...after, at: at(after) === at(want) }, again: { ...again, at: at(again) === at(want) } }];
+});
+
+// ---------- the faults repaired on 2026-12-31: a lock while something is on its way, answers kept, the sheets' edge, toasts, the blue
+const KEPT = 'JSON.stringify(Object.values(sessionStorage))', HOLDS = (t) => `Object.keys(sessionStorage).filter(k=>sessionStorage[k].includes(${JSON.stringify(t)}))`;
+/** `act` sends; the hub takes it, and the screen is locked before its answer is back. Then the code, and what stands in the boxes. */
+const lockedOnTheWay = async (p, hub, has, act, words) => {
+  await rule(p, { m: 'POST', has, late: true, times: 1 });
+  await act(); const on = `window.__net.log.find(x=>x.m==='POST'&&x.url.includes(${JSON.stringify(has)}))`;
+  const took = await p.waitFor(`!!${on}?.got`); await p.eval(`import('/js/lock.js').then(m=>m.lockNow())`); const locked = await p.waitFor(LOCKED);
+  const late = await p.eval(`!${on}.b`); await p.eval('window.__net.free()'); const back = await p.waitFor(`!!${on}.b`); await sleep(500);
+  const left = await p.eval(LEAKS(hub)), seen = await p.eval(`(document.documentElement.outerHTML+[...document.querySelectorAll('input,textarea')].map(n=>n.value)+${KEPT}).includes(${JSON.stringify(words)})`);
+  await unlock(p, hub.code()); await p.waitFor('document.body.classList.contains("board-ready")', 9000); await sleep(600);
+  return { ok: !!(took && locked && late && back) && !left.length && !seen, took, locked, late, left: left.slice(0, 2), seen };
+};
+def('SENT@reply', 'locked after a reply was taken by the hub: it is sent once, and after the code it is not in its box again; another half-written one is', async ({ open, hub }) => {
+  const p = await open('/', SET()); await openRow(p, 3); await typeReply(p, 'still thinking'); await openRow(p, 1); await typeReply(p, 'went out');
+  const r = await lockedOnTheWay(p, hub, '/reply', () => p.eval('document.querySelector("#reply-form").requestSubmit()'), 'went out');
+  const box = await p.eval('document.querySelector("#reply-text").value'), kept = await p.eval(KEPT + '.includes("went out")'); await openRow(p, 3); const other = await p.eval('document.querySelector("#reply-text").value');
+  return [r.ok && box === '' && !kept && other === 'still thinking' && replies(hub).filter((x) => x === '1:went out').length === 1, { r, box, kept, other, sent: replies(hub) }];
+});
+def('SENT@ask', 'locked after the operator got a question: it is not in the box again', async ({ open, hub }) => {
+  const p = await open('/', SET()); await p.eval('document.querySelector("#ask-text").focus()'); await p.type('how far is it');
+  const r = await lockedOnTheWay(p, hub, '/operator/ask', () => p.eval('document.querySelector("#ask-form").requestSubmit()'), 'how far is it');
+  const box = await p.eval('document.querySelector("#ask-text").value');
+  return [r.ok && box === '' && hub.hub.outbox.items.filter((i) => i.type === 'ask' && i.text === 'how far is it').length === 1, { r, box }];
+});
+def('SENT@queue', 'locked after an answer from the answer queue was taken: it is not in that session\'s box again', async ({ open, hub }) => {
+  const p = await open('/', SET()); await qOpen(p); await qShows(p, 32); await qSet(p, 'answer one');
+  const r = await lockedOnTheWay(p, hub, '/reply', () => click(p, Q('send')), 'answer one'); await openRow(p, 32); const box = await p.eval('document.querySelector("#reply-text").value');
+  return [r.ok && box === '' && replies(hub).join() === '32:answer one', { r, box, sent: replies(hub) }];
+});
+def('SENT@several', 'locked after one text for several sessions was taken: it is not in their box again', async ({ open, hub }) => {
+  const p = await open('/', SET()); await click(p, 'document.querySelector("#select-btn")'); await click(p, row(1)); await click(p, row(3));
+  await p.eval(`{const n=${SV('text')};n.value='for the two';n.dispatchEvent(new Event('input'))}`);
+  const r = await lockedOnTheWay(p, hub, '/api/replies', () => click(p, SV('send')), 'for the two'); const kept = await p.eval(KEPT + '.includes("for the two")');
+  return [r.ok && !kept && replies(hub).sort().join() === '1:for the two,3:for the two', { r, kept, sent: replies(hub) }];
+});
+def('SENT@move', 'locked after a message reached the other session: its old box holds only what stood there before', async ({ open, hub }) => {
+  item(hub, { text: 'on its way' }); const p = await open('/', SET()); await openRow(p, 1); await typeReply(p, 'my own'); await p.waitFor('!!' + outOf('on its way'));
+  await click(p, outOf('on its way') + '.querySelector(".pass-on")'); await p.waitFor('!!' + DLG); await click(p, DLG + '.querySelector(".later-pick button")');
+  const r = await lockedOnTheWay(p, hub, '/reply', () => click(p, dlgSend), 'on its way'); const box = await p.eval('document.querySelector("#reply-text").value'), n = replies(hub).filter((x) => x.endsWith(':on its way')).length;
+  return [r.ok && box === 'my own' && n === 1, { r, box, n, sent: replies(hub) }];
+});
+def('SENT@back', 'locked after a queued message was taken back at the hub: it is in its reply box after the code, under what stood there', async ({ open, hub }) => {
+  item(hub, { text: 'take me back' }); const p = await open('/', SET()), T = 'document.querySelector("#panel-outbox .take")'; await openRow(p, 1); await typeReply(p, 'my own'); await p.waitFor('!!' + T);
+  const r = await lockedOnTheWay(p, hub, '/cancel', () => click(p, T), 'take me back'); const box = await p.eval('document.querySelector("#reply-text").value');
+  return [r.ok && box === 'my own\n\ntake me back' && !replies(hub).some((x) => x.endsWith('take me back')), { r, box, sent: replies(hub) }];
+});
+const A1 = (key) => `${cards}.find(c=>c.dataset.key==='${key}')`, ansOf = (key) => `((c)=>c?c.querySelector('textarea').value+'|'+[...c.querySelectorAll('.ask-choice')].map(b=>b.getAttribute('aria-pressed')).join():'none')(${A1(key)})`;
+const typeAnswer = async (p, key, t) => { await p.waitFor('!!' + A1(key)); await p.eval(`${A1(key)}.querySelector('textarea').focus()`); await p.type(t); };
+def('ANS@kept', 'a half-typed answer and its pick outlive a reload and a lock, go when answered and with the sign-in; one taken back is said', async ({ open, hub }) => {
+  for (const [id, text] of [['aaaaa1', 'One?'], ['aaaaa2', 'Two?'], ['aaaaa3', 'Three?']]) addRow(hub, askRow(hub, id, { text }));
+  const p = await open('/', { ...SET(), meant: ['board: ApiError: unauthorized'] }); await typeAnswer(p, 'aaaaa1', 'but dar'); await click(p, A1('aaaaa1') + '.querySelectorAll(".ask-choice")[1]'); await typeAnswer(p, 'aaaaa2', 'half of two'); await typeAnswer(p, 'aaaaa3', 'half of three');
+  await p.goto('/'); await p.waitFor(cards + '.length===3'); const back = await p.eval(ansOf('aaaaa1')), able = await p.eval(`!${A1('aaaaa1')}.querySelector('.btn.primary').disabled`), local = await p.eval('Object.values(localStorage).join().includes("but dar")');
+  await p.eval(`import('/js/lock.js').then(m=>m.lockNow())`); await p.waitFor(LOCKED); await sleep(300); const dark = await p.eval(`!(document.documentElement.outerHTML+${KEPT}).includes('but dar')`);
+  await unlock(p, hub.code()); await p.waitFor(cards + '.length===3', 9000); const again = await p.eval(ansOf('aaaaa1'));
+  await click(p, A1('aaaaa1') + '.querySelector(".btn.primary")'); await p.waitFor(cards + '.length===2'); const holds = await p.eval(HOLDS('but dar')), gone = !holds.length && await p.eval(`${KEPT}.includes('half of two')`);
+  // taken back while the page was away: after the reload it is said all the same
+  await p.goto('/devices.html'); addRow(hub, { do: 'withdraw', id: 'aaaaa2', at: Date.now() / 1000, session: hub.uid(1) }); await p.goto('/'); const told = await toastSays(p, '/took that question back/', 9000), less = await p.eval(`!${KEPT}.includes('half of two')&&${KEPT}.includes('half of three')`);
+  await rule(p, { m: 'GET', has: '/api/sessions', status: 401, body: { error: 'unauthorized' } }); await p.waitFor('/login/.test(location.pathname)', 15000); const out = await p.eval(`!${KEPT}.includes('half of three')`);
+  const a = answered(hub);
+  return [back === 'but dar|false,true' && able && !local && dark && again === back && gone && told && less && out && a.length === 1 && a[0].choice === 2 && a[0].text === 'but dar', { back, able, local, dark, again, holds, gone, told, less, out, a }];
+});
+def('SENT@answer', 'locked after an answer to a question was saved: nothing of it comes back', async ({ open, hub }) => {
+  addRow(hub, askRow(hub, 'aaaaa1')); addRow(hub, askRow(hub, 'aaaaa2', { text: 'Two?' })); const p = await open('/', SET()); await typeAnswer(p, 'aaaaa2', 'half of two'); await typeAnswer(p, 'aaaaa1', 'the blue');
+  const r = await lockedOnTheWay(p, hub, '/answer', () => click(p, A1('aaaaa1') + '.querySelector(".btn.primary")'), 'the blue'); await p.waitFor(cards + '.length===1'); const kept = await p.eval(KEPT), two = await p.eval(ansOf('aaaaa2')), a = answered(hub);
+  return [r.ok && !kept.includes('the blue') && two.startsWith('half of two|') && a.length === 1 && a[0].text === 'the blue', { r, two, kept, a }];
+});
+def('SENT@store', 'a text that went out is out of the page\'s storage the moment its box is empty: reply, operator, answer queue, several, moved', async ({ open, hub }) => {
+  item(hub, { text: 'moved away' }); const out = {}, p = await open('/', SET());
+  // waits until it is kept, sends, and looks in the same step in which the box is empty
+  const sent = async (name, text, box, act) => { const kept = await p.waitFor(`${HOLDS(text)}.length`); await act();
+    out[name] = [kept, await p.eval(`new Promise(r=>{const t=performance.now(),i=setInterval(()=>{if(!${box}.value.includes(${JSON.stringify(text)})){clearInterval(i);r(${HOLDS(text)}.join()||'none')}else if(performance.now()-t>6000){clearInterval(i);r('still in the box')}},4)})`)]; };
+  await openRow(p, 1); await typeReply(p, 'a reply'); await sent('reply', 'a reply', 'document.querySelector("#reply-text")', () => p.eval('document.querySelector("#reply-form").requestSubmit()'));
+  await p.eval('document.querySelector("#ask-text").focus()'); await p.type('an asking'); await sent('ask', 'an asking', 'document.querySelector("#ask-text")', () => p.eval('document.querySelector("#ask-form").requestSubmit()'));
+  await p.waitFor('!!' + outOf('moved away')); await click(p, outOf('moved away') + '.querySelector(".pass-on")'); await p.waitFor('!!' + DLG); await click(p, DLG + '.querySelector(".later-pick button")');
+  await rule(p, { m: 'POST', has: '/reply', hold: true, times: 1 }); await click(p, dlgSend); await p.waitFor('window.__net.held.length>0'); await sent('moved', 'moved away', 'document.querySelector("#reply-text")', () => p.eval('window.__net.free()')); await p.waitFor('!' + DLG);
+  await p.goto('/'); await qOpen(p); await qShows(p, 32); await qSet(p, 'from the queue'); await sent('queue', 'from the queue', Q('text'), () => click(p, Q('send'))); await p.key('Escape'); await p.waitFor('!' + DLG);
+  await p.goto('/'); await click(p, 'document.querySelector("#select-btn")'); await click(p, row(1)); await click(p, row(3)); await p.eval(`{const n=${SV('text')};n.value='for both of them';n.dispatchEvent(new Event('input'))}`); await sent('several', 'for both of them', SV('text'), () => click(p, SV('send')));
+  return [Object.keys(out).length === 5 && Object.values(out).every(([kept, left]) => kept === true && left === 'none'), out];
+});
+def('SAID', 'the window says when a size switch or a setting did not take, in the suite\'s words, and nothing when it was minimized', async ({ open }) => {
+  const FS = 'Couldn’t switch to full screen', OUT = 'Couldn’t leave full screen', SIZE = 'Couldn’t change the window’s size', KEEP = 'This setting couldn’t be saved. It counts until you close the window.', out = {};
+  const p = await open('/', { ...SET(), init: DESK(), meant: ['browser storage:'] }); await p.waitFor('!!document.querySelector("#wzoom")'); await sleep(300);
+  const said = async (name, says, act) => { await p.eval(`{window.__w.says=${JSON.stringify(says)};window.__toasts=''}`); await act(); await sleep(1100); out[name] = (await p.eval('window.__toasts')).trim(); };
+  const zoom = () => click(p, 'document.querySelector("#wzoom")'), full = () => click(p, 'document.querySelector("#wfull")');
+  await said('zoom', { win_zoom: { ok: false } }, zoom); await said('zoomOff', { win_zoom: { ok: false, off: true } }, zoom); await said('zoomOk', {}, zoom);
+  await said('full', { win_fullscreen: { ok: false } }, full); await said('fullOff', { win_fullscreen: { ok: false, off: true } }, full); await said('fullOk', {}, full);
+  const fs = { ok: true, max: false, fullscreen: true, chrome: true, mini: false }; await p.eval(`window.__w.says={win_state:${JSON.stringify(fs)}};window.dispatchEvent(new Event('resize'))`); await p.waitFor('document.body.classList.contains("fs")'); await said('leave', { win_state: fs, win_fullscreen: { ok: false } }, full);
+  await p.eval(`{const s=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(this===localStorage&&(k==='hub-settings'||k==='hub-theme'))throw new DOMException('full','QuotaExceededError');return s.call(this,k,v)}}`);
+  await said('setting', {}, () => p.eval(`import('/js/util.js').then(m=>void m.saveSetting('compact',true))`)); await said('theme', {}, () => p.eval(`import('/js/util.js').then(m=>void m.setTheme('light'))`));
+  const want = { zoom: SIZE, zoomOff: '', zoomOk: '', full: FS, fullOff: '', fullOk: '', leave: OUT, setting: KEEP, theme: KEEP };
+  return [Object.keys(want).every((k) => out[k] === want[k]), out];
+});
+def('EDGE', 'a press on a sheet\'s own empty edge keeps it open, one beside it closes it', async ({ open, hub }) => {
+  addRow(hub, askRow(hub, 'aaaaa1', { pictures: picsOf(hub, 1) })); const out = {};
+  const see = async (p, name) => { await sleep(500); const b = await p.eval(`((r)=>[r.left,r.top,r.width,r.height])(${DLG}.getBoundingClientRect())`);
+    const press = async (x, y) => { const on = await p.eval(`document.elementFromPoint(${x},${y})===${DLG}`); for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await sleep(400); return (on ? 'dialog ' : 'inside ') + (await p.eval('!!' + DLG) ? 'open' : 'shut'); };
+    out[name] = [await press(b[0] + 3, b[1] + b[3] / 2), b[0] > 16 ? await press(b[0] - 12, b[1] + b[3] / 2) : 'no room']; if (await p.eval('!!' + DLG)) { await p.key('Escape'); await sleep(400); } };
+  const p = await open('/', { ...SET(), width: 1280, height: 800 }); await p.waitFor(visible('.ask-pic-b'));
+  await click(p, 'document.querySelector("#new-btn")'); await see(p, 'new'); await click(p, 'document.querySelector(".ask-pic-b")'); await see(p, 'picture'); await openAwayBox(p); await see(p, 'away'); await p.key('K', { modifiers: 10 }); await p.waitFor('!!' + DLG); await see(p, 'palette');
+  const d = await open('/devices.html', { width: 1280, height: 800 }); await click(d, 'document.querySelector("#revoke-others")'); await d.waitFor('!!' + DLG); await see(d, 'confirm');
+  return [Object.values(out).every(([a, b]) => a === 'dialog open' && (b === 'dialog shut' || b === 'no room')) && Object.keys(out).length === 5, out];
+});
+for (const [w, h, ts] of [[375, 740, 100], [375, 740, 140], [375, 560, 100], [768, 900, 100], [1280, 800, 100], [1280, 600, 140]]) def('TOAST@' + w + 'x' + h + '/' + ts, 'a notice never covers an open sheet\'s title or its buttons, and stays in the window', async ({ open, hub }) => {
+  addRow(hub, askRow(hub, 'aaaaa1', { pictures: picsOf(hub, 1) })); const bad = [], p = await open('/', { ...SET({ textSize: ts }), width: w, height: h }); if (w < 600) await phone(p, w, h); await p.waitFor(visible('.ask-pic-b'));
+  const see = async (name) => { await sleep(300); for (const t of ['Answer saved.', 'Not sent: the session is no longer running. The text is under "Replies for later", where it can be taken back or passed on.']) for (const before of [false, true]) {
+    await p.eval(`import('/js/util.js').then(m=>{document.querySelectorAll('.toast').forEach(n=>n.remove());m.toast(${JSON.stringify(t)},'ok');if(${before})window.dispatchEvent(new Event('resize'))})`); await sleep(60);
+    const r = await p.eval(`(()=>{const d=${DLG},B=(n)=>n.getBoundingClientRect(),t=B(document.querySelector('.toast')),hit=(n)=>{const r=B(n);return r.width&&r.left<t.right&&r.right>t.left&&r.top<t.bottom&&r.bottom>t.top},heads=[...d.querySelectorAll('.sheet-top h2,.sheet-top .btn,.queue-top .btn,.queue-head h2')].filter(n=>n.getClientRects().length);return {heads:heads.length,hit:heads.filter(hit).map(n=>n.id||n.textContent),in:t.left>=0&&t.right<=innerWidth&&t.top>=0&&t.bottom<=innerHeight,over:document.querySelector('#toasts').matches(':popover-open')}})()`);
+    if (!r.heads || r.hit.length || !r.in || !r.over) bad.push([name, t.length, r]); } await p.key('Escape'); await sleep(300); };
+  await click(p, 'document.querySelector("#new-btn")'); await p.waitFor('!!' + DLG); await see('new'); await qOpen(p); await see('queue'); await click(p, 'document.querySelector(".ask-pic-b")'); await p.waitFor('!!' + DLG); await see('picture');
+  await p.eval(`import('/js/util.js').then(m=>{document.querySelectorAll('.toast').forEach(n=>n.remove());m.toast('Plain')})`); const plain = await p.eval(`(()=>{const t=document.querySelector('.toast').getBoundingClientRect();return Math.round(document.documentElement.clientWidth-t.right)+'/'+(document.querySelector('#toasts').style.top||'own')})()`);
+  return [!bad.length && plain === '16/own', { bad: bad.slice(0, 4), n: bad.length, plain }];
+});
+for (const theme of ['dark', 'light']) def('BLUE@' + theme, 'white words on the blue can be read (4.5:1) in every accent, under the pointer too; lines and dots keep the lighter blue', async ({ open, hub }) => {
+  addRow(hub, askRow(hub, 'aaaaa1')); const p = await open('/', { ...SET(), theme }); await openRow(p, 1); await typeReply(p, 'x'); await p.waitFor(visible('#tabs .tab-n b')); await p.eval('document.querySelector(".skip").style.left="0"'); const out = {};
+  for (const a of ['', 'violet', 'pink', 'ocean', 'slate']) { await p.eval(a ? `document.documentElement.setAttribute('data-accent','${a}')` : 'document.documentElement.removeAttribute("data-accent")'); await sleep(350);
+    const xy = await p.eval('((r)=>[r.left+r.width/2,r.top+r.height/2])(document.querySelector("#reply-form .btn.primary").getBoundingClientRect())'); await p.s('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 300 }); await sleep(250);
+    const c = await p.eval(`(${CONTRAST})(['.skip','#reply-form .btn.primary','#tabs .tab-n b'])`); await p.s('Input.dispatchMouseEvent', { type: 'mouseMoved', x: xy[0], y: xy[1] }); await sleep(300); c.hover = (await p.eval(`(${CONTRAST})(['#reply-form .btn.primary'])`))['#reply-form .btn.primary']; out[a || 'blue'] = Object.values(c); }
+  await p.eval('document.documentElement.removeAttribute("data-accent")'); const line = await p.eval('getComputedStyle(document.documentElement).getPropertyValue("--blue").trim()');
+  return [Object.values(out).every((v) => v.length === 4 && v.every((x) => x >= 4.5)) && line === (theme === 'dark' ? '#4b76ff' : '#2f5bff'), { out, line }];
 });
 
 const only = process.argv[2] ? process.argv[2].split(',') : null;

@@ -238,6 +238,7 @@ function readSettings() {
 let SET = HAS_DOC ? readSettings() : cleanSettings({});
 const setListeners = new Set();
 export const setting = (k) => SET[k];
+const NOT_KEPT = 'This setting couldn’t be saved. It counts until you close the window.';
 export function onSettings(fn) { setListeners.add(fn); }
 function applySettings() {
   if (!HAS_DOC) return;
@@ -250,7 +251,7 @@ function applySettings() {
 function tellSettings(k) { for (const f of setListeners) { try { f(SET, k); } catch (e) { fail('settings', e); } } }
 export function saveSetting(k, v) {
   SET = cleanSettings(Object.assign({}, SET, { [k]: v }));
-  try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) { noStore(e); toast('Settings cannot be saved in this browser.', 'error'); }
+  try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) { noStore(e); toast(NOT_KEPT, 'error'); }
   applySettings();
   tellSettings(k);
   return SET;
@@ -916,8 +917,8 @@ const rowSizes = (main, far) => {
   });
   return rows.length ? { rows, key: layoutKey(main) } : null;
 };
+// (only when nothing of them shows any more)
 function parkRows(sizes) {
-  if (!sizes || sizes.rows.some((f) => f.el.getClientRects().length)) return; // (still on screen: nothing was left)
   if (sizes.key !== parkKey) for (const el of [...parked.keys()]) wake(el);
   parkKey = sizes.key;
   for (const { el, w, h } of sizes.rows) {
@@ -1049,6 +1050,14 @@ function morphScreen_(old, main, extras = []) {
   const c = screenBox(), news = piecesOf(main, c, old.kept.map((k) => k.el));
   if (!news.length && !old.list.length) return null;
   const mr = main.getBoundingClientRect();
+  // everything is measured here, before the first write: a look at the page after the layer is in lays it all out at once
+  const stays = old.kept.map(({ el: n, r }) => { const q = snapR(n.getBoundingClientRect()), z = zoomOf(n); return { n, dx: (r.left - q.left) / z, dy: (r.top - q.top) / z, on: shown(n) }; });
+  const left = old.rows && !old.rows.rows.some((f) => f.el.getClientRects().length);
+  // the parts of the new view outside its main (the board's filter row and ask bar) open out of their middle line
+  const had = new Set(old.ex.map((x) => x.cl.className));
+  for (const { n, r } of extras.filter((n) => !had.has(n.className)).map((n) => ({ n, r: box(n) }))) {
+    clipRun('screen-x', n, { left: r.left + r.width * (1 - BUD) / 2, top: r.top + r.height / 2, width: r.width * BUD, height: 0 }, { duration: T.warp, still: true, r0: 0 });
+  }
   const col = { left: Math.max(c.left, Math.min(mr.left, old.mr.left)), right: Math.min(c.right, Math.max(mr.right, old.mr.left + old.mr.width)) };
   const layer = document.createElement('div');
   layer.id = 'm-screen';
@@ -1122,7 +1131,7 @@ function morphScreen_(old, main, extras = []) {
     const g = pl.g, tiles = g.m.map((i) => news[i]), joined = closeGaps(tiles.map((p) => p.r));
     const zs = ++z, zo = ++z, OS = pl.OS || null;
     tiles.forEach((p, k) => {
-      const F = within(mapTo(joined[k], g.r, pl.F), p.r), R = p.r, lk = p.look, zf = zoomOf(p.el);
+      const F = within(mapTo(joined[k], g.r, pl.F), p.r), R = p.r, lk = p.look, zf = p.z;
       const S = samples(F, R, Math.min(lk ? lk.rad : 0, F.height / 2, F.width / 2), lk ? lk.rad : 0);
       if (lk) {
         // the panel's shape, in its own look, under the old content of its own group and over everything before it
@@ -1196,24 +1205,16 @@ function morphScreen_(old, main, extras = []) {
     }
   }
   document.body.appendChild(layer);
-  old.kept.forEach(({ el: n, r }, i) => {
-    const q = snapR(n.getBoundingClientRect()), dx = (r.left - q.left) / zoomOf(n), dy = (r.top - q.top) / zoomOf(n);
-    if (shown(n) && (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5)) run('kept' + i, n, [{ transform: `translate(${px(dx)},${px(dy)})` }, { transform: 'none' }], { duration: T.warp, still: true });
+  stays.forEach(({ n, dx, dy, on }, i) => {
+    if (on && (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5)) run('kept' + i, n, [{ transform: `translate(${px(dx)},${px(dy)})` }, { transform: 'none' }], { duration: T.warp, still: true });
   });
-  // the parts of the new view outside its main (the board's filter row and ask bar) open out of their middle line
-  const had = new Set(old.ex.map((x) => x.cl.className));
-  for (const n of extras) {
-    if (had.has(n.className)) continue;
-    const r = box(n);
-    clipRun('screen-x', n, { left: r.left + r.width * (1 - BUD) / 2, top: r.top + r.height / 2, width: r.width * BUD, height: 0 }, { duration: T.warp, still: true, r0: 0 });
-  }
   // (the page clock, not the timeline's: that one stands still while nothing is drawn)
   // started one frame back, so the first frame painted after the click already moves (EASE starts slowly: < 1 %)
   const now = performance.now() - 16;
   for (const it of s.items) if (it.a) it.a.startTime = now;
   firstFrames(s, now);
   s.dbg = { plans: plans.map((pl) => (pl.old ? 'morph' : 'open')), snapMs: +old.ms.toFixed(1), swapMs: +(m0 - old.t0 - old.ms).toFixed(1), morphMs: +(performance.now() - m0).toFixed(1), root }; // (root: the self-test counts the copied nodes after the change, not in it)
-  parkRows(old.rows);
+  if (left) parkRows(old.rows);
   SCR = s;
   s.armed = true;
   if (s.pend <= 0) { settleScreen(); return null; }
@@ -1562,7 +1563,7 @@ export const theme = () => (HAS_DOC && document.documentElement.classList.contai
 export function setTheme(next) {
   if (next !== 'light' && next !== 'dark') return;
   const was = theme();
-  try { localStorage.setItem(THEME_KEY, next); } catch (err) { noStore(err); toast('The theme cannot be saved in this browser.', 'error'); }
+  try { localStorage.setItem(THEME_KEY, next); } catch (err) { noStore(err); toast(NOT_KEPT, 'error'); }
   applyTheme(next);
   if (was === next) return;
   tellSettings('theme');
@@ -1767,6 +1768,14 @@ export function closeDialog(dlg, value) {
 export function wireDialog(dlg, shut = () => closeDialog(dlg)) {
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); shut(); });
 }
+/** A press beside a dialog, on its veil. The browser sends one on the dialog's own empty edge to the dialog as well: that one
+ *  is in the sheet and does nothing. */
+export function onBeside(dlg, fn) {
+  dlg.addEventListener('mousedown', (e) => {
+    const r = dlg.getBoundingClientRect();
+    if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) fn();
+  });
+}
 /** A dialog with something typed in it asks before it is lost (00-core.js close with `typed`). True: it may close. */
 let asking = false;
 export async function mayLose(dirty) {
@@ -1793,7 +1802,7 @@ export function confirmBox({ title, text, ok = 'OK', cancel: no = 'Cancel', dang
     nope.addEventListener('click', () => finish(false));
     shut.addEventListener('click', () => finish(false));
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(false); });
-    dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) finish(false); });
+    onBeside(dlg, () => finish(false));
     showDialog(dlg);
     yes.focus();
   });
@@ -1887,7 +1896,7 @@ async function initChrome() {
 function buildChrome(memo) {
   if (chromeOn) return;
   chromeOn = true;
-  const api = { win_drag: (k) => bridge('win_drag', k), win_zoom: () => bridge('win_zoom'), win_close: () => bridge('win_close'), win_min: () => bridge('win_min') };
+  const api = { win_drag: (k) => bridge('win_drag', k), win_zoom: zoom, win_close: () => bridge('win_close'), win_min: () => bridge('win_min') };
   const b = (id, cls, title, icon) => { const x = el('button', { id, class: cls, type: 'button', title, 'aria-label': title, tabindex: '-1' }); x.appendChild(icon); return x; };
   const wmin = b('wmin', 'm', 'Minimize', svg('0 0 8 8', [['M1.3 4h5.4']]));
   const wzoom = b('wzoom', 'z', 'Maximize', svg('0 0 8 8', [['M2 2h3.2L2 5.2zM6 6H2.8L6 2.8z', 'f']]));
@@ -1924,7 +1933,7 @@ function buildChrome(memo) {
   bar.addEventListener('dblclick', (e) => { if (free(e.target)) api.win_zoom(); });
   wclose.addEventListener('click', () => api.win_close());
   wmin.addEventListener('click', () => api.win_min());
-  wzoom.addEventListener('click', (e) => { if (e.altKey || document.body.classList.contains('fs')) toggleFs(); else api.win_zoom().then(() => setTimeout(refreshFs, 300)); });
+  wzoom.addEventListener('click', (e) => { if (e.altKey || document.body.classList.contains('fs')) toggleFs(); else api.win_zoom(); });
   wfull.addEventListener('click', () => toggleFs());
   for (const g of grips) g.addEventListener('mousedown', (e) => { if (e.button === 0) { e.preventDefault(); api.win_drag(g.dataset.rz); } });
   const act = () => document.body.classList.toggle('inactive', !document.hasFocus());
@@ -1943,6 +1952,13 @@ function buildChrome(memo) {
     else { rsAt = performance.now(); fsFrame(); clearTimeout(rsT); rsT = setTimeout(refreshFs, 250); }
   });
   if (!memo) refreshFs();
+}
+// what the window answered to a size switch. off: it was minimized or closing, so there was nothing to switch
+function turned(r, text) { if (!r || (r.ok === false && !r.off)) toast(text, 'error'); }
+async function zoom() {
+  if (!window.pywebview) return; // (drawn from the memo: the bridge is not there yet)
+  turned(await bridge('win_zoom'), 'Couldn’t change the window’s size');
+  setTimeout(refreshFs, 300);
 }
 let fsPend = 0, fsWant = null, fsBusy = 0, fsDone = null, rsAt = 0, rsT = 0;
 function fsTitle(on) { const b = document.getElementById('wfull'); if (b) { b.title = on ? 'Exit full screen (F11)' : 'Full screen (F11)'; b.setAttribute('aria-label', b.title); } }
@@ -1973,12 +1989,14 @@ function fsFrame() {
   }));
 }
 async function toggleFs() {
-  const api = window.pywebview && window.pywebview.api;
-  if (!api || typeof api.win_fullscreen !== 'function') return;
-  fsWant = !document.body.classList.contains('fs');
+  if (!window.pywebview) return;
+  const was = document.body.classList.contains('fs');
+  fsWant = !was;
   fsPend = performance.now();
   const doneP = new Promise((r) => { fsDone = r; });
-  try { await api.win_fullscreen(); } catch (e) { fsPend = 0; console.error('window: win_fullscreen:', e); toast('Full screen did not work.', 'error'); return; }
+  const r = await bridge('win_fullscreen');
+  turned(r, was ? 'Couldn’t leave full screen' : 'Couldn’t switch to full screen');
+  if (!r || r.ok === false) { fsPend = 0; refreshFs(); return; }
   await Promise.race([doneP, new Promise((r) => setTimeout(r, 800))]);
   fsPend = 0;
   refreshFs();
@@ -2001,7 +2019,7 @@ export const pageScroller = () => (HAS_DOC ? document.getElementById('scroller')
 
 // ---------- toasts (00-core.js toast, 00-core.css .oatoast, 95-motion.js toastSeen) ----------
 // A column at the top right, 16 px from the edge and 12 px under the bar (css #toasts). They let every press through, so
-// they never block what is under them. Each opens out of a thin bar at its right end and squeezes back into it by itself:
+// they never block what is under them (placeToasts: with a dialog open). Each opens out of a thin bar at its right end and squeezes back into it by itself:
 // after 3.4 s, an error after 6.5 s. The same words are never there twice. kind: '', 'ok', 'warn' or 'error'.
 let TID = 0;
 function toastBox() {
@@ -2016,7 +2034,25 @@ function raiseToasts(fresh = false) {
   if (!b || !b.showPopover || !(fresh || b.children.length)) return;
   if (b.matches(':popover-open')) b.hidePopover();
   if (document.querySelector('dialog[open]:not(.mini),.m-veil')) b.showPopover();
+  placeToasts();
 }
+// Never over an open dialog's title and its buttons: beside the dialog where there is room for one, else below it, else
+// above it; a dialog that fills the window gets them over its text, right under the title.
+function placeToasts() {
+  const b = document.getElementById('toasts'), d = [...document.querySelectorAll('dialog[open]:not(.mini)')].at(-1);
+  if (!b) return;
+  b.style.removeProperty('top');
+  b.style.removeProperty('--toast-w');
+  if (!d || !b.children.length) return;
+  const r = d.getBoundingClientRect(), beside = innerWidth - r.right - 32;
+  if (beside >= 220) return void b.style.setProperty('--toast-w', beside + 'px');
+  const q = b.getBoundingClientRect();
+  if (r.bottom + 12 + q.height + 8 <= innerHeight) { b.style.top = r.bottom + 12 + 'px'; return; }
+  if (q.bottom + 8 <= r.top) return;
+  const head = d.querySelector('.sheet-top,.queue-head,h2,input');
+  b.style.top = Math.max(r.top, head ? head.getBoundingClientRect().bottom : 0) + 8 + 'px';
+}
+if (HAS_DOC) window.addEventListener('resize', placeToasts);
 const toastBar = (r) => ({ left: r.left + r.width - 6, top: r.top + r.height * 0.3, width: 6, height: r.height * 0.4 });
 function toastGo(t) {
   if (!t.isConnected || t.classList.contains('m-closing')) return;
@@ -2032,6 +2068,7 @@ export function toast(text, kind = '') {
   raiseToasts(true);
   const id = ++TID, t = el('div', { class: 'toast' + (kind ? ' ' + kind : ''), 'data-t': String(id), role: kind === 'error' ? 'alert' : null, text: said });
   b.appendChild(t);
+  placeToasts();
   const r = box(t);
   if (mode() === 'full' && r.width) clipRun('toast-' + id, t, toastBar(r), { r0: 3, pad: 30, duration: T.warp, still: true });
   else run('toast-' + id, t, [{ opacity: 0 }, { opacity: 1 }], { duration: T.fade });
@@ -2188,7 +2225,7 @@ export function openPalette() {
   list.addEventListener('mousemove', (e) => { const it = e.target.closest('.pal-i'); if (it && +it.dataset.i !== act) { act = +it.dataset.i; paint(); } });
   list.addEventListener('click', (e) => { const it = e.target.closest('.pal-i'); if (it) choose(+it.dataset.i); });
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(); });
-  dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) finish(); });
+  onBeside(dlg, finish);
   // closed from outside (Back, a tab change: showView): finish here too
   dlg.addEventListener('close', finish);
   document.body.appendChild(dlg);
@@ -2320,10 +2357,10 @@ export function openSettings() {
   setY = sc ? sc.scrollTop : 0;
   ddClose(false);
   const snap = snapScreen(vm);
+  const tint = gearTint(p.gear, true); // (it reads the gear's colours: after the panel shows, that would lay out the page once more)
   for (const b of p.panel.querySelectorAll('.sw')) b._sync(); // still hidden: they stand as they are set from the first frame, with no slide
   p.panel.hidden = false;
   document.body.classList.add('set-view');
-  const tint = gearTint(p.gear, true);
   p.gear.setAttribute('aria-expanded', 'true');
   if (syncHdr) hdrPage = syncHdr(hdrSet);
   if (sc) sc.scrollTop = 0;

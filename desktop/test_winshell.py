@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -133,6 +134,44 @@ class Arguments(unittest.TestCase):
         self.assertFalse(ok("win_stop", []))
 
 
+def class_of(hwnd: int) -> str:
+    buf = ctypes.create_unicode_buffer(256)
+    ctypes.windll.user32.GetClassNameW(ctypes.c_void_p(hwnd), buf, 256)
+    return buf.value
+
+
+class Names(unittest.TestCase):
+    def start(self, log) -> ws.Shell:
+        sh = ws.Shell(0, "", lambda *a: None, lambda: False, ws.FakeCalls(), log, "Test")
+        self.assertTrue(sh.ready.wait(5))
+        return sh
+
+    def test_no_shell_gets_the_class_name_of_an_earlier_one(self):
+        seen = []
+        with mock.patch.object(ws, "id", lambda _: 7, create=True):  # id() may give a number again once its object is gone
+            for _ in range(20):
+                sh = self.start(self.fail)
+                seen.append(class_of(sh.host))
+                sh.close(wait=10)
+        self.assertEqual(len(set(seen)), 20, seen)
+
+    def test_a_class_that_stays_is_logged_and_the_next_one_works(self):
+        said, u = [], ws._api().u
+        sh = self.start(lambda *a: said.append(a))
+        name, inst = class_of(sh.host), ws._api().k.GetModuleHandleW(None)
+        other = u.CreateWindowExW(0x80, name, "Test", 0x80000000, 0, 0, 0, 0, None, None, inst, None)  # a second window keeps the class
+        self.assertTrue(other)
+        sh.close(wait=10)
+        try:
+            self.assertEqual(len(said), 1, said)
+            self.assertIn(name, said[0][0])
+            self.assertIn("1412", said[0][0])
+            self.start(self.fail).close(wait=10)
+        finally:
+            self.assertTrue(u.DestroyWindow(other))
+            self.assertTrue(u.UnregisterClassW(name, inst))
+
+
 class Close(unittest.TestCase):
     def test_close_returns_when_the_thread_has_ended_and_the_icon_is_gone(self):
         for i in range(20):  # its window is never shown and the taskbar calls are the stand-in's
@@ -142,10 +181,11 @@ class Close(unittest.TestCase):
             self.assertTrue(fake.icon_there)
             host = sh.host
             self.assertTrue(ctypes.windll.user32.IsWindow(ctypes.c_void_p(host)))
+            name = class_of(host)
             sh.close(wait=10)
             self.assertEqual(sh.host, 0)
             self.assertFalse(ctypes.windll.user32.IsWindow(ctypes.c_void_p(host)))
-            there = ws._api().u.GetClassInfoW(ctypes.c_void_p(ws._api().k.GetModuleHandleW(None)), f"ControlHubShell{id(sh):x}", ctypes.create_string_buffer(256))
+            there = ws._api().u.GetClassInfoW(ctypes.c_void_p(ws._api().k.GetModuleHandleW(None)), name, ctypes.create_string_buffer(256))
             self.assertFalse(there, "the window's class is still registered")
             self.assertFalse(sh.thread.is_alive(), i)
             self.assertFalse(fake.icon_there)

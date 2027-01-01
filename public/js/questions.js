@@ -1,9 +1,11 @@
 import { request, friendly } from './api.js';
+import { changeAside } from './lock.js';
+import { keepDrafts } from './drafts.js';
 import { rights } from './role.js';
 import { nameOf } from './marks.js';
 import { when } from './read-bits.js';
 import { el, icon, reconcile, morphList, toast, setting, setText, setHidden, setAttr, setProp, currentView, onView, afterScreen, screenRest,
-  showDialog, closeDialog, wireDialog, foldText, foldOpen, foldClose, clearClosing, tabsLens } from './util.js';
+  showDialog, closeDialog, wireDialog, onBeside, foldText, foldOpen, foldClose, clearClosing, tabsLens } from './util.js';
 import { fault, works } from './fault.js';
 import { tellSheet } from './pass-on.js';
 
@@ -92,7 +94,7 @@ function initViewer() {
   $('ask-view-next').addEventListener('click', () => turnTo(V.n + 1));
   $('ask-view-size').addEventListener('click', () => setSize(!dlg.classList.contains('actual')));
   $('ask-view-stage').addEventListener('click', (e) => { if (e.target.tagName === 'IMG') setSize(!dlg.classList.contains('actual')); });
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDialog(dlg); });
+  onBeside(dlg, () => closeDialog(dlg));
   dlg.addEventListener('close', () => { $('ask-view-stage').replaceChildren(); V.q = null; });
   dlg.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey || !['ArrowLeft', 'ArrowRight'].includes(e.key) || dlg.classList.contains('actual')) return;
@@ -111,15 +113,19 @@ function sessionLink(q) {
 }
 function nameLink(a, q) { if (a) { const s = known(q); setText(a, s ? nameOf(s) : 'Open the session'); } }
 
+// what is typed or picked and not sent yet, by question: { text, picked }. Kept with the other half-written texts (drafts.js)
+const typed = () => Q.S.answers;
+function forgetAnswer(id) { if (typed().delete(id)) keepDrafts(true); }
 function answerParts(card, q) {
-  let picked = 0;
+  const was = typed().get(q.id) || { text: '', picked: 0 };
+  let picked = q.choices[was.picked - 1] ? was.picked : 0;
   const some = q.choices.some(Boolean); // a blank choice is not shown; the others keep their numbers
   const text = el('textarea', { rows: '1', maxlength: String(LONGEST), placeholder: some ? 'Add something, or answer in your own words' : 'Your answer', 'aria-label': 'Your answer in your own words' });
   const send = el('button', { class: 'btn primary', type: 'button', text: 'Send answer', disabled: true });
   const btns = q.choices.flatMap((c, i) => {
     if (!c) return [];
     const b = el('button', { class: 'ask-choice', type: 'button', 'aria-pressed': 'false' }, el('span', { class: 'ask-tick', 'aria-hidden': 'true' }), el('span', { text: c }));
-    b.addEventListener('click', () => { picked = picked === i + 1 ? 0 : i + 1; sync(); });
+    b.addEventListener('click', () => { picked = picked === i + 1 ? 0 : i + 1; changed(); });
     b._n = i + 1;
     return [b];
   });
@@ -128,9 +134,15 @@ function answerParts(card, q) {
     send.disabled = Q.sending.has(q.id) || !(picked || text.value.trim());
     for (const b of [...btns, text]) b.disabled = Q.sending.has(q.id);
   };
-  card._typed = () => picked > 0 || !!text.value.trim();
+  const changed = () => {
+    if (picked || text.value.trim()) typed().set(q.id, { text: text.value, picked }); else typed().delete(q.id);
+    keepDrafts();
+    sync();
+  };
   card._sync = sync;
-  text.addEventListener('input', sync);
+  text.value = was.text;
+  text.addEventListener('input', changed);
+  sync();
   const go = () => { if (!send.disabled) sendAnswer(card, q, { choice: picked || null, text: text.value.trim() }); };
   text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } });
   send.addEventListener('click', go);
@@ -164,6 +176,7 @@ function makeDone(q) {
 
 // the answered card goes; the keyboard moves on to the next question, else to the page's title
 function dropCard(card, q, answer) {
+  forgetAnswer(q.id);
   const had = card.contains(document.activeElement) || document.activeElement === document.body;
   const next = card.nextElementSibling || card.previousElementSibling;
   Q.list = Q.list.filter((x) => x.id !== q.id);
@@ -177,7 +190,7 @@ async function sendAnswer(card, q, body) {
   Q.sending.add(q.id);
   card._sync();
   try {
-    const { logged } = await request('POST', '/api/questions/' + encodeURIComponent(q.id) + '/answer', body);
+    const { logged } = await request('POST', '/api/questions/' + encodeURIComponent(q.id) + '/answer', body, { landed: () => changeAside((d) => { delete d.answers[q.id]; }) });
     Q.seq++;
     Q.sending.delete(q.id);
     if (logged) toast('Answer saved. The session reads it when it looks.', 'ok');
@@ -228,11 +241,11 @@ function foldDone() {
 function setRole() { $('asks-list').replaceChildren(); $('asks-done').replaceChildren(); render(); }
 
 // something typed or picked in a question that goes although nothing was sent from here: that is said
-function sayLost(list) {
+function sayLost(list, more) {
   const now = new Map(list.map((q) => [q.id, q.state]));
-  for (const c of $('asks-list').children) {
-    const id = c.dataset.key;
-    if (now.get(id) === 'open' || Q.sending.has(id) || !c._typed || !c._typed()) continue;
+  for (const id of [...typed().keys()]) {
+    if (now.get(id) === 'open' || Q.sending.has(id) || (more && !now.has(id))) continue; // (more: some open ones are not in the list)
+    forgetAnswer(id);
     toast(now.get(id) === 'answered' ? 'That question was already answered.' : 'The session took that question back.', 'warn');
   }
 }
@@ -249,7 +262,7 @@ async function poll(now) {
     const d = await request('GET', '/api/questions').finally(() => (onBoard() ? screenRest() : null));
     if (seq !== Q.seq) throw STALE;
     const list = Array.isArray(d.questions) ? d.questions : [];
-    if (!d.trouble) { sayLost(list); Q.list = list; Q.more = d.more || 0; }
+    if (!d.trouble) { if (d.on !== false) sayLost(list, d.more); Q.list = list; Q.more = d.more || 0; }
     Q.trouble = d.trouble || null;
     works('questions');
     render();

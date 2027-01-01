@@ -2,9 +2,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 
 const protectedDirs = new Set();
+const ICACLS = { windowsHide: true, timeout: 15000 };
+const icaclsArgs = (dir, user) => [dir, '/inheritance:r', '/grant:r', `${user}:(OI)(CI)F`];
+const ICACLS_FAILED = 'warning: icacls failed; data folder permissions not restricted';
+
+/** ensureDataDir for a start: icacls runs beside the caller's other work. Wait for this before any file in `dir` is read
+ *  or written; ensureDataDir then finds the folder done. Never rejects for icacls: that is a warning, as there. */
+export async function ensureDataDirBeside(dir, { warn = (m) => console.warn(m), run = execFile } = {}) {
+  const user = process.env.USERNAME;
+  if (process.platform !== 'win32' || !user || protectedDirs.has(dir)) return ensureDataDir(dir, { warn });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  await new Promise((done) => {
+    const over = (err) => { if (err) warn(ICACLS_FAILED); done(); };
+    try { run('icacls', icaclsArgs(dir, user), ICACLS, over); } catch (err) { over(err); } // Windows can refuse to start a program at once
+  });
+  protectedDirs.add(dir);
+}
 
 /** Create the data dir and restrict it to the current Windows user (best effort). */
 export function ensureDataDir(dir, { warn = (m) => console.warn(m) } = {}) {
@@ -18,13 +34,9 @@ export function ensureDataDir(dir, { warn = (m) => console.warn(m) } = {}) {
   const user = process.env.USERNAME;
   if (!user) { warn('warning: USERNAME not set; data folder permissions not restricted'); return; }
   try {
-    execFileSync('icacls', [dir, '/inheritance:r', '/grant:r', `${user}:(OI)(CI)F`], {
-      stdio: 'ignore',
-      windowsHide: true,
-      timeout: 15000,
-    });
+    execFileSync('icacls', icaclsArgs(dir, user), { ...ICACLS, stdio: 'ignore' });
   } catch {
-    warn('warning: icacls failed; data folder permissions not restricted');
+    warn(ICACLS_FAILED);
   }
 }
 

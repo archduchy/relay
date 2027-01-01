@@ -974,6 +974,20 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
     return [200, { message }];
   });
 
+  // The list of ended sessions is made once soon after the start, for the longest period: a first look then reads only the
+  // histories that changed since (src/sessions/ended.js keeps the others).
+  let endedTimer = null;
+  function endedSoon() {
+    if (!config.endedFirstMs || typeof sessions.listEnded !== 'function') return;
+    endedTimer = setTimeout(async () => {
+      try {
+        await scan();
+        if (!shuttingDown) await sessions.listEnded({ since: now() - ENDED_MAX_HOURS * 3600000, accounts: tokens.accounts() });
+      } catch (err) { warn(`warning: the ended sessions were not read ahead (${err.code || err.message})`); }
+    }, config.endedFirstMs);
+    endedTimer.unref();
+  }
+
   // Ended sessions: one listing at a time, kept 60 s, shared by everyone who asks for the same period.
   const ended = new Map(); // hours -> { at, promise }
   let listing = Promise.resolve();
@@ -1570,6 +1584,7 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
   server.on('listening', () => {
     audit.append('start', { detail: { port: server.address().port } });
     tokens.start();
+    endedSoon();
     questions.announce();
   });
   server.on('close', () => {
@@ -1577,6 +1592,8 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
     search.stop();
     sessions.stopReading?.();
 
+    clearTimeout(endedTimer);
+    questions.leave();
     waiting.stop();
     outbox.close();
     prompts.close();
@@ -1589,6 +1606,8 @@ export function createServer({ sessions, config, warn = (m) => console.warn(m), 
     shuttingDown = true;
     sessions.stopReading?.();
 
+    clearTimeout(endedTimer);
+    questions.leave();
     waiting.stop();
     outbox.close();
     prompts.close();

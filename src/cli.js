@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { loadConfig, dataPath } from './config.js';
-import { ensureDataDir, loadOrCreateKey, readExistingKey, writeNewKey, atomicWrite } from './auth/secretstore.js';
+import { ensureDataDir, ensureDataDirBeside, loadOrCreateKey, readExistingKey, writeNewKey, atomicWrite } from './auth/secretstore.js';
 import { totpAt, secondsLeft } from './auth/totp.js';
 import { DeviceStore, DEVICE_ID_RE } from './auth/devices.js';
 import { AuditLog } from './auth/audit.js';
@@ -136,9 +136,12 @@ async function cmdStart() {
       }
     } catch { /* stale pid file */ }
   }
+  const folderReady = ensureDataDirBeside(config.dataDir); // takes seconds on a full PC: the rest of the start goes on beside it
+  folderReady.catch(() => {}); // a folder that cannot be made is reported by the await below
   let provider;
   try {
     const mod = await import('./sessions/index.js');
+    mod.listClaudeProcesses?.(); // the first look at the running sessions begins now, not with the first page
     if (typeof mod.scanSessions !== 'function' || typeof mod.readMessages !== 'function') throw new Error('incomplete');
     provider = { scanSessions: mod.scanSessions, readMessages: mod.readMessages, findDelivered: mod.findDelivered, historySize: mod.historySize, readDetail: mod.readDetail, readEdits: mod.readEdits, readMessagePage: mod.readMessagePage, readMessage: mod.readMessage, operatorSession: mod.operatorSession, readHistories: mod.readHistories, liveFiles: mod.liveFiles, listEnded: mod.listEnded, liveIds: mod.liveIds, readStory: mod.readStory, readFamily: mod.readFamily, readSessionDoc: mod.readSessionDoc, stopReading: mod.stopReading, readProcessTable: mod.readProcessTable, knownTitle: mod.knownTitle, listHistories: mod.listHistories, findHistory: mod.findHistory, lookAtSession: mod.lookAtSession, editedFiles: mod.editedFiles };
   } catch (err) {
@@ -146,6 +149,7 @@ async function cmdStart() {
     provider = { scanSessions: async () => ({ generatedAt: Date.now(), sessions: [] }), readMessages: async () => [] };
   }
   const { createServer } = await import('./http/server.js');
+  await folderReady;
   const server = createServer({ sessions: provider, config });
   server.on('error', (err) => {
     console.error(`could not start the hub: ${err.code || err.message}`);

@@ -1,6 +1,9 @@
 import { execFile, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { warnOnce } from '../warn.js';
+import { warnOnce, warnUnlessMissing } from '../warn.js';
 
 // One PowerShell call, no window. The command line never leaves PowerShell:
 // only the four named arguments are extracted there and printed as JSON. A query that fails prints nothing and exits 1:
@@ -36,6 +39,54 @@ while ($null -ne [Console]::In.ReadLine()) {
   }
   $list
 }`;
+
+/**
+ * The first look after a start. The query above takes Windows 3 to 20 s; this asks only which claude.exe run, since when,
+ * from where and started by whom (about a second). .NET has the question for the parent built in, but not public: where it
+ * is missing, the parent is 0. Which session each one is comes from Claude's own small file about it (`joinSessionFiles`).
+ * The model and the permission mode follow with the first whole list.
+ */
+export const QUICK_SCRIPT = `
+$ErrorActionPreference = 'SilentlyContinue'
+$dll = [Diagnostics.Process].Assembly
+$ask = $dll.GetType('Microsoft.Win32.NativeMethods').GetMethod('NtQueryInformationProcess')
+$basic = $dll.GetType('Microsoft.Win32.NativeMethods+NtProcessBasicInfo')
+$up = $basic.GetField('InheritedFromUniqueProcessId')
+$r = @(Get-Process claude | Where-Object { $_.Path -and $_.StartTime } | ForEach-Object {
+  $ppid = 0; $i = [Activator]::CreateInstance($basic, $true)
+  if ($ask.Invoke($null, @($_.SafeHandle, 0, $i, [Runtime.InteropServices.Marshal]::SizeOf($i), $null)) -eq 0) { $ppid = [int]$up.GetValue($i) }
+  [pscustomobject]@{ pid = [int]$_.Id; ppid = $ppid; exe = $_.Path; file = [string]$_.StartTime.ToFileTimeUtc(); started = [DateTimeOffset]::new($_.StartTime).ToUnixTimeMilliseconds() }
+})
+ConvertTo-Json -InputObject $r -Compress
+`;
+
+const SESSION_FILE_BYTES = 64 * 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The rows of QUICK_SCRIPT whose process has a file `<pid>.json` in `dir`, as normalizeProcs gives them. A file left by an
+ *  earlier process with the same number has another start time and does not count. Only its id and its time are used.
+ *  parentPid: the nearest session above it, 0 for none. */
+export async function joinSessionFiles(rows, dir = path.join(os.homedir(), '.claude', 'sessions')) {
+  const all = Array.isArray(rows) ? rows : [];
+  const joined = (await Promise.all(all.map(async (r) => {
+    if (!Number.isInteger(r?.pid)) return null;
+    try {
+      const file = path.join(dir, `${r.pid}.json`);
+      if ((await fs.stat(file)).size > SESSION_FILE_BYTES) return null;
+      const said = JSON.parse(await fs.readFile(file, 'utf8'));
+      return String(said?.procStart) === r.file && UUID.test(said.sessionId) ? { ...r, sid: said.sessionId } : null;
+    } catch (err) {
+      warnUnlessMissing('the file of a running session was not read', err);
+      return null;
+    }
+  }))).filter(Boolean);
+  const up = new Map(all.map((r) => [r?.pid, r?.ppid])), sessions = new Set(joined.map((r) => r.pid));
+  return normalizeProcs(joined.map((r) => {
+    let ppid = r.ppid;
+    for (let n = 0; n < 32 && ppid && !sessions.has(ppid); n++) ppid = up.get(ppid);
+    return { ...r, ppid: sessions.has(ppid) ? ppid : 0 };
+  }));
+}
 
 // G38/G39: every process with what it has used, for one look. CPU is the difference of the processes' own CPU time
 // between two samples. The command line never leaves PowerShell here either: only the file name of the script it runs.
@@ -157,7 +208,7 @@ export function normalizeProcs(rows) {
 // thread that would hold up every page. So a small worker starts it; one worker lives as long as the hub and never keeps it alive.
 const WORKER_TAG = 'hub-process-lister';
 let worker = null;
-const waiting = new Map(); // 'list' | 'table' -> { resolve, reject, timer } of the one read of that kind in flight
+const waiting = new Map(); // 'list' | 'table' | 'quick' -> { resolve, reject, timer } of the one read of that kind in flight
 
 function settle(kind, how, value) {
   const w = waiting.get(kind);
@@ -192,7 +243,7 @@ function askWorker(kind = 'list') {
 if (!isMainThread && workerData === WORKER_TAG) {
   const listShell = createListShell();
   parentPort.on('message', (kind) => {
-    (kind === 'table' ? readTable() : runPowerShell(listShell, LIST_LOOP)).then(
+    (kind === 'table' ? readTable() : kind === 'quick' ? runPowerShell(execFile, QUICK_SCRIPT, (rows) => rows) : runPowerShell(listShell, LIST_LOOP)).then(
       (value) => parentPort.postMessage({ kind, ok: true, value }),
       () => parentPort.postMessage({ kind, ok: false }),
     );
@@ -246,7 +297,7 @@ export function createListShell(start = spawn, idleMs = SHELL_IDLE_MS) {
 export const readProcessTable = () => askWorker('table');
 
 // Rejects when the list could not be read, so the lister keeps the last good one (an empty list means "nothing runs").
-export function runPowerShell(run = execFile, script = PS_SCRIPT) {
+export function runPowerShell(run = execFile, script = PS_SCRIPT, shape = normalizeProcs) {
   return new Promise((resolve, reject) => {
     const encoded = Buffer.from(script, 'utf16le').toString('base64');
     try {
@@ -258,7 +309,7 @@ export function runPowerShell(run = execFile, script = PS_SCRIPT) {
           // Never log err: it can echo the command line.
           if (err || !stdout) return reject(new Error('process list failed'));
           try {
-            resolve(normalizeProcs(JSON.parse(String(stdout).trim())));
+            resolve(shape(JSON.parse(String(stdout).trim())));
           } catch {
             reject(new Error('process list unreadable'));
           }
@@ -278,15 +329,24 @@ export function runPowerShell(run = execFile, script = PS_SCRIPT) {
  * the last good list; before the first good one it answers [] and tries again
  * in the background, so no page waits for every retry. After a quiet spell
  * (nobody asked for OLD_MS) the next call waits for a new list, at most WAIT_MS.
+ * `quick`, when given, is asked beside the very first read: what it finds is shown until that read has come.
  * list.trouble(): null, or { since } while reads fail (since: the last good one, 0 for never).
  */
-export function createProcessLister(fetchProcs, ttlMs = TTL_MS, clock = Date.now) {
+export function createProcessLister(fetchProcs, ttlMs = TTL_MS, clock = Date.now, quick = null) {
   let value = null;
   let at = 0;
   let goodAt = 0;
   let failing = false;
   let tried = false;
   let inflight = null;
+  let early = null; // the quick look, asked once
+  const firstLook = () => {
+    early ??= (async () => quick())().then(
+      (v) => { if (!tried && Array.isArray(v) && v.length) value = v; },
+      (err) => warnOnce('the quick first list of sessions was not read', err),
+    );
+    return early;
+  };
   const refresh = () => {
     if (inflight) return inflight;
     inflight = Promise.resolve()
@@ -297,7 +357,13 @@ export function createProcessLister(fetchProcs, ttlMs = TTL_MS, clock = Date.now
     return inflight;
   };
   async function list() {
-    if (!tried) { await refresh(); return value || []; }
+    if (!tried) {
+      const look = quick && firstLook();
+      const read = refresh();
+      if (look) await Promise.race([read, look.then(() => (value ? null : read))]);
+      else await read;
+      return value || [];
+    }
     const age = clock() - at;
     if (age >= ttlMs) {
       const read = refresh();
@@ -313,4 +379,4 @@ export function createProcessLister(fetchProcs, ttlMs = TTL_MS, clock = Date.now
   return list;
 }
 
-export const listClaudeProcesses = createProcessLister(() => askWorker());
+export const listClaudeProcesses = createProcessLister(() => askWorker(), TTL_MS, Date.now, () => askWorker('quick').then((rows) => joinSessionFiles(rows)));

@@ -17,8 +17,8 @@ import {
   mergeFiles, filesList, fileEdits, clashes, doubles, AGENT_EDIT_CHARS,
 } from './work.js';
 import { toolsReducer, toolUses } from './tools.js';
-import { endedSessions, mainHistories } from './ended.js';
-import { lookAtHistory, historyOf, editsOn } from './project.js';
+import { endedSessions, mainHistories, lookAtHistory, stopListing } from './ended.js';
+import { historyOf, editsOn } from './project.js';
 import { createStories } from './story.js';
 import { createFamilyReader, joinMessages } from './family.js';
 import { readDoc } from './docs.js';
@@ -530,6 +530,7 @@ export async function readSessionDoc(sessionId, name, { claudeDir } = {}) {
 /** The hub is stopping: what is being read is dropped. */
 export function stopReading() {
   stops++;
+  stopListing();
   follower.follow([]);
   agents.follow([]);
   stories?.stop();

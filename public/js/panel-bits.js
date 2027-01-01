@@ -1,6 +1,7 @@
 // Parts of the board's detail panel (docs/features-build.md batch 1): the steps (G1), the near-full line with "Ask it to
 // hand off" (F16), the quick replies (F4), the "New since you looked" line (G6) and taking a queued message back (G23).
 import { request, friendly } from './api.js';
+import { changeAside } from './lock.js';
 import { el, trouble, reconcile, setText, setHidden, setAttr, setProp, foldOpen, foldClose, clearClosing, fmtK, toMs, toast, setting, edgeFade } from './util.js';
 import { hasPlan, planCount } from './row-bits.js';
 import { readDetail } from './panel-work.js';
@@ -130,7 +131,11 @@ async function takeBack(it, b) {
   if (b.disabled || !B.S.canSend) return;
   b.disabled = true;
   try {
-    const d = await request('POST', '/api/outbox/' + encodeURIComponent(it.id) + '/cancel');
+    const d = await request('POST', '/api/outbox/' + encodeURIComponent(it.id) + '/cancel', null, { landed: (x) => {
+      const text = String((x && x.text) || it.text || '');
+      if (it.type === 'reply' && it.targetId) takenAside(it.targetId, text);
+      else if (it.type === 'ask') changeAside((a) => { a.ask = a.ask.trim() ? a.ask.replace(/\s+$/, '') + '\n\n' + text : text; });
+    } });
     taken.add(it.id);
     putBack(it, String((d && d.text) || it.text || ''));
   } catch (e) {
@@ -141,10 +146,10 @@ async function takeBack(it, b) {
   if (it.type === 'ask' && B.S.chatOpen) B.loadChat(); // the hub took its line out of the chat too
 }
 const draftOf = (id) => (B.S.openId === id ? $('reply-text').value : B.S.drafts.get(id) || '');
-function setDraft(id, text) {
+function setDraft(id, text, sent = false) {
   if (text) B.S.drafts.set(id, text); else B.S.drafts.delete(id);
   if (B.S.openId === id) { $('reply-text').value = text; B.updateCount(); }
-  B.keepDrafts();
+  B.keepDrafts(sent);
 }
 /** A text taken back that is on its way to another session (pass-on.js) stands in its old reply box meanwhile, under
  *  what is being written there. Returns the way to take it out again. */
@@ -152,8 +157,12 @@ export function putAside(id, text) {
   const was = draftOf(id), now = was.trim() ? was.replace(/\s+$/, '') + '\n\n' + text : text;
   setDraft(id, now);
   const there = draftOf(id); // (a text box writes line ends its own way)
-  return () => { if (draftOf(id) === there) setDraft(id, was); };
+  // .landed: the same while the screen is locked (lock.js)
+  return Object.assign(() => { if (draftOf(id) === there) setDraft(id, was, true); },
+    { landed: () => changeAside((d) => { if (![now, there].includes(d.replies[id])) return; if (was) d.replies[id] = was; else delete d.replies[id]; }) });
 }
+/** Taken back at the hub, and the screen was locked before its answer came: the text is in its old box after the code. */
+export const takenAside = (id, text) => changeAside((d) => { const was = (d.replies[id] || '').replace(/\s+$/, ''); d.replies[id] = was ? was + '\n\n' + text : text; });
 /** Its text goes where it was written, unless something else is being written there. */
 function putBack(it, text) {
   const { S } = B;

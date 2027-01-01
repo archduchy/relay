@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import collections
 import ctypes
+import itertools
 import re
 import threading
 import time
@@ -397,6 +398,9 @@ class FakeCalls(Calls):
 
 
 # ---- the thread ------------------------------------------------------------------------------------------------------------
+_NUMBER = itertools.count(1)  # one class name for each Shell of this process
+
+
 class Shell:
     """hwnd: the app's window. act(what, session id or None): "open", "mini", "close"; is_mini(): the menu's tick.
     act runs on this thread and must not wait. Every public method may be called from any thread and never raises."""
@@ -405,6 +409,7 @@ class Shell:
                  title: str = "Relay", gap: float = NOTICE_GAP):
         self.hwnd, self.icon_file, self.act, self.is_mini = hwnd, icon_file, act, is_mini
         self.calls, self.log, self.title = calls or Calls(), log, title
+        self.cls, self.registered = f"ControlHubShell{next(_NUMBER)}", False
         self.notices = Notices(gap)
         self.n, self.host, self.added, self.closed = 0, 0, False, False
         self.shown_id = None      # the session of the notice shown last: a click on it opens this one
@@ -469,9 +474,10 @@ class Shell:
             inst = a.k.GetModuleHandleW(None)
             proc = self._keep = a.WNDPROC(self._proc)
             wc = a.WNDCLASSW()
-            wc.lpfnWndProc, wc.hInstance, wc.lpszClassName = proc, inst, f"ControlHubShell{id(self):x}"
+            wc.lpfnWndProc, wc.hInstance, wc.lpszClassName = proc, inst, self.cls
             if not a.u.RegisterClassW(ctypes.byref(wc)):
                 raise OSError("tray window class not registered")
+            self.registered = True
             self.host = int(a.u.CreateWindowExW(0x80, wc.lpszClassName, self.title, 0x80000000, 0, 0, 0, 0, None, None, inst, None) or 0)
             if not self.host:
                 raise OSError("tray window not created")
@@ -578,14 +584,17 @@ class Shell:
                 self.log()
 
     def _drop_window(self) -> None:
-        """The thread's window, if it is still there, and its class: a class that stays keeps the address of _proc after _proc is freed,
-        and the next Shell in this process with the same id would get it."""
+        """The thread's window, if it is still there, and its class. A class that stays keeps the address of _proc after _proc is
+        freed: no later Shell may meet it, so each has a class name of its own (_NUMBER)."""
         u = _api().u
         try:
             if self.host:
                 u.DestroyWindow(self.host)
                 self.host = 0
-            u.UnregisterClassW(f"ControlHubShell{id(self):x}", _api().k.GetModuleHandleW(None))
+            if self.registered:
+                self.registered = False
+                if not u.UnregisterClassW(self.cls, _api().k.GetModuleHandleW(None)):
+                    self.log(f"the tray's window class {self.cls} stays registered (error {ctypes.get_last_error()})")
         except Exception:
             self.log()
 

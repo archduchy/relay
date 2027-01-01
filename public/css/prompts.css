@@ -133,7 +133,7 @@
 
 /* the number of open questions in the Board tab */
 .tab-n{margin-left:6px}
-.tab-n b{display:inline-block;min-width:18px;padding:0 5px;border-radius:99px;background:var(--blue);color:#fff;font-size:11px;font-weight:600;line-height:18px;text-align:center;-webkit-text-stroke:0}
+.tab-n b{display:inline-block;min-width:18px;padding:0 5px;border-radius:99px;background:var(--bluefill);color:#fff;font-size:11px;font-weight:600;line-height:18px;text-align:center;-webkit-text-stroke:0}
 
 /* one picture, large */
 dialog.sheet.askview,.sheet.askview.m-stand{width:calc(100% - 32px);height:calc(100dvh - 32px);max-width:none;max-height:none;padding:12px 14px 14px;overflow:hidden}
