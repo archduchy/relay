@@ -128,7 +128,7 @@ const untilDone = async (s, body, device) => {
   throw new Error('never finished');
 };
 
-test('one search at a time: the same words share it, others stop it, two devices do not stop each other for ever', async (t) => {
+test('one search at a time: the same words share it, others stop it, two devices never stop each other for ever', async (t) => {
   const dir = tmp(t);
   for (let n = 1; n < 6; n++) history(dir, sid(n), [said(`common words ${n}`, n)]);
   const s = createSearch({ claudeDir: dir, keepMs: 60000, sliceMs: 0.001, rest: 1 });

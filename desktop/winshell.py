@@ -4,6 +4,7 @@ from __future__ import annotations
 import collections
 import ctypes
 import itertools
+import os
 import re
 import sys
 import threading
@@ -226,6 +227,7 @@ def _gdip():
                            ("GdipSetSmoothingMode", [vp, ci]), ("GdipSetPixelOffsetMode", [vp, ci]),
                            ("GdipCreateSolidFill", [W.DWORD, vp]), ("GdipFillEllipse", [vp, vp, f, f, f, f]),
                            ("GdipCreatePath", [ci, vp]), ("GdipCreateFontFamilyFromName", [W.LPCWSTR, vp, vp]),
+                           ("GdipNewPrivateFontCollection", [vp]), ("GdipPrivateAddFontFile", [vp, W.LPCWSTR]),
                            ("GdipAddPathString", [vp, W.LPCWSTR, ci, vp, ci, f, vp, vp]), ("GdipFlattenPath", [vp, vp, f]),
                            ("GdipGetPathWorldBounds", [vp, vp, vp, vp]), ("GdipCreateMatrix2", [f, f, f, f, f, f, vp]),
                            ("GdipTransformPath", [vp, vp]), ("GdipFillPath", [vp, vp, vp]),
@@ -240,6 +242,19 @@ def _gdip():
             raise OSError("GDI+ did not start")
         _gdip.dll = g
     return g
+
+
+def _badge_font(g):
+    """A font collection with the badge's one font in it. Asked by name alone, GDI+ first reads every font on the PC: 1.9 s with
+    1,700 of them, in which the tray's thread can't end. None: Windows' own file is not there, all fonts are asked."""
+    if not hasattr(_badge_font, "of"):
+        some = ctypes.c_void_p()
+        folder = ctypes.create_unicode_buffer(260)
+        _api().k.GetWindowsDirectoryW(folder, 260)
+        bad = (g.GdipNewPrivateFontCollection(ctypes.byref(some))
+               or g.GdipPrivateAddFontFile(some, os.path.join(folder.value, "Fonts", "segoeuib.ttf")))  # Segoe UI, bold
+        _badge_font.of = None if bad else some
+    return _badge_font.of
 
 
 def draw_badge(label: str, px: int, pixels: bool = False):
@@ -266,7 +281,7 @@ def draw_badge(label: str, px: int, pixels: bool = False):
         ink = new(g.GdipCreateSolidFill, g.GdipDeleteBrush, BADGE_INK)
         ok(g.GdipFillEllipse(gr, red, 0, 0, px, px))
         path = new(g.GdipCreatePath, g.GdipDeletePath, 0)
-        family = new(g.GdipCreateFontFamilyFromName, g.GdipDeleteFontFamily, "Segoe UI", None)
+        family = new(g.GdipCreateFontFamilyFromName, g.GdipDeleteFontFamily, "Segoe UI", _badge_font(g))
         ok(g.GdipAddPathString(path, label, len(label), family, 1, 100.0, ctypes.byref(_RectF(0, 0, 0, 0)), None))  # bold
         ok(g.GdipFlattenPath(path, None, 0.1))
         b = _RectF()

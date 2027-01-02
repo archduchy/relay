@@ -95,6 +95,21 @@ class Badge(unittest.TestCase):
                 self.assertGreaterEqual(max(ys) - min(ys) + 1, px * (0.35 if "+" in label else 0.5), (label, px))
             self.assertEqual(len(seen), 10, "every number looks different")
 
+    def test_asks_only_its_own_font(self):
+        """Asked by name alone, GDI+ reads every font on the PC first, and the tray's thread can't end meanwhile."""
+        g, asked = ws._gdip(), []
+        real = g.GdipCreateFontFamilyFromName
+
+        def family(name, some, out):
+            asked.append(bool(some))
+            return real(name, some, out)
+        with mock.patch.object(g, "GdipCreateFontFamilyFromName", family):
+            own = ws.draw_badge("9+", 20, pixels=True)
+            self.assertEqual(asked, [True])
+            with mock.patch.object(ws, "_badge_font", lambda g: None):  # Windows' own file is not there
+                self.assertEqual(ws.draw_badge("9+", 20, pixels=True), own)
+        self.assertEqual(asked, [True, False])
+
     def test_is_an_icon(self):
         h = ws.draw_badge("3", 20)
         self.assertTrue(h)
