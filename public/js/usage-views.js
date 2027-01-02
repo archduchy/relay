@@ -8,7 +8,7 @@ import {
 import { resetRows, dayTime, inTime, pct } from './limits.js';
 
 const VIEWS = [['limits', 'Limits', 'Show plan limits'], ['resets', 'Resets', 'Show reset calendar'], ['history', 'History', 'Show usage history'], ['tokens', 'Tokens', 'Show token count'],
-  ['waste', 'Waste', 'Show where tokens are wasted'], ['pc', 'PC', 'Show what slows this PC']];
+  ['waste', 'Could be saved', 'Show which tokens could be saved'], ['pc', 'PC', 'Show what slows this PC']];
 /** parts: { resets, history, tokens, waste, pc }, each { show(): it shows now, or again; hide(); sync(): its pills after a change of size }. */
 export function mountViews(ROOT, parts) {
   let now = 'limits';

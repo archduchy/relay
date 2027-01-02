@@ -56,7 +56,7 @@ let open = new Set();
 export function noteFailed(items) {
   // (in the quiet hours only for a pinned session; the others are told after them)
   const q = isQuiet(), held = (i) => q && !(B.S.byId.get(i.targetId) && marksOf(B.S.byId.get(i.targetId)).pin), failed = items.filter((i) => i.status === 'failed' && open.has(i.id));
-  for (const i of failed) if (!held(i)) toast('Not sent to "' + short(titleOf(i)) + '": ' + (i.detail || 'it could not wait any longer.') + ' The text is under "Replies for later".', 'warn');
+  for (const i of failed) if (!held(i)) toast('Not sent to "' + short(titleOf(i)) + '": ' + (i.detail || 'it could not wait any longer.') + ' The text is under "Replies for later".', 'warn', { text: 'Show', run: laterList });
   open = new Set([...items.filter((i) => i.status === 'waiting'), ...failed.filter(held)].map((i) => i.id));
 }
 
@@ -120,6 +120,7 @@ function afterSheet(id) {
 
 // ---------- all of them: the waiting ones, and why one failed (its session may have ended) ----------
 const titleOf = (i) => { const s = B.S.byId.get(i.targetId); return s ? nameOf(s) : i.targetTitle || 'Session ended'; };
+export const laterCount = () => list().length;
 const list = () => (B.S.outItems || []).filter((i) => i.when && (i.status === 'waiting' || i.status === 'failed'));
 export function laterList() {
   let shut = null;

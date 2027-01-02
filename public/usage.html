@@ -29,7 +29,7 @@
     <!-- One card per account: how full each limit is, when it resets, and when it would reach 100 % -->
     <div class="titlerow">
       <h1 id="use-title">Usage</h1>
-      <!-- "Limits | Resets | History | Tokens | Waste | PC" (js/usage-views.js): .lim, .res, .his, .tok, .wst and .pcs show with their own one -->
+      <!-- "Limits | Resets | History | Tokens | Could be saved | PC" (js/usage-views.js): .lim, .res, .his, .tok, .wst and .pcs show with their own one -->
       <span id="use-switch" class="use-switch"></span>
       <!-- a limit that got close (js/usage-alert.js): it takes the place of the sentence, so nothing moves -->
       <button id="uhealth" class="health" type="button" hidden><span class="dot" aria-hidden="true"></span><span class="h-text"></span><span class="h-more"></span></button>
@@ -78,7 +78,7 @@
       <div id="tk-table" class="table-wrap tk-table" role="region" aria-labelledby="tk-cap" tabindex="0" hidden></div>
       <p id="tk-note" class="uhow" hidden></p>
     </section>
-    <section class="wst" aria-label="Where tokens are wasted"><div id="ws-body"></div></section>
+    <section class="wst" aria-label="What could be saved"><div id="ws-body"></div></section>
     <section class="pcs" aria-label="What slows this PC"><div id="pc-body"></div></section>
   </main>
   <script type="module" src="/js/usage.js" blocking="render"></script>

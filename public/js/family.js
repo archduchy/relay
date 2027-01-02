@@ -19,7 +19,7 @@ export function familyCards(S, tops, cmp) {
   const twin = (s) => fams.some((f) => f.s !== s && place(f.s) === place(s));
   return [
     ...fams.map(({ s, n }) => ({ key: 'f:' + s.id, label: place(s) + (twin(s) ? ' · ' + nameOf(s) : '') + ' · ' + n + ' sessions', tip: nameOf(s), more: twin(s) ? '' : nameOf(s), tops: [s] })),
-    ...(alone.length ? [{ key: NONE, label: 'Not in a family', folders: true, tops: alone }] : []),
+    ...(alone.length ? [{ key: NONE, label: 'On their own', folders: true, tops: alone }] : []),
   ];
 }
 

@@ -187,7 +187,7 @@ export function createAwayCheck({ settingsFile, powercfg = queryPowercfg, now = 
     add('hook', hook, hook === null ? 'Could not tell whether the hook block is in the Claude settings.'
       : hook ? 'The hook block is in the Claude settings.' : 'The hook block is not in the Claude settings: prompts stay on the PC screen.');
 
-    add('operator', operatorAttached, operatorAttached ? 'The operator is attached.' : 'No operator is attached: replies cannot be sent.');
+    add('operator', operatorAttached, operatorAttached ? 'The operator session is running, so messages go out.' : 'The operator session isn\'t running: no message goes out until it does.');
 
     const seconds = await sleepSeconds();
     add('sleep', seconds === null ? null : seconds === 0, seconds === null ? 'Could not tell when the PC sleeps.'

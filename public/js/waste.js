@@ -1,4 +1,4 @@
-// "Waste", one of the places of the Usage tab (usage-views.js): sessions that used more tokens than their work needed
+// "Could be saved", one of the places of the Usage tab (usage-views.js): sessions that used more tokens than their work needed
 // (G29), from the hub's own count (tokens.js). Three lists, each with a line on what it means and what to do about it.
 // Counts of tokens, never called a share of a limit.
 import { request, friendly } from './api.js';

@@ -149,15 +149,17 @@ export function checkDue() {
     keep[s.id] = t;
   }
   try { sessionStorage.setItem(TOLD, JSON.stringify(keep)); } catch (e) { noStore(e); }
-  for (const s of news.slice(0, 3)) { const n = oneLine(marksOf(s).note || ''); toast('Reminder: ' + nameOf(s) + (n ? ': ' + (n.length > 120 ? n.slice(0, 120) + '…' : n) : ''), 'warn'); }
-  if (news.length > 3) toast('And ' + (news.length - 3) + ' more reminders are due.', 'warn');
+  for (const s of news.slice(0, 3)) { const n = oneLine(marksOf(s).note || ''); toast('Reminder: ' + nameOf(s) + (n ? ': ' + (n.length > 120 ? n.slice(0, 120) + '…' : n) : ''), 'warn', { text: 'Show', run: notesList }); }
+  if (news.length > 3) toast('And ' + (news.length - 3) + ' more reminders are due.', 'warn', { text: 'Show', run: notesList });
   if (next < Infinity) timer = setTimeout(checkDue, Math.min(next - now + 20, 2 ** 31 - 1));
   if (news.length) B.onDue();
 }
 
 // ---------- the list of all of them ----------
+const noted = () => B.S.all.filter((s) => marksOf(s).note || marksOf(s).remindAt);
+export const notesCount = () => noted().length;
 export function notesList() {
-  const has = B.S.all.filter((s) => marksOf(s).note || marksOf(s).remindAt)
+  const has = noted()
     .sort((a, b) => (marksOf(a).remindAt || Infinity) - (marksOf(b).remindAt || Infinity) || nameOf(a).localeCompare(nameOf(b)));
   let shut = null;
   const rows = has.map((s) => {

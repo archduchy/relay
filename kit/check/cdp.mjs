@@ -2,9 +2,9 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-export async function browser() {
+export async function browser(flags = []) { // flags: switches of Chrome only this check needs
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'look-chrome-'));
-  const proc = spawn(CHROME, ['--headless=new', '--disable-gpu', '--mute-audio', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-breakpad', '--disable-background-networking', '--allow-file-access-from-files', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = spawn(CHROME, ['--headless=new', '--disable-gpu', '--mute-audio', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-breakpad', '--disable-background-networking', '--allow-file-access-from-files', ...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const url = await new Promise((res, rej) => { let b = ''; const t = setTimeout(() => rej(new Error('no devtools')), 30000); proc.stderr.on('data', (d) => { b += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(b); if (m) { clearTimeout(t); res(m[1]); } }); });
   const ws = new WebSocket(url); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
   let id = 0; const waits = new Map();
@@ -34,5 +34,5 @@ export async function browser() {
     };
     return p;
   }
-  return { page, async close() { await Promise.race([send('Browser.close').catch((e) => console.log('browser: ' + e.message)), sleep(3000)]); await sleep(600); if (proc.exitCode === null) proc.kill(); await sleep(800); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 400 }); } catch (e) { console.log('FAIL  the browser\'s temporary folder is left: ' + e.code); process.exitCode = 1; } } };
+  return { page, async close() { await Promise.race([send('Browser.close').catch((e) => console.log('browser: ' + e.message)), sleep(3000)]); await sleep(600); if (proc.exitCode === null) proc.kill(); await sleep(800); try { await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 400 }); } catch (e) { console.log('FAIL  the browser\'s temporary folder is left: ' + e.code + ' ' + path.basename(e.path || '')); process.exitCode = 1; } } };
 }

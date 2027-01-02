@@ -8,6 +8,7 @@ import { request, friendly } from './api.js';
 import { el, setText, setHidden, setProp, setAttr, setClass, say, clock, toast, box, clipRun, mode, ddIsOpen, stickScroll, command, T, icon } from './util.js';
 import { gripOf, initWidth, isNormal, layWidth, normalWidth, roomForTwo } from './panel-width.js';
 import { needOf, stopOf, modelName, markSeen } from './row-bits.js';
+import { sentWords } from './out-words.js';
 import { nameOf } from './marks.js';
 import { copyBtn, keepMsgs } from './messages.js';
 import { formatted } from './format.js';
@@ -95,7 +96,7 @@ function build() {
     const id = B.S.sideId; // the session of this box, whatever is opened while it is being sent
     if (!id) return;
     B.S.drafts.set(id, P.text.value);
-    await B.sendReply(id, null, 'Queued for the operator, to: ' + (nameAt(id) || 'the session'), [P.go]);
+    await B.sendReply(id, null, sentWords(B.S.operator, nameAt(id) ? '"' + nameAt(id) + '"' : 'the session'), [P.go]);
     drawSide();
   });
 }

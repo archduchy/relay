@@ -67,7 +67,7 @@ function showStopped(s) {
 const LINK = {
   clash: (l) => ['Same file as', l.files.slice(0, 3).join('\n') + (l.files.length > 3 ? '\nand ' + (l.files.length - 3) + ' more' : '') + '\nBoth changed it within the last hour.'],
   shared: (l) => ['Same ' + APP[l.tool.kind][0] + ' as', (l.tool.name ? '"' + l.tool.name + '". ' : '') + 'Both used it within the last hour.'],
-  double: () => ['Perhaps the same job as', 'Same title and folder, or the same handoff file. If one took over from the other, the older one can be closed.'],
+  double: () => ['Perhaps the same task as', 'Same title and folder, or the same handoff file. If one took over from the other, the older one can be closed.'],
 };
 function showLinks(s) {
   const links = linksOf(s, (id) => B.S.byId.has(id)), ul = $('panel-links');

@@ -16,6 +16,7 @@ import shell_check as sc  # noqa: E402
 from shell_check import check, suitewin, wait  # noqa: E402
 
 os.environ["OVERARCH_SHELL"] = str(sc.SHARED)
+os.environ["TESTS_SILENT"] = "1"
 u, k = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("kernel32")
 u.OpenInputDesktop.restype = W.HANDLE
 u.PostMessageW.argtypes = u.SendMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]

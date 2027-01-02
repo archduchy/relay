@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
+os.environ["TESTS_SILENT"] = "1"
 pkg = types.ModuleType("kitwin")
 pkg.__path__ = [str(ROOT / "shell"), str(ROOT)]
 sys.modules["kitwin"] = pkg
@@ -310,6 +311,92 @@ def closing():
     u.CloseDesktop(desk)
 
 
+def helpers():
+    """Closing returns only when the two hidden helper windows' threads have ended, each made to end 0.3 s late here."""
+    alive = lambda name: [t.name for t in threading.enumerate() if t.name == name]  # noqa: E731
+    said = []
+
+    class Late(dict):
+        def pop(self, *a):
+            time.sleep(0.3)
+            return super().pop(*a)
+    was, suitewin._out_fn = suitewin._out_fn, Late()
+    out = suitewin._SignOut(lambda: None, said.append)
+    out.close()
+    gone = getattr(out, "gone", lambda: None)
+    gone()
+    check("the sign-out window's thread has ended when closing returns", not alive("sign-out"))
+    gone()
+    suitewin._out_fn = was
+
+    def stage(late):
+        st = winmotion.Stage(hidden=True, on_end=lambda seq: None, log=said.append)
+        once = st._loop_once
+
+        def loop(*a):
+            go = once(*a)
+            if not go:
+                time.sleep(late)
+            return go
+        st._loop_once = loop
+        st._call(lambda: None, 1)  # from the next message on the late loop is in use
+        return st
+    st = stage(0.3)
+    st.close()
+    check("the stage's thread has ended when closing returns", not alive("stage"))
+    st.close()
+    check("closing twice says nothing and waits for nothing", said == [], said)
+    limit = getattr(winmotion, "THREAD_LIMIT", None)
+    winmotion.THREAD_LIMIT = 0.1
+    stage(0.6).close()
+    check("a thread that does not end in time is said once", len(said) == 1 and "had not ended after 0.1 s" in said[0], said)
+    winmotion.THREAD_LIMIT = limit
+    time.sleep(0.7)
+
+    st = stage(0)
+    done = threading.Event()
+    st.calls.append((lambda: (st.close(), done.set()), threading.Event(), {}))
+    winmotion._api().u.PostThreadMessageW(st.tid, st.WM_CALL, 0, 0)
+    check("the stage closed by its own thread does not wait for itself", done.wait(1))
+
+    made, closed = winmotion.Stage, []
+
+    class Slow:
+        ok, error = True, ""
+
+        def __init__(self, **_):
+            time.sleep(0.3)
+
+        def close(self):
+            closed.append(1)
+    for told, when in ((True, "before"), (False, "while")):
+        del closed[:]
+        with tempfile.TemporaryDirectory(prefix="kitfaults-") as tmp:
+            w = App(Path(tmp))
+            w.full, w.shell = suitewin._Full(), types.SimpleNamespace(gone=threading.Event())
+            if told:
+                w.shell.gone.set()
+            winmotion.Stage = Slow
+            w.making = threading.Thread(target=w._make_stage, name="make-stage", daemon=True)
+            w.making.start()
+            getattr(w, "_stage_over", lambda: None)()
+            check(f"a stage that is being made when the window closes is waited for and closed (the end known {when} it is made)",
+                  closed == [1] and not alive("make-stage") and w.full.stage is None and not w.logs, (closed, w.logs))
+            w.making.join()
+            winmotion.Stage = made
+
+    def broken(*_):
+        raise OSError("made to fail")
+    was, winmotion.Stage._vscreen = winmotion.Stage.__dict__["_vscreen"], staticmethod(broken)
+    with tempfile.TemporaryDirectory(prefix="kitfaults-") as tmp:
+        w = App(Path(tmp))
+        w.full, w.shell = suitewin._Full(), types.SimpleNamespace(gone=threading.Event())
+        w._make_stage()
+        check("a stage that could not start is said and leaves no thread behind",
+              any("no morph" in x for x in w.logs) and w.full.stage is None and not alive("stage"), (w.logs, alive("stage")))
+    winmotion.Stage._vscreen = was
+
+
 if __name__ == "__main__":
     if sys.argv[1:]:
         for name in sys.argv[1:]:
@@ -322,7 +409,7 @@ if __name__ == "__main__":
         saving(Path(tmp))
     drawing()
     threads()
-    for f in (switches, aim, owners, closing):
+    for f in (switches, aim, owners, closing, helpers):
         f()
     print(f"{len(bad)} failed" if bad else "all ok")
     sys.exit(1 if bad else 0)

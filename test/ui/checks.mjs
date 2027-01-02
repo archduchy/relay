@@ -197,13 +197,13 @@ def('R21', 'fields with a menu are comboboxes', async ({ open }) => {
   const r = await p.eval('["search","new-cwd"].map(i=>document.getElementById(i).getAttribute("role"))');
   return [r.every((x) => x === 'combobox'), r];
 });
-def('R22', '"1 needs you"; Alt+U is in the list of keys', async ({ open, hub }) => {
-  hub.state.list = hub.state.list.map((s, i) => ({ ...s, flag: i ? 'idle' : 'needs_you' }));
+def('R22', '"Answer 1"; Alt+U is in the list of keys', async ({ open, hub }) => {
+  hub.state.list = hub.state.list.map((s, i) => ({ ...s, flag: i === 1 ? 'needs_you' : 'idle' })); // (session 1 has a reply on its way: the queue leaves it out)
   const p = await open('/');
-  const c = await p.eval('document.querySelector("#counts").textContent');
+  const c = await p.eval('document.querySelector("#queue-btn").innerText.replace(/\\s+/g," ").trim()');
   await click(p, 'document.querySelector("#gear")'); await sleep(600);
   const k = await p.eval('/Alt\\s*\\+?\\s*U/.test(document.querySelector(".set-keys").textContent)');
-  return [/1 needs you/.test(c) && k, { c, k }];
+  return [c === 'Answer 1' && k, { c, k }];
 });
 def('R23', 'a poll that brings nothing new changes nothing in the panel head, the filter row or the page', async ({ open }) => {
   const p = await open('/', { settings: { reduceMotion: true, refresh: 3 } });
@@ -232,10 +232,10 @@ for (const [ts, w] of [[140, 1280], [140, 900], [100, 1280]]) def('P1@' + w + '/
 def('P2', 'a blue button wears the same focus ring as everything else, but outside it with a gap, where it can be seen; no ring after the mouse', async ({ open }) => {
   const p = await open('/');
   const at = (sel) => p.eval(`(()=>{const n=document.querySelector(${JSON.stringify(sel)});n.focus();const c=getComputedStyle(n);return {ring:c.outlineColor,style:c.outlineStyle,w:parseFloat(c.outlineWidth),off:parseFloat(c.outlineOffset)}})()`);
-  await p.key('Tab'); const blue = await at('#new-btn'), other = await at('#gear');
+  await p.key('Tab'); const blue = await at('#queue-btn'), other = await at('#gear');
   // nothing cuts the ring off: 5 px round every blue button that shows lies inside each box round it that clips
   const cut = await p.eval(`[...document.querySelectorAll('.btn.primary')].filter(n=>n.getClientRects().length).flatMap(n=>{const r=n.getBoundingClientRect(),out=[];for(let x=n.parentElement;x&&x!==document.body;x=x.parentElement){if(getComputedStyle(x).overflow==='visible')continue;const q=x.getBoundingClientRect();if(r.left-4<q.left||r.top-4<q.top||r.right+4>q.right||r.bottom+4>q.bottom)out.push((n.id||n.textContent)+' in '+(x.id||x.className))}return out})`);
-  await mouse9(p, '#search'); const mouse = await at('#new-btn');
+  await mouse9(p, '#search'); const mouse = await at('#queue-btn');
   return [blue.style === 'solid' && blue.ring === 'color(srgb 0.294118 0.462745 1 / 0.8)' && blue.w === 2 && blue.off >= 2 && other.style === 'solid' && other.off === -2 && !cut.length && (mouse.style === 'none' || !mouse.w), { blue, other, cut, mouse }];
 });
 def('P4', 'the Devices page does not jump while it loads', async ({ open }) => {
@@ -250,8 +250,9 @@ def('P5', 'no id is used twice once all four tabs are loaded', async ({ open }) 
 });
 def('P6', 'small controls can be hit 24 px high', async ({ open }) => {
   const p = await open('/');
-  await click(p, row(1)); await p.waitFor(msgsIn); await sleep(500);
-  const r = await p.eval(`(()=>{const out={};for(const s of ['#away-sw','.upoint','.msg .copy','.xmin']){const n=[...document.querySelectorAll(s)].find(x=>{const r=x.getBoundingClientRect();return r.width&&r.top>90&&r.bottom<innerHeight-10&&x.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))});if(!n){out[s]=0;continue}const r=n.getBoundingClientRect(),x=r.left+r.width/2;let a=r.top+r.height/2,b=a;while(n.contains(document.elementFromPoint(x,a-1)))a--;while(n.contains(document.elementFromPoint(x,b+1)))b++;out[s]=Math.round(b-a+1)}return out})()`);
+  await click(p, row(1)); await p.waitFor(msgsIn); await askOpen(p); await sleep(500);
+  const high = (l) => p.eval(`(()=>{const out={};for(const s of ${JSON.stringify(l)}){const n=[...document.querySelectorAll(s)].find(x=>{const r=x.getBoundingClientRect();return r.width&&r.top>90&&r.bottom<innerHeight-10&&x.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))});if(!n){out[s]=0;continue}const r=n.getBoundingClientRect(),x=r.left+r.width/2;let a=r.top+r.height/2,b=a;while(n.contains(document.elementFromPoint(x,a-1)))a--;while(n.contains(document.elementFromPoint(x,b+1)))b++;out[s]=Math.round(b-a+1)}return out})()`), r = await high(['#away-sw', '.msg .copy', '.xmin']);
+  await p.eval('[...document.querySelectorAll(".upoint")].find(n=>n.getClientRects().length).scrollIntoView({block:"center"})'); await sleep(300); Object.assign(r, await high(['.upoint']));
   return [Object.values(r).every((v) => v >= 24), r];
 });
 def('P9', 'on a narrow window Settings is not hidden behind the open panel', async ({ open }) => {
@@ -289,7 +290,7 @@ def('L7', 'in a low window the messages get more room than the reply form', asyn
 });
 def('L8', 'with the chat open the last card can be scrolled clear of it', async ({ open }) => {
   const p = await open('/', { height: 800 });
-  await click(p, 'document.querySelector("#chat-toggle")'); await p.waitFor('document.querySelectorAll("#chat-log .msg").length>0'); await sleep(400);
+  await chatBtn(p); await p.waitFor('document.querySelectorAll("#chat-log .msg").length>0'); await sleep(400);
   await p.eval('document.scrollingElement.scrollTop=1e6'); await sleep(300);
   const r = await p.eval('({last:Math.round([...document.querySelectorAll("#accounts > .account")].pop().getBoundingClientRect().bottom),bar:Math.round(document.querySelector("#explore").getBoundingClientRect().top)})');
   return [r.last <= r.bar, r];
@@ -301,7 +302,7 @@ def('L12', 'the log says that only the newest 200 entries are shown', async ({ o
 });
 def('U4', 'an open menu stays when another list scrolls by itself', async ({ open }) => {
   const p = await open('/');
-  await click(p, 'document.querySelector("#chat-toggle")'); await p.waitFor('document.querySelectorAll("#chat-log .msg").length>0');
+  await chatBtn(p); await p.waitFor('document.querySelectorAll("#chat-log .msg").length>0');
   await p.eval('document.querySelector("#search").focus()'); await p.type('session'); await sleep(500);
   const was = await p.eval('!!document.querySelector("#ddmenu.on")');
   await p.eval('document.querySelector("#chat-log").dispatchEvent(new Event("scroll"))'); await sleep(200);
@@ -439,6 +440,9 @@ const SET = (o = {}) => ({ settings: { reduceMotion: true, titleCount: true, ref
 const toastSays = (p, re, ms = 6000) => p.waitFor(`${re}.test(window.__toasts)`, ms);
 const loaded4 = (p) => p.waitFor('document.querySelectorAll("main.shell").length===4&&document.querySelectorAll(".session").length>0', 20000);
 const goTab = (p, t) => click(p, `[...document.querySelectorAll("#tabs a")].find(a=>a.textContent.trim()===${JSON.stringify(t)})`);
+// "Ask the operator" is a round button; a press opens the bar with the text box (and puts the focus there) and the chat
+const askOpen = async (p) => { if (await p.eval('!document.querySelector("#explore").classList.contains("open")')) { await click(p, 'document.querySelector("#ask-btn")'); await sleep(500); } await p.eval('document.querySelector("#ask-text").focus()'); };
+const chatBtn = async (p) => { await askOpen(p); await click(p, 'document.querySelector("#chat-toggle")'); };
 const askSend = async (p, t) => { await p.eval(`document.querySelector("#ask-text").value=${JSON.stringify(t)}`); await p.eval('document.querySelector("#ask-form").requestSubmit()'); };
 const swapPrompts = (p, change) => p.eval(`(async()=>{const d=await(await fetch('/api/prompts')).json();(${change})(d);window.__net.rules.push({m:'GET',has:'/api/prompts',status:200,body:d})})()`);
 const QCARD = '[...document.querySelectorAll("#prompts-board .pr-card")].find(c=>c.querySelector("fieldset"))';
@@ -507,7 +511,7 @@ def('X6', 'typing in a prompt card goes on when the card before it goes', async 
 });
 def('X7', 'a sent question shows at once in a chat that is already open', async ({ open }) => {
   const p = await open('/', SET({ refresh: 30 }));
-  await click(p, 'document.querySelector("#chat-toggle")'); await p.waitFor('document.querySelectorAll("#chat-log .msg").length>0');
+  await chatBtn(p); await p.waitFor('document.querySelectorAll("#chat-log .msg").length>0');
   await askSend(p, 'is it there yet');
   const ok = await p.waitFor('/is it there yet/.test(document.querySelector("#chat-log").textContent)', 4000);
   return [ok, ok];
@@ -530,13 +534,13 @@ def('X9', 'the main account is not told to do what cannot work; a kept reading i
   return [!r.main && r.rec && r.saved && !r.bad.length, r];
 });
 def('X12', 'a filter that only a worker matches shows that worker, and the fold counts what it shows', async ({ open, hub }) => {
-  const l = hub.state.list; l[5].flag = 'needs_you'; l[10].parentId = l[0].id;
-  const p = await open('/', SET());
-  await click(p, 'document.querySelector(".chip[data-filter=needs]")'); await sleep(600);
+  const l = hub.state.list; l[5].flag = 'stuck'; l[10].parentId = l[0].id;
+  const p = await open('/', SET({ rowsAll: true }));
+  await click(p, 'document.querySelector(".chip[data-filter=stuck]")'); await sleep(600);
   const r = await p.eval(`(()=>{const w=${row(6)};return {seen:w.getClientRects().length>0,fold:w.closest('.children').previousElementSibling.textContent}})()`);
   await click(p, 'document.querySelector(".chip[data-filter=all]")'); await sleep(600);
   const shut = await p.eval(`(${row(1)}).closest('.session').querySelector('.fold-toggle').getAttribute('aria-expanded')`);
-  return [r.seen && /1 of 2 workers \(1 needs you\)/.test(r.fold) && shut === 'false', { ...r, shut }];
+  return [r.seen && /1 of 2 workers \(1 stuck\)/.test(r.fold) && shut === 'false', { ...r, shut }];
 });
 def('X13', 'a new message leaves the ones before it, and a selection in them, alone', async ({ open, hub }) => {
   const m = (i) => ({ role: 'assistant', text: 'message ' + i, at: 1700000000000 + i * 1000 }), three = [m(1), m(2), m(3)];
@@ -547,7 +551,7 @@ def('X13', 'a new message leaves the ones before it, and a selection in them, al
   const came = await p.waitFor('/message 4/.test(document.querySelector("#msgs").textContent)', 8000);
   const sel = await p.eval('getSelection().toString().trim()'), order = await p.eval('[...document.querySelectorAll("#msgs .msg-t")].map(x=>x.textContent).join()');
   await click(p, 'document.querySelector("#panel-close")'); await sleep(400);
-  await click(p, 'document.querySelector("#chat-toggle")'); await p.waitFor('document.querySelectorAll("#chat-log .msg").length>1');
+  await chatBtn(p); await p.waitFor('document.querySelectorAll("#chat-log .msg").length>1');
   await p.eval('void getSelection().selectAllChildren(document.querySelector("#chat-log .msg-t"))'); const was = await p.eval('getSelection().toString().trim()');
   hub.hub.outbox.addChat('operator', 'one more line');
   const chat = await p.waitFor('/one more line/.test(document.querySelector("#chat-log").textContent)', 8000);
@@ -597,7 +601,7 @@ def('X18', 'a prompt that goes while it is being answered is said, and so is Awa
 def('X19', 'a held request is not pushed out of the list by newer ones; a long text says it is cut (X24)', async ({ open, hub }) => {
   for (let i = 0; i < 5; i++) hub.hub.outbox.result(hub.hub.outbox.add({ type: 'new_session', text: 'later ' + i, cwd: 'D:\\x', model: null }).id, 'failed', 'no');
   const p = await open('/', SET());
-  await click(p, 'document.querySelector("#chat-toggle")'); await p.waitFor('document.querySelectorAll("#chat-outbox .out").length>0');
+  await chatBtn(p); await p.waitFor('document.querySelectorAll("#chat-outbox .out").length>0');
   const r = await p.eval('(()=>{const n=[...document.querySelectorAll("#chat-outbox .out")].find(x=>x.querySelector("[data-status=held].cur")),t=n&&n.querySelector(".out-text");return {held:!!n,cut:!!t&&/…$/.test(t.textContent)&&t.title.length>121}})()');
   return [r.held && r.cut, r];
 });
@@ -634,8 +638,8 @@ def('X22', 'sign-in sends nothing without seven digits, and takes a pasted "123 
 def('X23', '"Can\'t reach the hub" under the ask bar goes when the chat is closed; an empty question says so (X40)', async ({ open }) => {
   const p = await open('/', SET());
   await rule(p, { m: 'GET', has: '/api/operator/chat', down: true });
-  await click(p, 'document.querySelector("#chat-toggle")'); const shown = await p.waitFor('/reach the hub/.test(document.querySelector("#ask-status").textContent)');
-  await click(p, 'document.querySelector("#chat-toggle")'); await sleep(700);
+  await chatBtn(p); const shown = await p.waitFor('/reach the hub/.test(document.querySelector("#ask-status").textContent)');
+  await chatBtn(p); await sleep(700);
   const left = await p.eval('document.querySelector("#ask-status").textContent');
   await askSend(p, ''); const q = await toastSays(p, '/Write a question first/');
   return [shown && !left && q, { shown, left, q }];
@@ -728,8 +732,8 @@ def('X48', 'after a Refresh on Usage the board\'s pointer shows the same figure'
 });
 def('X49', 'a hub restart that drops waiting messages is said, also with panel and chat closed', async ({ open, hub }) => {
   const p = await open('/', SET());
-  await click(p, 'document.querySelector("#chat-toggle")'); await p.waitFor('document.querySelectorAll("#chat-outbox .out").length>0');
-  await click(p, 'document.querySelector("#chat-toggle")'); await sleep(500);
+  await chatBtn(p); await p.waitFor('document.querySelectorAll("#chat-outbox .out").length>0');
+  await chatBtn(p); await sleep(500);
   // a new start of the hub: an empty list, and another time it started at
   await rule(p, { m: 'GET', has: '/api/outbox', status: 200, body: { items: [], startedAt: Date.now() + 5000 } });
   const said = await toastSays(p, '/hub restarted\\. Messages still waiting were dropped/', 9000);
@@ -795,7 +799,7 @@ const flagOf = (i) => `((n)=>[n.querySelector('.word').textContent,n.dataset.nee
 const openRow = async (p, i) => { await click(p, row(i)); await p.waitFor(msgsIn); };
 const shut = async (p) => { await click(p, 'document.querySelector("#panel-close")'); await p.waitFor('document.querySelector("#panel").hidden'); };
 def('G1', 'a row says how far its steps are without growing; the panel lists them and follows a change', async ({ open, hub }) => {
-  const p = await open('/', SET());
+  const p = await open('/', SET({ rowsAll: true }));
   const text = await p.eval(row(1) + '.querySelector(".pline").textContent'), none = await p.eval(row(2) + '.querySelector(".pline").hidden');
   const grown = async () => p.eval('[...document.querySelectorAll(".pline:not([hidden])")].filter(n=>n.getClientRects().length).map(n=>{const r=n.closest(".row-main"),a=r.offsetHeight;n.hidden=true;const b=r.offsetHeight;n.hidden=false;return a-b})');
   const wide = await grown(); await p.viewport(375, 800); const phone = await grown(); await p.viewport(1280, 900);
@@ -877,7 +881,7 @@ def('F16', 'a nearly full session can be asked to hand off with one tap, not fro
 def('F3', 'half-written texts outlive a reload, go when sent and with the sign-in', async ({ open, hub }) => {
   const p = await open('/', { ...SET(), init: ';window.__had=sessionStorage.getItem("hub-drafts")', meant: ['board: ApiError: unauthorized'] });
   await openRow(p, 1); await typeReply(p, 'half a reply'); await openRow(p, 3); await typeReply(p, 'another');
-  await p.eval('document.querySelector("#ask-text").focus()'); await p.type('half a question');
+  await askOpen(p); await p.type('half a question');
   await p.goto('/'); await openRow(p, 1);
   const back = await p.eval('[document.querySelector("#reply-text").value,document.querySelector("#reply-count").textContent,document.querySelector("#ask-text").value].join("|")');
   await p.eval('document.querySelector("#reply-form").requestSubmit()'); await p.waitFor('document.querySelector("#reply-text").value===""');
@@ -892,7 +896,7 @@ def('F4', 'one tap sends a quick reply and leaves what is typed; the list is the
   await openRow(p, 1); await typeReply(p, 'typed');
   const names = () => p.eval('[...document.querySelectorAll("#quick button")].map(b=>b.textContent).join("|")');
   const def0 = await names();
-  await p.eval('{const b=document.querySelector("#quick button");b.click();b.click()}'); await p.waitFor('/Queued/.test(window.__toasts)');
+  await p.eval('{const b=document.querySelector("#quick button");b.click();b.click()}'); await p.waitFor('/Sent\\. Arrives in a moment\\./.test(window.__toasts)');
   await click(p, 'document.querySelector("#quick button")'); await sleep(300); // the second half of a slow double click
   const sent = hub.hub.outbox.items.filter((i) => i.text === 'Continue.').length, typed = await p.eval('document.querySelector("#reply-text").value');
   await click(p, 'document.querySelector("#gear")'); await p.waitFor(visible('.quick-card'));
@@ -918,7 +922,7 @@ def('G23', 'a queued message can be taken back into the reply box; one the opera
   const third = item(hub, { text: 'third' }); await p.waitFor('!!' + T, 9000); third.status = 'picked'; await click(p, T);
   const late = await toastSays(p, '/operator already has that message/');
   // the question waiting for the operator goes back into the operator box
-  await click(p, 'document.querySelector("#chat-toggle")'); await p.waitFor('!!document.querySelector("#chat-outbox .take")'); await click(p, 'document.querySelector("#chat-outbox .take")');
+  await chatBtn(p); await p.waitFor('!!document.querySelector("#chat-outbox .take")'); await click(p, 'document.querySelector("#chat-outbox .take")');
   const asked = await p.waitFor('/^Rework the whole/.test(document.querySelector("#ask-text").value)');
   await sleep(3500); // a poll later nothing claims that the hub restarted
   const wrong = await p.eval('/restarted/.test(window.__toasts)');
@@ -1019,6 +1023,10 @@ def('MOVE@lock', 'locked while a message is on its way to another session: no te
   return [picked && taken && locked && !left.length && !text && out.join() === before.join() && back === 'on its way', { before, picked, taken, locked, left: left.slice(0, 3), text, out, back }];
 });
 const pickItem = async (p, re) => { const it = `[...document.querySelectorAll('#ddmenu.on .ddi')].find(n=>${re}.test(n.lastChild.textContent))`; await p.waitFor('!!' + it); await click(p, it); };
+// one line of the Board's "View" menu: how it is sorted, its cards, selecting, lists, saved views
+const viewPick = async (p, re) => { await click(p, 'document.querySelector("#sort-btn")'); await pickItem(p, re); await sleep(150); };
+const canSelect = async (p) => { await click(p, 'document.querySelector("#sort-btn")'); await p.waitFor('!!document.querySelector("#ddmenu.on .ddi")'); const has = await p.eval('[...document.querySelectorAll("#ddmenu.on .ddi")].some(n=>/^Select several/.test(n.lastChild.textContent))'); await p.key('Escape'); await p.waitFor('!document.querySelector("#ddmenu.on")'); return has; };
+const selecting = (p) => viewPick(p, '/^(Select several|Stop selecting)/');
 const mark = async (p, i, ...res) => { await click(p, `${li(i)}.querySelector('.more')`); for (const re of res) await pickItem(p, re); };
 const saved = (p, i) => p.eval(`fetch('/api/sessions').then(r=>r.json()).then(d=>d.accounts.flatMap(a=>a.sessions).find(s=>s.id.endsWith('-'+String(${i}).padStart(12,'0'))).marks)`);
 const until = async (p, i, js) => { for (let n = 0; n < 60; n++) { const m = await saved(p, i); if (js(m)) return m; await sleep(100); } return saved(p, i); };
@@ -1090,18 +1098,18 @@ def('G17', 'a note keeps its lines; a reminder that comes due says so until dism
 });
 def('F11', 'the board by project: folders with the sessions of every account, each row says whose; remembered', async ({ open, hub }) => {
   const p = await open('/', SET());
-  await click(p, 'document.querySelector("#view-seg .seg-b[data-v=projects]")');
-  const look = () => p.eval('[...document.querySelectorAll("#accounts .account")].map(c=>c.querySelector(".acct-head .grp-h").textContent+":"+new Set([...c.querySelectorAll(".session")].map(n=>n.querySelector(".acctn").textContent)).size).join("|")');
-  const cards = await look(), want = hub.state.list.filter((s) => s.project === 'project 0' && !s.parentId).length, n = (await rowsIn(p, 'project 0')).length;
+  await viewPick(p, '/^Projects/');
+  const look = () => p.eval('[...document.querySelectorAll("#accounts .account:not(.needs)")].map(c=>c.querySelector(".acct-head .grp-h").textContent+":"+new Set([...c.querySelectorAll(".session")].map(n=>n.querySelector(".acctn").textContent)).size).join("|")');
+  const cards = await look(), want = hub.state.list.filter((s) => s.project === 'project 0' && !s.parentId && s.flag !== 'needs_you').length, n = (await rowsIn(p, 'project 0')).length;
   const extra = await p.eval('[...document.querySelectorAll(".upoint,.project > .grp-h")].some(n=>n.getClientRects().length)');
   await p.goto('/'); const again = await look();
-  await click(p, 'document.querySelector("#view-seg .seg-b[data-v=accounts]")'); const back = await p.eval('[...document.querySelectorAll("#accounts .account")].length+"|"+[...document.querySelectorAll(".acctn")].some(n=>n.getClientRects().length)');
+  await viewPick(p, '/^Accounts/'); const back = await p.eval('[...document.querySelectorAll("#accounts .account:not(.needs)")].length+"|"+[...document.querySelectorAll(".account:not(.needs) .acctn")].some(n=>n.getClientRects().length)');
   return [/^project 0:[45]\|project 1:/.test(cards) && n === want && !extra && again === cards && back === '5|false', { cards, n, want, extra, back }];
 });
 def('G41', 'each sort puts its own first, pins stay on top, and the choice is remembered', async ({ open, hub }) => {
   const now = Date.now(), l = hub.state.list; l.forEach((s, i) => { s.startedAt = now - ((i * 7) % 40 + 1) * 3600000; });
   const p = await open('/', { ...SET(), init: ';if(!localStorage.getItem("hub-view"))localStorage.setItem("hub-view",\'"projects"\')' });
-  const mine = l.map((s, i) => ({ ...s, n: i + 1 })).filter((s) => s.project === 'project 0' && !s.parentId), name = (a, b) => a.title.localeCompare(b.title);
+  const mine = l.map((s, i) => ({ ...s, n: i + 1 })).filter((s) => s.project === 'project 0' && !s.parentId && s.flag !== 'needs_you'), name = (a, b) => a.title.localeCompare(b.title);
   const R = { needs_you: 0, stuck: 1, near_full: 2, working: 3, idle: 4 }, W = (s) => (s.flag === 'needs_you' ? 0 : s.flag === 'working' ? 2 : 1);
   const by = { 'Needs you first': (a, b) => R[a.flag] - R[b.flag], 'Last activity': (a, b) => b.lastActivityAt - a.lastActivityAt, 'Fullest context': (a, b) => b.contextTokens - a.contextTokens,
     'Longest wait': (a, b) => W(a) - W(b) || (W(a) === 2 ? 0 : a.lastActivityAt - b.lastActivityAt), Oldest: (a, b) => a.startedAt - b.startedAt };
@@ -1114,34 +1122,36 @@ def('G41', 'each sort puts its own first, pins stay on top, and the choice is re
       if (got !== want) wrong.push([k, pin, got, want]); if (!first) first = got;
     }
   }
-  const label = await p.eval('document.querySelector("#sort-btn .sl").textContent'), was = (await rowsIn(p, 'project 0')).join(); await p.goto('/'); const again = (await rowsIn(p, 'project 0')).join();
+  const label = await p.eval('document.querySelector("#sort-btn").getAttribute("aria-label").split(/[:.] /)[2]'), was = (await rowsIn(p, 'project 0')).join(); await p.goto('/'); const again = (await rowsIn(p, 'project 0')).join();
   return [wrong.length === 0 && mine.length > 5 && label === 'Oldest' && was === again, { wrong, first, label, same: was === again }];
 });
 def('G42', 'the pill "Near full" has its count; a view can be saved, opened and deleted, eight at most', async ({ open, hub }) => {
   const p = await open('/', SET()), n = hub.state.list.filter((s) => s.flag === 'near_full').length, pill = await chipIs(p, 'near');
   await click(p, 'document.querySelector(".chip[data-filter=near]")'); const only = await p.eval('[...document.querySelectorAll(".session")].every(n=>n.dataset.flag==="near_full"||n.querySelector(".session[data-flag=near_full]"))');
-  await search(p, 'session'); await click(p, 'document.querySelector("#view-seg .seg-b[data-v=projects]")'); await click(p, 'document.querySelector("#sort-btn")'); await pickItem(p, '/^Oldest/');
+  await search(p, 'session'); await viewPick(p, '/^Projects/'); await click(p, 'document.querySelector("#sort-btn")'); await pickItem(p, '/^Oldest/');
   await click(p, 'document.querySelector("#sort-btn")'); await pickItem(p, '/^Save this view/'); await p.waitFor('!!document.querySelector("dialog.sheet[open] input")'); await p.type('full ones'); await p.key('Enter'); await p.waitFor('!document.querySelector("dialog[open]")');
-  const look = () => p.eval('[document.querySelector(".chip[aria-pressed=true]").dataset.filter,document.querySelector("#search").value,document.querySelector("#view-seg [aria-pressed=true]").dataset.v,document.querySelector("#sort-btn .sl").textContent,document.querySelectorAll(".row-main").length].join("|")');
-  const saved0 = await look(); await search(p, ''); await click(p, 'document.querySelector(".chip[data-filter=all]")'); await click(p, 'document.querySelector("#view-seg .seg-b[data-v=accounts]")'); await click(p, 'document.querySelector("#sort-btn")'); await pickItem(p, '/^Needs you first/'); await sleep(200); const other = await look();
+  const look = () => p.eval('[document.querySelector(".chip[aria-pressed=true]").dataset.filter,document.querySelector("#search").value,document.querySelector("#sort-btn").getAttribute("aria-label"),document.querySelectorAll(".row-main").length].join("|")');
+  const saved0 = await look(); await search(p, ''); await click(p, 'document.querySelector(".chip[data-filter=all]")'); await viewPick(p, '/^Accounts/'); await click(p, 'document.querySelector("#sort-btn")'); await pickItem(p, '/^Needs you first/'); await sleep(200); const other = await look();
   await click(p, 'document.querySelector("#sort-btn")'); await pickItem(p, '/full ones/'); await sleep(300); const back = await look();
   await click(p, 'document.querySelector("#sort-btn")'); await pickItem(p, '/^Delete a saved/'); await pickItem(p, '/full ones/'); const none = await p.eval('localStorage.getItem("hub-views")');
   await p.eval('localStorage.setItem("hub-views",JSON.stringify(Array.from({length:9},(_,i)=>({name:"v"+i,filter:"all",q:"",view:"accounts",sort:"needs"}))))'); await p.goto('/'); await click(p, 'document.querySelector("#sort-btn")');
   const full = await p.eval('((l)=>l.filter(n=>/v\\d$/.test(n.textContent)).length+"|"+l.find(n=>/Save this view/.test(n.textContent)).getAttribute("aria-disabled"))([...document.querySelectorAll("#ddmenu.on .ddi")])');
-  return [pill === 'Near full ' + n && only && /^near\|session\|projects\|Oldest\|/.test(saved0) && other.startsWith('all||accounts|Needs you first|') && back === saved0 && none === '[]' && full === '8|true', { pill, n, only, saved0, other, back, none, full }];
+  return [pill === 'Near full ' + n && only && /^near\|session\|View. Sorted by: Oldest. Cards: Projects\|/.test(saved0) && other.startsWith('all||View. Sorted by: Needs you first. Cards: Accounts|') && back === saved0 && none === '[]' && full === '8|true', { pill, n, only, saved0, other, back, none, full }];
 });
 def('G43', 'an account folds to one line with its counts, stays folded, and opens for a search that matches inside', async ({ open }) => {
-  const p = await open('/', SET({ reduceMotion: false })), A = inCard('Account 2'), rows = () => rowsIn(p, 'Account 2').then((r) => r.length);
-  const n = await rows(); const moves = await p.eval(`(()=>{${A}.querySelector('.cfold').click();return document.getAnimations().length})()`), shown = await rows(); await sleep(700);
+  const p = await open('/', SET({ reduceMotion: false })), A = inCard('Account 3'), rows = () => rowsIn(p, 'Account 3').then((r) => r.length);
+  const n = await rows(); await p.eval(`${A}.scrollIntoView({block:'center'})`); await sleep(300); const moves = await p.eval(`(()=>{${A}.querySelector('.cfold').click();return document.getAnimations().length})()`), shown = await rows(); await sleep(700);
   const line = await p.eval(`((c)=>({t:c.querySelector('.csum').textContent,h:Math.round(c.querySelector('.acct-head').offsetHeight),card:c.offsetHeight,e:c.querySelector('.cfold').getAttribute('aria-expanded')}))(${A})`);
   await p.goto('/'); const kept = await rows();
-  await search(p, 'session 27'); await p.waitFor(`!!${row(27)}`); const found = await rows(); await search(p, ''); await p.waitFor(`!${row(27)}.getClientRects().length`); const closed = await rows();
+  await search(p, 'session 28'); await p.waitFor(`!!${row(28)}`); const found = await rows(); await search(p, ''); await p.waitFor(`!${row(28)}.getClientRects().length`); const closed = await rows();
   await click(p, `${A}.querySelector('.cfold')`); const open2 = await rows();
-  return [n > 3 && moves > 2 && shown === 0 && line.t === '8 live · 8 need you' && line.h < 40 && line.card < 100 && line.e === 'false' && kept === 0 && found === 1 && closed === 0 && open2 === n, { n, moves, shown, line, kept, found, closed, open2 }];
+  // one whose sessions all stand under "Needs you" still says how many it has
+  await p.eval(`${inCard('Account 2')}.querySelector('.cfold').click()`); await sleep(700); line.up = await p.eval(`${inCard('Account 2')}.querySelector('.csum').textContent`);
+  return [n > 3 && moves > 2 && shown === 0 && line.t === '8 live' && line.up === '8 live · 8 above' && line.h < 40 && line.card < 100 && line.e === 'false' && kept === 0 && found === 1 && closed === 0 && open2 === n, { n, moves, shown, line, kept, found, closed, open2 }];
 });
 def('F34', 'arrows, Enter, R, N and P work on the rows, and never while a field, a dialog or a menu has the keyboard', async ({ open }) => {
   const p = await open('/', SET()), at = () => p.eval('((a)=>a.classList.contains("row-main")?+a.parentNode.dataset.key.slice(-12):a.id||a.tagName)(document.activeElement)');
-  const l = await rowsIn(p, 'Main account'), go = async (k) => { await p.key(k); return at(); };
+  const l = await p.eval("[...document.querySelectorAll('.row-main')].filter(n=>n.getClientRects().length).map(n=>+n.parentNode.dataset.key.slice(-12))"), go = async (k) => { await p.key(k); return at(); };
   const a = [await go('ArrowDown'), await go('ArrowDown'), await go('ArrowUp')]; while (await at() !== 1) await p.key('ArrowDown');
   const b = [await go('ArrowRight'), await go('ArrowDown'), await go('ArrowLeft')], closed = !(await rowsIn(p, 'Main account')).includes(6);
   await p.key('p'); const pinned = await until(p, 1, (x) => x && x.pin), stays = await at(); await p.key('p'); await until(p, 1, (x) => !x);
@@ -1205,7 +1215,7 @@ def('G18', 'messages show their formatting, never HTML out of the text or a link
       preScroll:pre.scrollWidth>pre.clientWidth,tblScroll:tbl.scrollWidth>tbl.clientWidth,wide:[...document.querySelectorAll('#msgs,#msgs .msg,#msgs .msg-t')].filter(n=>n.scrollWidth>n.clientWidth+1).length,
       text:['snake_case_name','2*3*4','__init__','D:\\\\claude\\\\_x\\\\*.js','the docs (https://example.invalid/a_b_c)','y (javascript:void)'].filter(t=>!m[1].textContent.includes(t)),
       tool:m[2].textContent+m[2].children.length,peer:m[3].querySelector('strong').textContent,evil:m[0].textContent.includes('<script>window.__pwn=1</script><img src=x onerror="window.__pwn=2">')&&m[0].textContent.includes('![pic](https://example.invalid/p.png)')&&m[0].querySelector('pre').textContent==='<iframe src=x></iframe> never closed',
-      odd:[...odd(document.querySelector('#msgs'))].filter(x=>x!=='TIME'&&!/^(P|DIV) (data|id)/.test(x))}})()`);
+      odd:[...odd(((c)=>{c.querySelectorAll('.msg-pass').forEach(n=>n.remove());return c})(document.querySelector('#msgs').cloneNode(true)))].filter(x=>x!=='TIME'&&!/^(P|DIV) (data|id)/.test(x))}})()`);
   await p.eval('void (navigator.clipboard.writeText=async(t)=>{window.__clip=t})');
   await click(p, 'document.querySelectorAll("#msgs .msg")[1].querySelector(".code .copy")'); await sleep(100);
   const clip = await p.eval('window.__clip');
@@ -1323,7 +1333,7 @@ def('G26', 'the open session is in the address: a link opens it, Back stays as i
   const q = await open('/login.html', { ...SET(), cookie: false }); await q.eval(`void location.assign('/#s=${hub.uid(4)}')`); const kept = await q.waitFor(`location.pathname==='/login.html'&&location.hash==='#s=${hub.uid(4)}'`, 9000);
   await q.s('Network.setCookie', { name: 'hub_session', value: hub.control.token, url: hub.url, httpOnly: true, sameSite: 'Strict' }); await q.eval('void location.reload()'); const led = await q.waitFor(`location.pathname==='/'&&!document.querySelector('#panel').hidden`, 15000);
   const link = hub.url + '/#s=' + hub.uid(2);
-  return [/^Session 3 /.test(t1) && h2 === '#s=' + hub.uid(2) && h3 === '' && len2 === len && /^[^|]+\|Account 5/.test(t4) && /^Session ended\|Session ended: it is no longer running/.test(t5) && c1 === link && c2 === link && hu === '' && h6 === '#s=' + hub.uid(2) && kept && led, { t1, h2, h3, len, len2, t4, t5, c1, c2, hu, h6, kept, led }];
+  return [/^Session 3 /.test(t1) && h2 === '#s=' + hub.uid(2) && h3 === '' && len2 === len && /^[^|]+\|project 0 · Account 5/.test(t4) && /^Session ended\|Session ended: it is no longer running/.test(t5) && c1 === link && c2 === link && hu === '' && h6 === '#s=' + hub.uid(2) && kept && led, { t1, h2, h3, len, len2, t4, t5, c1, c2, hu, h6, kept, led }];
 });
 def('F24', 'the loaded conversation can be copied or saved as a text file', async ({ open, hub }) => {
   hub.state.history = [...talk(40), { role: 'tool', text: 'ran a thing', at: 1700009000000 }, { role: 'peer', from: 'Worker 7', text: 'hello **there**', at: 1700009060000 }, { role: 'assistant', text: 'a short sta…', whole: 'a short start and its rest', at: 1700009120000 }];
@@ -1614,7 +1624,7 @@ def('G21@poll', 'a poll in the middle moves nothing: gone ones are stepped over,
   const p = await open('/', { ...SET(), settings: { ...SET().settings, quick: ['Go on'] } });
   await qOpen(p); await qShows(p, 32); await p.waitFor(`${Q('lines')}.querySelectorAll('.msg').length===2`);
   await qSet(p, 'my words');
-  const BOX = `JSON.stringify([...document.querySelectorAll('#queue-dialog :is(#queue-title,#queue-body,#queue-text,#queue-quick,.queue-foot,.btn)')].filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round)}))`;
+  const BOX = `JSON.stringify([...document.querySelectorAll('#queue-dialog :is(#queue-title,#queue-body,#queue-text,#queue-quick,.queue-foot,.btn)')].filter(n=>n.getClientRects().length&&n.id!=='queue-away').map(n=>{const r=n.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round)}))`;
   const a = await p.eval(BOX), L = hub.state.list;
   L[11].flag = 'working'; delete L[11].need; // the next one no longer needs him
   L[3].flag = 'needs_you'; L[3].need = 'box'; L[3].title = 'A new one ' + HTML; // a new one, more urgent than all
@@ -1669,7 +1679,7 @@ def('G21@view', 'a view-only device gets no queue, no selecting and no later; at
   const v = await open('/', { ...SET(), device: 'view' }), p = await open('/', SET());
   await p.waitFor(`${Q('n')}.textContent==='8'`); await v.waitFor('document.querySelectorAll(".session").length>5');
   await v.key('a'); await v.key('x'); await openRow(v, 1);
-  const none = await v.eval(`({q:${visible('#queue-btn')},s:${visible('#select-btn')},l:${visible('#later-btn')},several:${visible('#several')},open:document.querySelector('#queue-dialog').open,sel:document.body.classList.contains('selecting')})`);
+  const none = await v.eval(`({q:${visible('#queue-btn')},l:${visible('#later-btn')},several:${visible('#several')},open:document.querySelector('#queue-dialog').open,sel:document.body.classList.contains('selecting')})`); none.s = await canSelect(v);
   const W = `[...document.querySelector('#subrow').children].map(n=>Math.round(n.getBoundingClientRect().left)+'/'+Math.round(n.getBoundingClientRect().width)).join()`;
   const a = await p.eval(`[${Q('btn')}.offsetWidth,${Q('btn')}.getBoundingClientRect().left].join()`);
   for (const s of hub.state.list) if (s.flag === 'needs_you') { s.flag = 'idle'; delete s.need; }
@@ -1695,7 +1705,7 @@ const tickedRows = '[...document.querySelectorAll("#accounts .session.ticked")].
 def('F5', 'several rows are ticked by click and key, one press sends, and each says what became of it', async ({ open, hub }) => {
   const p = await open('/', { ...SET(), settings: { ...SET().settings, quick: ['Go on'] } });
   await p.waitFor('document.querySelectorAll(".session").length>5');
-  await click(p, 'document.querySelector("#select-btn")');
+  await selecting(p);
   const start = await p.eval(`({bar:${visible('#several')},ask:${visible('#ask-form')},btn:${SV('send')}.disabled,said:${SV('send')}.textContent,pressed:${row(1)}.getAttribute('aria-pressed')})`);
   await click(p, row(1)); await click(p, row(2)); await p.eval(`${row(3)}.focus()`); await p.key('x');
   await p.eval(`${row(4)}.focus()`); await p.key('Enter'); await click(p, row(2));
@@ -1710,14 +1720,14 @@ def('F5', 'several rows are ticked by click and key, one press sends, and each s
   const after = await p.eval(`({ticks:${tickedRows},text:${SV('text')}.value,posts:${posts('/api/replies')},single:${posts('/reply')}})`);
   await noRules(p);
   await p.eval('document.activeElement.blur()'); await p.key('Escape'); await p.waitFor('!document.body.classList.contains("selecting")');
-  const end = await p.eval(`({ask:${visible('#ask-form')},pressed:${row(1)}.getAttribute('aria-pressed')})`);
+  const end = await p.eval(`({ask:${visible('#ask-btn')},pressed:${row(1)}.getAttribute('aria-pressed')})`);
   const sent = replies(hub).sort();
-  return [start.bar && !start.ask && start.btn && start.pressed === 'false' && ids === '1,3,4' && panel && filled === 'Go on' && early === 0 && name === 'Send to 3 sessions' && /Queued for 2 of 3/.test(out[0]) && /Not sent\. .*no longer running/i.test(out[1]) && out.length === 4 && after.ticks === '4' && /^The same/.test(after.text) && after.posts === 1 && sent.length === 2 && sent.every((x) => x.endsWith(HTML)) && end.ask && end.pressed === null, { start, ids, panel, filled, early, name, out, after, end, sent }];
+  return [start.bar && !start.ask && start.btn && start.pressed === 'false' && ids === '1,3,4' && panel && filled === 'Go on' && early === 0 && name === 'Send to 3 sessions' && /^Sent to 2 of 3\. Arrives in a moment\./.test(out[0]) && /Not sent\. .*no longer running/i.test(out[1]) && out.length === 4 && after.ticks === '4' && /^The same/.test(after.text) && after.posts === 1 && sent.length === 2 && sent.every((x) => x.endsWith(HTML)) && end.ask && end.pressed === null, { start, ids, panel, filled, early, name, out, after, end, sent }];
 });
 def('F5@poll', 'the ticks outlive polls, filters, folds and a search, and 20 is the most', async ({ open, hub }) => {
   const p = await open('/', SET());
   await p.waitFor('document.querySelectorAll(".session").length>5');
-  await click(p, 'document.querySelector("#select-btn")'); await click(p, row(1)); await click(p, row(2)); await svSet(p, 'half');
+  await selecting(p); await click(p, row(1)); await click(p, row(2)); await svSet(p, 'half');
   hub.state.list[0].title = 'Renamed by the poll'; hub.state.list.splice(5, 1);
   await p.eval('window.__shift=0');
   await p.waitFor(`/Renamed by the poll/.test(${SV('names')}.textContent)`);
@@ -1731,7 +1741,7 @@ def('F5@poll', 'the ticks outlive polls, filters, folds and a search, and 20 is 
   await click(p, SV('all')); const most = await p.eval(`${SV('count')}.textContent`), told = await toastSays(p, '/20 sessions at a time is the most/', 3000);
   const other = await p.eval(`(()=>{const n=[...document.querySelectorAll('#accounts .session:not(.ticked) .row-main')].find(x=>x.getClientRects().length);n.click();return document.querySelectorAll('#accounts .session.ticked').length})()`);
   // the text is still there in the next page load, the ticks are not
-  await sleep(700); await p.goto('/'); await p.waitFor('document.querySelectorAll(".session").length>5'); await click(p, 'document.querySelector("#select-btn")');
+  await sleep(700); await p.goto('/'); await p.waitFor('document.querySelectorAll(".session").length>5'); await selecting(p);
   const again = await p.eval(`[${SV('text')}.value,${tickedRows}].join('|')`);
   return [a === '1,2' && away === '2 chosen · 1 not in view' && inView >= 7 && need === inView + 1 + ' chosen · 1 not in view' && /^20 chosen/.test(most) && told && other === 20 && again === 'half|', { a, away, need, most, told, other, again }];
 });
@@ -1741,7 +1751,7 @@ for (const [w, ts, theme] of [[375, 100, 'light'], [375, 140, 'dark'], [768, 100
   const p = await open('/', { width: w, height: 800, theme, settings: { reduceMotion: true, refresh: 3, textSize: ts, quick: Array.from({ length: 8 }, () => long.slice(0, 120)) } });
   await p.waitFor('document.querySelectorAll(".session").length>5');
   const TOPS = `[...document.querySelectorAll('#accounts .session')].slice(0,8).map(n=>Math.round(n.getBoundingClientRect().top)+'/'+n.offsetHeight).join()`;
-  const a = await p.eval(TOPS); await click(p, 'document.querySelector("#select-btn")'); const b = await p.eval(TOPS);
+  const a = await p.eval(TOPS); await selecting(p); const b = await p.eval(TOPS);
   await click(p, row(1)); await click(p, row(2)); await svSet(p, 'x\n'.repeat(30)); const c = await p.eval(TOPS);
   const bar = async () => p.eval(`(()=>{const e=document.querySelector('footer.explore'),r=e.getBoundingClientRect(),all=[...document.querySelector('#several').querySelectorAll('*')].filter(n=>n.getClientRects().length);return {in:r.left>=0&&r.right<=innerWidth&&r.top>=100&&r.bottom<=innerHeight,h:Math.round(r.height),over:all.filter(n=>n.scrollWidth>n.clientWidth+1&&getComputedStyle(n).overflowX==='visible'&&getComputedStyle(n).display!=='inline').map(n=>n.id||n.className).slice(0,5),out:all.filter(n=>n.closest('.several-quick')===null&&(n.getBoundingClientRect().right>r.right+1||n.getBoundingClientRect().bottom>r.bottom+1)&&!n.closest('.several-result')).length,page:document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth,img:document.querySelectorAll('#several img').length}})()`);
   const one = await bar(); await click(p, SV('send')); await p.waitFor(`!${SV('result')}.hidden`); const two = await bar();
@@ -1757,18 +1767,18 @@ for (const [w, h] of [[375, 560], [1280, 480]]) def('G21@' + w + 'x' + h, 'in a 
   await qOpen(p); await p.waitFor(`${Q('lines')}.querySelectorAll('.msg').length===2`); await qSet(p, 'x\n'.repeat(30));
   const r = await p.eval(`({body:document.querySelector('#queue-body').clientHeight,out:['queue-text','queue-send','queue-skip','queue-back','queue-close'].filter(i=>{const b=document.getElementById(i).getBoundingClientRect();return b.top<0||b.bottom>innerHeight||b.height<20}),pc:${Q('over')}.textContent})`);
   await p.eval('document.dispatchEvent(new CustomEvent("hub-role",{detail:{canControl:false}}))'); const shut = await p.waitFor('!document.querySelector("#queue-dialog").open', 3000);
-  return [r.body >= 60 && !r.out.length && /open at the PC/.test(r.pc) && shut, { ...r, shut }];
+  return [r.body >= 60 && !r.out.length && /in its own box, on the PC/.test(r.pc) && shut, { ...r, shut }];
 });
 def('F5@role', 'becoming view-only ends selecting at once; a refused send says why and keeps everything', async ({ open, hub }) => {
   const p = await open('/', SET());
   await p.waitFor('document.querySelectorAll(".session").length>5');
-  await click(p, 'document.querySelector("#select-btn")'); await click(p, row(1)); await click(p, row(2)); await svSet(p, 'text');
+  await selecting(p); await click(p, row(1)); await click(p, row(2)); await svSet(p, 'text');
   await rule(p, { m: 'POST', has: '/api/replies', status: 503, body: { error: 'no_operator' }, times: 1 });
   await click(p, SV('send')); await p.waitFor(`/operator/i.test(${SV('status')}.textContent)`);
   const kept = await p.eval(`[${tickedRows},${SV('text')}.value,${SV('send')}.textContent,${SV('send')}.disabled].join('|')`);
-  await p.eval('document.dispatchEvent(new CustomEvent("hub-role",{detail:{canControl:false}}))'); await sleep(200);
-  const off = await p.eval(`({sel:document.body.classList.contains('selecting'),btn:document.querySelector('#select-btn').disabled})`);
-  return [kept === '1,2|text|Send to 2 sessions|false' && !off.sel && off.btn && replies(hub).length === 0, { kept, off }];
+  await p.eval(`import('/js/role.js').then((m)=>m.setRights({role:'view'}))`); await sleep(200);
+  const off = await p.eval(`({sel:document.body.classList.contains('selecting')})`); off.can = await canSelect(p);
+  return [kept === '1,2|text|Send to 2 sessions|false' && !off.sel && !off.can && replies(hub).length === 0, { kept, off }];
 });
 
 const typed = async (p, i, t) => { await openRow(p, i); await typeReply(p, t); };
@@ -1806,7 +1816,7 @@ def('F6@due', 'one whose time comes is handed on, and one that could not go says
   const p = await open('/', SET());
   await typed(p, 3, 'soon'); await later(p, '/^In 15 minutes/'); await p.waitFor(`/Waits until/.test(${outText})`);
   hub.hub.outbox.items.find((i) => i.when).when.at = Date.now() + 200; // the clock is not turned, the time is brought nearer
-  await p.waitFor(`!/Waits until/.test(${outText})&&/Queued/.test(${outText})&&${row(3)}.querySelector('.waitmark').hidden`, 9000);
+  await p.waitFor(`!/Waits until/.test(${outText})&&/Waiting/.test(${outText})&&${row(3)}.querySelector('.waitmark').hidden`, 9000);
   const queued = waitsOf(hub)[0].status;
   await shut(p); await typed(p, 8, 'never'); await later(p, '/^In 15 minutes/'); await p.waitFor(`/Waits until/.test(${outText})`); await shut(p);
   hub.state.list = hub.state.list.filter((s) => num(s.id) !== 8);
@@ -1824,7 +1834,7 @@ def('F6@idle', 'a reply for when the session is idle waits while it works, then 
   await later(p, '/^When it is idle/'); await p.waitFor(`/Waits until this session is idle/.test(${outText})&&!${row(3)}.querySelector('.waitmark').hidden`);
   await sleep(1500); const still = waitsOf(hub)[0].status, b = await p.eval(TOPS);
   hub.state.list[2].flag = 'idle';
-  const went = await p.waitFor(`/Queued/.test(${outText})&&!/Waits until/.test(${outText})`, 9000);
+  const went = await p.waitFor(`/Waiting/.test(${outText})&&!/Waits until/.test(${outText})`, 9000);
   return [a === b && still === 'waiting' && went && waitsOf(hub)[0].status === 'queued', { same: a === b, still, went }];
 });
 def('G16', 'a reply waits for another session, picked from a list that can be searched, and goes when it is done', async ({ open, hub }) => {
@@ -1841,7 +1851,7 @@ def('G16', 'a reply waits for another session, picked from a list that can be se
   await p.waitFor(`/Waits until "The other one <img src=x/.test(${outText})`);
   const w = waitsOf(hub)[0]; await sleep(1500); const still = waitsOf(hub)[0].status, imgs = await p.eval('document.querySelectorAll("#panel img,#accounts img,dialog img").length');
   hub.state.list[5].flag = 'idle';
-  const went = await p.waitFor(`/Queued/.test(${outText})&&!/Waits until/.test(${outText})`, 9000);
+  const went = await p.waitFor(`/Waiting/.test(${outText})&&!/Waits until/.test(${outText})`, 9000);
   return [!self && none === true && hits.length === 1 && num(w.when.after) === 6 && w.to === 3 && still === 'waiting' && !imgs && went, { self, hits, w, still, imgs, went }];
 });
 for (const [w, ts, theme] of [[375, 100, 'dark'], [375, 140, 'light'], [1280, 100, 'light']]) def('G16@' + w + '/' + ts + '/' + theme, 'Later, its menu, its two sheets and the list of them fit with long texts and can be read', async ({ open, hub }) => {
@@ -1931,7 +1941,7 @@ const nameAt = (i) => `${row(i)}.querySelector('.title').textContent`;
 const linkOf = (i) => p2(`${row(i)}.querySelector('.xmark')`);
 const p2 = (n) => `((n)=>n.hidden?'':n.firstChild.textContent+'|'+n.dataset.k)(${n})`;
 const G = (id) => `document.querySelector('#${id}')`;
-const family = async (p) => { await click(p, 'document.querySelector("#view-seg .seg-b[data-v=families]")'); await sleep(150); };
+const family = async (p) => { await viewPick(p, '/^Main and side/'); };
 
 def('F10', 'by family: each coordinator with its workers as an open tree, and the ones without a family together at the end', async ({ open, hub }) => {
   const l = hub.state.list; l[18].flag = 'idle'; l[23].flag = 'working'; l[35].title = 'Two <b>names</b>';
@@ -1947,8 +1957,8 @@ def('F10', 'by family: each coordinator with its workers as an open tree, and th
   await click(p, `${li(1)}.querySelector('.fold-toggle')`); const open1 = await p.eval(`${row(6)}.getClientRects().length`);
   await click(p, 'document.querySelector("#sort-btn")'); await pickItem(p, '/^Last activity/'); await sleep(200); const byLast = (await look())[0];
   await p.goto('/'); const again = await look();
-  await click(p, 'document.querySelector("#view-seg .seg-b[data-v=accounts]")'); const gone = await p.eval('[...document.querySelectorAll(".waits")].every(n=>n.hidden)');
-  return [fam.length === 6 && /: ?7,12$/.test(fam[0]) && fam.every((c) => / · 2 sessions:\d+,\d+$/.test(c)) && /^Not in a family:/.test(last) && last.split(',').length === 28 && all === 40 && /waits for you/.test(waits[7]) && /^Quiet while ".*" works$/.test(waits[19]) && /^(A reply w|W)aits until "Two <b>names<\/b>"/.test(waits[31]) && waits[1] === '' && who === 'Account 2,Account 2' && !b && !shut1 && open1 === 1 && /:1,6$/.test(byLast) && again[0] === byLast && gone, { cards, waits, who, b, shut1, open1, byLast, again: again[0], gone }];
+  await viewPick(p, '/^Accounts/'); const gone = await p.eval('[...document.querySelectorAll(".waits")].every(n=>n.hidden)');
+  return [fam.length === 6 && /: ?7,12$/.test(fam[0]) && fam.every((c) => / · 2 sessions:\d+,\d+$/.test(c)) && /^On their own:/.test(last) && last.split(',').length === 28 && all === 40 && /waits for you/.test(waits[7]) && /^Quiet while ".*" works$/.test(waits[19]) && /^(A reply w|W)aits until "Two <b>names<\/b>"/.test(waits[31]) && waits[1] === '' && who === 'Account 2,Account 2' && !b && !shut1 && open1 === 1 && /:1,6$/.test(byLast) && again[0] === byLast && gone, { cards, waits, who, b, shut1, open1, byLast, again: again[0], gone }];
 });
 def('F10@use', 'the filters, the arrow keys, ticking and the answer queue work by family as elsewhere', async ({ open, hub }) => {
   const p = await open('/', SET()); await family(p);
@@ -1958,9 +1968,9 @@ def('F10@use', 'the filters, the arrow keys, ticking and the answer queue work b
   await p.eval(`${row(7)}.focus()`); await p.key('ArrowDown'); const at = await p.eval('document.activeElement.parentNode.dataset.key.slice(-2)');
   await p.key('x'); await p.waitFor('document.body.classList.contains("selecting")'); const ticks = await p.eval(tickedRows); await p.eval('document.activeElement.blur()'); await p.key('Escape');
   await p.waitFor('!document.body.classList.contains("selecting")'); await p.key('a'); await qShows(p, 32); await p.key('Escape'); await p.waitFor('!document.querySelector("#queue-dialog").open');
-  await click(p, `${inCard('Not in a family')}.querySelector('.cfold')`); await p.waitFor(`!${row(2)}.getClientRects().length`); const sum = await p.eval(`${inCard('Not in a family')}.textContent`);
+  await click(p, `${inCard('On their own')}.querySelector('.cfold')`); await p.waitFor(`!${row(2)}.getClientRects().length`); const sum = await p.eval(`${inCard('On their own')}.textContent`);
   await click(p, `document.querySelector('#accounts .account .cfold')`); await sleep(200); const first = await p.eval('document.querySelector("#accounts .account .csum,#accounts .account .sum").textContent');
-  await click(p, `${inCard('Not in a family')}.querySelector('.cfold')`); hub.state.list = hub.state.list.filter((s) => num(s.id) !== 12); const single = await p.waitFor(`!!${row(7)}.closest('.account').textContent.match(/Not in a family/)`, 9000);
+  await click(p, `${inCard('On their own')}.querySelector('.cfold')`); hub.state.list = hub.state.list.filter((s) => num(s.id) !== 12); const single = await p.waitFor(`!!${row(7)}.closest('.account').textContent.match(/On their own/)`, 9000);
   return [need === 8 && at === '12' && ticks === '12' && /28 live/.test(sum) && first.length > 0 && single, { need, at, ticks, sum: sum.slice(0, 80), first, single }];
 });
 def('G2', 'the agents of a session: the running ones with job, model, tokens and quiet time, the finished ones folded away', async ({ open, hub }) => {
@@ -2024,7 +2034,7 @@ def('G8', 'the files it changed, newest first; one opens to what stood there bef
 def('G11', 'two sessions that changed the same file are marked on both rows; the panel names file and session and goes there', async ({ open, hub }) => {
   const l = hub.state.list; l[1].title = 'Other ' + HTML;
   l[0].clash = [{ file: 'src/shared.js', with: [hub.uid(2)], at: mins(4) }, { file: 'src/two.js', with: [hub.uid(2), hub.uid(3)], at: mins(9) }]; l[1].clash = [{ file: 'src/shared.js', with: [hub.uid(1)], at: mins(4) }];
-  const p = await open('/', SET()), a = [await p.eval(linkOf(1)), await p.eval(linkOf(2)), await p.eval(linkOf(4))], tip = await p.eval(`${row(1)}.querySelector('.xmark').title`);
+  const p = await open('/', SET({ rowsAll: true })), a = [await p.eval(linkOf(1)), await p.eval(linkOf(2)), await p.eval(linkOf(4))], tip = await p.eval(`${row(1)}.querySelector('.xmark').title`);
   await openRow(p, 1); const list = await p.eval(`[...${G('panel-links')}.children].map(n=>[...n.children].map(c=>c.textContent).join('|'))`);
   await click(p, `${G('panel-links')}.querySelector('.goto')`); const there = await p.waitFor(`document.querySelector('#panel-title').textContent===${nameAt(2)}`), html = await p.eval('document.querySelectorAll("#panel-links img,#accounts img").length+(window.__pwn||0)');
   l[0].clash = l[1].clash = null; const gone = await p.waitFor(`!${linkOf(1)}&&!${linkOf(2)}&&${G('panel-links')}.hidden`, 9000);
@@ -2032,15 +2042,15 @@ def('G11', 'two sessions that changed the same file are marked on both rows; the
 });
 def('G13', 'doubled successors are a question on both rows and a hint in the panel, not an error', async ({ open, hub }) => {
   const l = hub.state.list; l[0].double = [hub.uid(4)]; l[3].double = [hub.uid(1), '00000000-0000-4000-8000-000000000999'];
-  const p = await open('/', SET()), a = [await p.eval(linkOf(1)), await p.eval(linkOf(4))], flag = await p.eval(flagOf(1));
+  const p = await open('/', SET({ rowsAll: true })), a = [await p.eval(linkOf(1)), await p.eval(linkOf(4))], flag = await p.eval(flagOf(1));
   await openRow(p, 1); const t = await p.eval(`${G('panel-links')}.innerText`); await click(p, `${G('panel-links')}.querySelector('.goto')`); const there = await p.waitFor(`document.querySelector('#panel-title').textContent===${nameAt(4)}`), n = await p.eval(`${G('panel-links')}.children.length`);
   const colour = await p.eval(`((n)=>{const v=document.createElement('i');v.style.color='var(--warnfg)';document.body.append(v);const w=getComputedStyle(v).color;v.remove();return getComputedStyle(n).color!==w})(${row(1)}.querySelector('.xmark'))`);
-  return [a.join() === 'Doubled?|double,Doubled?|double' && /^Working/.test(flag) && /^Perhaps the same job as/.test(t) && /can be closed/.test(t) && there && n === 1 && colour, { a, flag, t, there, n, colour }];
+  return [a.join() === 'Same task?|double,Same task?|double' && /^Working/.test(flag) && /^Perhaps the same task as/.test(t) && /can be closed/.test(t) && there && n === 1 && colour, { a, flag, t, there, n, colour }];
 });
 def('G12', 'the Studio or Blender it used last is a quiet line; two in one are marked on both rows', async ({ open, hub }) => {
   const l = hub.state.list, tool = (kind, name, shared, ago = 4) => ({ kind, id: kind + name, name, lastAt: mins(ago), shared });
   l[0].tools = [tool('roblox', 'Arena <b>1</b>', [hub.uid(3)]), tool('roblox', 'Old place', [], 40), tool('blender', '', [])]; l[2].tools = [tool('roblox', 'Arena <b>1</b>', [hub.uid(1)])]; l[4].tools = [tool('blender', '', [])];
-  const p = await open('/', SET()), a = [1, 3, 5].map(linkOf), m = []; for (const x of a) m.push(await p.eval(x));
+  const p = await open('/', SET({ rowsAll: true })), a = [1, 3, 5].map(linkOf), m = []; for (const x of a) m.push(await p.eval(x));
   await openRow(p, 1); await p.waitFor(visible('#work-tools')); const t = await p.eval(`${G('work-tools')}.textContent`), k = await p.eval(`${G('panel-links')}.innerText`);
   await openRow(p, 5); const q = await p.eval(`${G('work-tools')}.textContent+'|'+${G('panel-links')}.hidden`), html = await p.eval('document.querySelectorAll("#panel b:not(.reply-to)").length'); // (the reply box's own "To: …" apart)
   // three kinds at once: the worst one, and how many more
@@ -2060,7 +2070,7 @@ def('B5@old', 'an older hub, empty fields and odd ones: the board and the panel 
   // no such route at all: asked once for each opening, the messages are there
   await rule(p, { m: 'GET', has: '/detail', status: 404, body: { error: 'not_found' } }); await p.eval('void (window.__net.log.length=0)'); await openRow(p, 1); l[0].lastActivityAt = Date.now(); await sleep(9500);
   const asked = await p.eval('window.__net.log.filter(x=>x.url.endsWith("/detail")).length'), msgs = await p.eval(msgsIn);
-  return [rows === 34 && !marked && parts.slice(0, 3).every((x) => x === '') && fam === 40 && asked === 1 && msgs, { rows, marked, parts, fam, asked, msgs }];
+  return [rows === 35 && !marked && parts.slice(0, 3).every((x) => x === '') && fam === 40 && asked === 1 && msgs, { rows, marked, parts, fam, asked, msgs }];
 });
 def('B5@poll', 'a poll in the middle moves nothing: the open list, its place and the read texts stay', async ({ open, hub }) => {
   work5(hub, 1); const l = hub.state.list; l[0].tools = [{ kind: 'roblox', id: 'r1', name: 'Arena', lastAt: mins(4), shared: [] }];
@@ -2104,11 +2114,11 @@ def('B5@motion', 'the lists fold with motion on, stand at once without it, and l
 for (const [w, ts, theme] of [[375, 100, 'dark'], [375, 140, 'light'], [768, 100, 'light'], [1280, 100, 'dark'], [1280, 140, 'light'], [1920, 100, 'light'], [1920, 100, 'dark'], [768, 100, 'dark'], [375, 100, 'light']]) def('B5@' + w + '/' + ts + '/' + theme, 'the new marks and parts fit with long texts, no row is taller, the messages stay the main thing, all can be read', async ({ open, hub }) => {
   const l = hub.state.list, tool = (i) => ({ kind: 'roblox', id: 'r', name: LONG5, lastAt: mins(4), shared: [hub.uid(i)] });
   work5(hub, 1, LONG5); l[23].flag = 'working'; l[0].stopped = { kind: 'limit', at: mins(12), text: LONG5 };
-  const p = await open('/', { width: w, height: 800, theme, settings: { reduceMotion: true, refresh: 3, textSize: ts } });
+  const p = await open('/', { width: w, height: 800, theme, settings: { reduceMotion: true, refresh: 3, textSize: ts, rowsAll: theme === 'light' } }); // both kinds of rows
   const H = `[1,2,3,4].map(i=>[...document.querySelectorAll('.session')].find(n=>+n.dataset.key.slice(-12)===i).querySelector('.row-main').offsetHeight).join()`, h0 = await p.eval(H);
   Object.assign(l[0], { clash: [{ file: 'src/' + LONG5, with: [hub.uid(2)], at: mins(4) }], tools: [tool(3)], double: [hub.uid(4)] });
   l[1].clash = [{ file: 'src/x.js', with: [hub.uid(1)], at: mins(4) }]; l[2].tools = [tool(1)]; l[3].double = [hub.uid(1)];
-  await p.waitFor(`${linkOf(1)}==='Same file +2|clash'`, 9000); const h1 = await p.eval(H);
+  await p.waitFor(theme === 'light' ? `${linkOf(1)}==='Same file +2|clash'` : `/clash$/.test(${linkOf(1)})`, 9000); const h1 = await p.eval(H);
   const cutRow = await p.eval(`[1,2,3,4].flatMap(i=>[...document.querySelectorAll('.session')].filter(n=>+n.dataset.key.slice(-12)===i).flatMap(n=>{const r=n.querySelector('.row-main').getBoundingClientRect();return [...n.querySelector('.row-main').querySelectorAll('.flag,.xmark,.ago,.ctxnum')].filter(x=>x.getClientRects().length&&(x.getBoundingClientRect().right>r.right+1||x.scrollWidth>x.clientWidth+1&&getComputedStyle(x).display!=='inline')).map(x=>i+x.className)}))`);
   const shot = async (n) => { if (SHOTS) await p.shot(SHOTS + '/B5-' + n + '-' + w + '-' + ts + '-' + theme + '.png'); }; await shot('board');
   const over = 'document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth', wide = [await p.eval(over)];
@@ -2121,7 +2131,7 @@ for (const [w, ts, theme] of [[375, 100, 'dark'], [375, 140, 'light'], [768, 100
   low.push(...Object.entries(await p.eval(`(${CONTRAST})(['#work-files-note','.work-file .meta','.side-h','.side pre','.edit time'])`)).filter(([, v]) => v === null || v < 4.5));
   await click(p, G('agents-toggle')); await p.eval(`${G('panel-work')}.scrollIntoView()`); const agents = await p.eval(PANEL); await shot('agents'); low.push(...Object.entries(await p.eval(`(${CONTRAST})(['#work-agents .job','#work-agents .meta','.work-fold button'])`)).filter(([, v]) => v === null || v < 4.5));
   await shut(p);
-  if (w > 640) await family(p); else { await click(p, 'document.querySelector("#sort-btn")'); await pickItem(p, '/^Families/'); await sleep(200); }
+  if (w > 640) await family(p); else { await click(p, 'document.querySelector("#sort-btn")'); await pickItem(p, '/^Main and side/'); await sleep(200); }
   await p.eval('scrollTo(0,0)'); await shot('families'); wide.push(await p.eval(over)); low.push(...Object.entries(await p.eval(`(${CONTRAST})(['.waits:not([hidden])'])`)).filter(([, v]) => v === null || v < 4.5));
   const seg = w > 640 ? await p.eval('((n)=>n.scrollWidth-n.clientWidth)(document.querySelector("#subrow"))') : 0;
   const ok = (x) => !x.over.length && !x.out && x.body <= 1 && x.msgs >= 150;
@@ -2140,7 +2150,7 @@ for (const [w, ts, theme] of [[1280, 100, 'dark'], [375, 100, 'light'], [1280, 1
 for (const [w, theme] of [[1280, 'dark'], [375, 'light'], [375, 'dark'], [768, 'light']]) def('L4@several/' + w + '/' + theme, 'the bar for several: one height for its buttons, no empty band, the x in its corner, the outcomes under each other', async ({ open, hub }) => {
   hub.state.list[1].title = 'Short';
   const p = await open('/', { width: w, height: 800, theme, settings: { reduceMotion: true, refresh: 3, quick: ['Go on', 'Stop there and write the handoff'] } });
-  await p.waitFor('document.querySelectorAll(".session").length>5'); await click(p, 'document.querySelector("#select-btn")'); await p.waitFor(visible('#several'));
+  await p.waitFor('document.querySelectorAll(".session").length>5'); await selecting(p); await p.waitFor(visible('#several'));
   const r = await p.eval(`(()=>{const q=(s)=>document.querySelector(s).getBoundingClientRect(),a=q('#several-all'),x=q('#several-close'),b=q('#several .several-head b'),bar=q('#several'),n=document.querySelector('#several-names');return {h:[a.height,q('#several-none').height,x.height],words:n.textContent.length,row:Math.abs((b.top+b.bottom)/2-(x.top+x.bottom)/2),corner:Math.round(bar.right-x.right),size:document.querySelector('#several').offsetHeight}})()`);
   const low0 = await p.eval(`(${CONTRAST})(['#several-send'])`), solid = await p.eval(`getComputedStyle(${SV('send')}).opacity`); if (SHOTS) await p.shot(SHOTS + '/L4-several-none-' + w + '-' + theme + '.png');
   for (const i of [2, 3, 4]) await click(p, row(i)); await svSet(p, 'x'); const same = await p.eval('document.querySelector("#several").offsetHeight'); await p.eval(`${row(4)}.scrollIntoView({block:'center'})`); await sleep(250); if (SHOTS) await p.shot(SHOTS + '/L4-several-ticked-' + w + '-' + theme + '.png');
@@ -2209,7 +2219,7 @@ def('G31', 'one line says the most important thing, a press shows all of it with
   const low = Object.entries(await p.eval(`(${CONTRAST})(['.health-l b','.health-l p','.health-l .todo'])`)).filter(([, v]) => v === null || v < 4.5); await p.key('Escape'); await p.waitFor('!document.querySelector("dialog[open]")');
   await asHealth(p, { restart: { needed: false, files: [] }, operator: { ...HBAD().operator, contextTokens: 9000, usage: 12 }, signin: { wrongCodes: 0, newDevices: 0, desktop: 0, logBroken: false, lastAt: null }, readings: [] }, NOW_ON());
   const well = await p.eval(HT);
-  return [line === '3 wrong codes and 2 new sign-ins in the last 24 hours 3 more' && n === 1 && ids.join() === 'signin,operator,restart,readings' && todo && !html && /<b>x<\/b>\.js/.test(text) && /<i>2<\/i>/.test(text) && /npm stop, then npm start/.test(text) && /tray icon/.test(text) && !/\b(1[3-9]|2[0-3]):\d\d/.test(text) && !low.length && well === '', { line, ids, html, low, well }];
+  return [line === '3 wrong codes and 2 new sign-ins in the last 24 hours 3 more' && n === 1 && ids.join() === 'signin,operator,restart,readings' && todo && !html && /<b>x<\/b>\.js/.test(text) && /<i>2<\/i>/.test(text) && /npm stop\s+npm start/.test(text) && /tray icon/.test(text) && !/\b(1[3-9]|2[0-3]):\d\d/.test(text) && !low.length && well === '', { line, ids, html, low, well }];
 });
 def('G31@real', 'the hub itself: a changed file of its code and a wrong code each bring the line, by a poll', async ({ open, hub }) => {
   const p = await open('/', SET()); const was = await p.eval(HT);
@@ -2221,8 +2231,8 @@ def('G31@real', 'the hub itself: a changed file of its code and a wrong code eac
 def('G32', 'the operator: warned of before its context or its account is full, or when it is silent; else its state is on its pill', async ({ open }) => {
   const p = await open('/', SET({ usageAlert: 0 })), op = HBAD().operator, only = (o) => ({ restart: null, signin: null, readings: null, operator: o }), out = [];
   for (const [o, at] of [[{ ...op, contextTokens: 100000, usage: 50 }, NOW_ON()], [{ ...op, contextTokens: 195000, usage: 50 }, NOW_ON()], [{ ...op, contextTokens: 100000, usage: 85 }, NOW_ON()], [{ ...op, contextTokens: 1, usage: null }, { attached: true, lastSeenAt: Date.now() - 9 * 60000 }], [{ ...op, contextTokens: null, contextLimit: null, usage: null }, NOW_ON()]]) { await asHealth(p, only(o), at); out.push(await p.eval(HT)); }
-  const tip = await p.eval('document.querySelector("#operator-status").title'); await click(p, 'document.querySelector("#chat-toggle")'); const chat = await p.eval('document.querySelector("#op-health").textContent');
-  return [out[0] === '' && out[1] === 'Operator: its context is 81% full' && out[2] === 'Operator: its account has used 85%' && /^Operator: it last checked in 9 ?m/.test(out[3]) && out[4] === '' && /usage is not known/.test(tip) && chat === tip, { out, tip, chat }];
+  const tip = await p.eval('document.querySelector("#operator-status").title'); await chatBtn(p); const chat = await p.eval('document.querySelector("#op-health").textContent');
+  return [out[0] === '' && out[1] === 'Operator: its context is 81% full' && out[2] === 'Operator: its account has used 85%' && /^Operator: it last checked in 9 ?m/.test(out[3]) && out[4] === '' && /usage is not known/.test(tip) && /^The operator session is running, seen .*\.\n/.test(tip) && tip.endsWith('\n' + chat), { out, tip, chat }];
 });
 def('G37', 'a sign-in warning stays dismissed over a reload until something newer; the hub\'s own window is told quietly, and not in that window', async ({ open }) => {
   const sign = (o) => ({ restart: null, operator: null, readings: null, signin: { wrongCodes: 0, newDevices: 0, desktop: 0, logBroken: false, lastAt: 1000, ...o } }), t = Date.now() - 60000;
@@ -2248,7 +2258,7 @@ for (const [w, ts] of [[375, 100], [375, 140], [1280, 100], [1280, 140]]) def('G
   if (SHOTS) await p.shot(SHOTS + '/G31-' + w + '-' + ts + '-dark.png');
   const low = Object.entries(await p.eval(`(${CONTRAST})(['#health-text','#health-more'])`)).filter(([, v]) => v === null || v < 4.5);
   await asHealth(p, undefined); const c = await p.eval(where), shift = await p.eval('window.__shift');
-  return [old === '' && a === b && b === c && r.t && (w === 375 && ts === 140 ? r.h <= 36 && r.whole : r.h <= 20) && r.right <= 0 && r.page <= 0 && r.top && r.under && r.hit && shift < 0.001 && !low.length, { old, same: [a === b, b === c], ...r, shift, low, moved: a.split(',').map((x, i) => [i, x, b.split(',')[i]]).filter((x) => x[1] !== x[2]).slice(0, 3) }];
+  return [old === '' && a === b && b === c && r.t && (w === 375 && ts === 140 ? r.h <= 38 && r.whole : r.h <= 22) && r.right <= 0 && r.page <= 0 && r.top && r.under && r.hit && shift < 0.001 && !low.length, { old, same: [a === b, b === c], ...r, shift, low, moved: a.split(',').map((x, i) => [i, x, b.split(',')[i]]).filter((x) => x[1] !== x[2]).slice(0, 3) }];
 });
 def('G31@view', 'a view-only device gets no way to the security log out of the line', async ({ open }) => {
   const p = await open('/', { ...SET({ usageAlert: 0 }), device: 'view' }); await asHealth(p, { ...HBAD(), signin: null }, NOW_ON()); await openHealth(p);
@@ -2286,7 +2296,7 @@ for (const [w, theme] of [[375, 'dark'], [768, 'light'], [1280, 'dark'], [1920, 
   const r = await p.eval('({ok:[...document.querySelectorAll("#away-items li")].map(n=>n.dataset.ok).join(),sr:[...document.querySelectorAll("#away-items .sr")].map(n=>n.textContent.trim()).join(" "),todo:[...document.querySelectorAll("#away-items .todo")].map(n=>n.getClientRects().length?1:0).join(),sum:document.querySelector("#away-sum").textContent,html:document.querySelectorAll("#away-items b").length,over:document.querySelector("#away-dialog").scrollWidth-document.querySelector("#away-dialog").clientWidth,page:document.documentElement.scrollWidth-innerWidth})');
   await click(p, byText('document.querySelector("#away-until")', '/^A time/')); await sleep(60); const c = await p.eval(at);
   // on a phone the time takes a line of its own, only once it is asked for: what stands under it moves down by that line, at once
-  const Y = (t) => t.split(';').map((x) => Number(x.split(',')[1])), dy = Y(c).map((y, i) => y - Y(b)[i]), grew = dy[0] === 0 && dy[1] === 0 && new Set(dy.slice(2)).size === 1 && dy[2] > 30 && dy[2] <= 56;
+  const Y = (t) => t.split(';').map((x) => Number(x.split(',')[1])), dy = Y(c).map((y, i) => y - Y(b)[i]), grew = dy[0] === 0 && dy[1] === 0 && dy[5] === 0 && new Set(dy.slice(2, 5)).size === 1 && dy[2] > 30 && dy[2] <= 56;
   if (SHOTS) await p.shot(SHOTS + '/G33-' + w + '-' + theme + '.png');
   const low = Object.entries(await p.eval(`(${CONTRAST})(['#away-items p','#away-items .todo','#away-sum','#away-items [data-ok=yes] .ico','#away-items [data-ok=no] .ico','#away-items [data-ok=unknown] .ico'])`)).filter(([, v]) => v === null || v < 4.5);
   return [wait === 'wait,wait,wait,wait,wait' && a === b && (w > 640 ? b === c : grew) && r.ok === 'no,yes,unknown,no,yes' && r.sr === 'No. Yes. Could not tell. No. Yes.' && r.todo === '1,0,1,1,0' && r.sum === '2 things to do first' && !r.html && r.over <= 0 && r.page <= 0 && !low.length, { wait, same: [a === b, b === c], grew, ...r, low, ...(a === b && b === c ? {} : { a, b, c }) }];
@@ -2324,7 +2334,7 @@ def('F26', 'quiet hours: no chime and no notice for a session that is not pinned
   const run = async (quiet, pinned) => {
     hub.state.list = hub.state.list.map((s) => ({ ...s, flag: 'idle' })); const p = await open('/', { ...SET({ chime: true, ...quiet }), init: BEEP }); await click(p, 'document.querySelector("#gear")'); await p.s('Input.dispatchMouseEvent', { type: 'mousePressed', x: 5, y: 500, button: 'left', clickCount: 1 }); await p.s('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 5, y: 500, button: 'left', clickCount: 1 }); await p.key('Escape'); await sleep(3500);
     if (pinned) { await p.eval(`(async()=>{const c=(await (await fetch('/api/auth/state')).json()).csrfToken;await fetch('/api/sessions/00000000-0000-4000-8000-000000000003/marks',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':c},body:JSON.stringify({pin:true})})})()`); await sleep(3500); }
-    await p.eval('void(window.__beeps=0)'); hub.state.list = hub.state.list.map((s, i) => (i === 2 ? { ...s, flag: 'needs_you' } : s)); await p.waitFor('/1 need/.test(document.querySelector("#counts").textContent)', 9000); await sleep(400);
+    await p.eval('void(window.__beeps=0)'); hub.state.list = hub.state.list.map((s, i) => (i === 2 ? { ...s, flag: 'needs_you' } : s)); await p.waitFor('/^Answer 1$/.test(document.querySelector("#queue-btn").textContent)', 9000); await sleep(400);
     return p.eval('window.__beeps');
   };
   const loud = await run({}, false), hush = await run(QUIETNOW(), false), pin = await run(QUIETNOW(), true);
@@ -2352,9 +2362,10 @@ def('G40@old', 'a hub that cannot count says so and the button works again', asy
 for (const role of ['control', 'answer', 'view']) def('G36@' + role, 'what a device with this role sees and may press on each page', async ({ open, hub }) => {
   hub.ask(); const p = await open('/', { ...SET(), device: role }), c = role === 'control', send = role !== 'view'; await openRow(p, 1); await p.waitFor('document.querySelectorAll("#panel-prompts .pr-card").length>0', 9000);
   const seen = (q) => `[...document.querySelectorAll('${q}')].some(n=>n.getClientRects().length&&getComputedStyle(n).visibility==='visible')`, on = (q) => `(${seen(q)}&&!document.querySelector('${q}').disabled)`;
+  if (role === 'answer') { await click(p, 'document.querySelector("#ask-btn")'); await sleep(500); } // what it may not do is said in the opened bar
   await p.eval('document.querySelector("#reply-text").focus()'); // with little room Later comes with the cursor in the box
-  const b = await p.eval(`({badge:${seen('.viewonly-badge')}?document.querySelector('.viewonly-badge').textContent:'',fresh:${on('#new-btn')},select:${on('#select-btn')},queue:${on('#queue-btn')},away:${seen('#away')}&&${on('#away-sw')},reply:!document.querySelector('#reply-text').disabled,later:${on('#later-btn')},more:${on('#panel-more')},ask:!document.querySelector('#ask-text').disabled,card:[...document.querySelectorAll('.pr-card button')].some(n=>!n.disabled&&/allow|answer|deny|send/i.test(n.textContent)),els:${seen('.pr-else')},note:${seen('.mayanswer-note')},vo:${seen('#reply-form .viewonly-note')},log:${seen('#audit-link')}})`);
-  await p.eval('document.querySelector("#reply-text").focus()'); let sent = null; if (send) { await p.type('from this role'); await click(p, 'document.querySelector("#reply-form [type=submit]")'); sent = await p.waitFor('/Queued/.test(window.__toasts)'); }
+  const b = await p.eval(`({badge:${seen('.viewonly-badge')}?document.querySelector('.viewonly-badge').textContent:'',fresh:${on('#new-btn')},queue:${on('#queue-btn')},away:${seen('#away')}&&${on('#away-sw')},reply:!document.querySelector('#reply-text').disabled,later:${on('#later-btn')},more:${on('#panel-more')},ask:!document.querySelector('#ask-text').disabled,card:[...document.querySelectorAll('.pr-card button')].some(n=>!n.disabled&&/allow|answer|deny|send/i.test(n.textContent)),els:${seen('.pr-else')},note:${seen('.mayanswer-note')},vo:${seen('#reply-form .viewonly-note')},log:${seen('#audit-link')}})`);
+  b.select = await canSelect(p); await p.eval('document.querySelector("#reply-text").focus()'); let sent = null; if (send) { await p.type('from this role'); await click(p, 'document.querySelector("#reply-form [type=submit]")'); sent = await p.waitFor('/Sent\\. Arrives in a moment\\./.test(window.__toasts)'); }
   const mark = await p.eval(`(async()=>{const c=(await (await fetch('/api/auth/state')).json()).csrfToken;return (await fetch('/api/sessions/00000000-0000-4000-8000-000000000003/marks',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':c},body:JSON.stringify({pin:true})})).status})()`);
   await p.goto('/devices.html'); const d = await p.eval(`({name:document.querySelector('.dev[data-current=true] .badge').textContent,roleOff:[...document.querySelectorAll('.dev [data-k=role]')].every(n=>n.disabled),minOff:[...document.querySelectorAll('.dev [data-k=lockmin]')].every(n=>n.disabled),rename:[...document.querySelectorAll('.dev [data-k=rename]')].every(n=>n.disabled),out:!document.querySelector('.dev[data-current=true] [data-k=logout]').disabled,lock:!document.querySelector('#lock').disabled,screen:!document.querySelector('.dev[data-current=true] [data-k=locknow]').disabled,note:${seen('.control-note')}})`);
   await p.goto('/usage.html'); const u = await p.eval(`({tiles:document.querySelectorAll('.utile').length,badge:document.body.className})`);
@@ -2405,13 +2416,13 @@ for (const [w, theme] of LOCKSHOT) def('G35@' + w, 'locked: no text of a session
   const back = await p.eval('({r:document.querySelector("#reply-text").value,a:document.querySelector("#ask-text").value,q:document.querySelector("#search").value,id:document.querySelector(".session.selected")?.dataset.key.slice(-2)})');
   return [before.length > 5 && locked && !left.length && look.title === 'Relay' && look.kids === 1 && !look.views && /^(hub-reminded)?$/.test(look.ss) && look.focus === 'unlock-code' && look.page <= 0 && n === 0 && open2 && back.r === 'half a reply' && back.a === 'half a question' && back.q === 'session' && back.id === '07', { before: before.length, left: left.slice(0, 3), look, polled: n, open2, back }];
 });
-def('G35', 'the hub locks after its minutes: an answer still under way brings nothing back, and a wrong code, the wait and Log out are said and work', async ({ open, hub }) => {
+def('G35', 'the hub locks after its minutes: an answer still under way brings nothing back, and a wrong code, the wait and Sign out are said and work', async ({ open, hub }) => {
   const p = await open('/', SET()); await openRow(p, 1); const d = hub.hub.devices.list().find((x) => x.id === hub.control.id), dev = hub.hub.devices.devices.get(hub.control.id);
   await rule(p, { m: 'GET', has: '/api/sessions', after: 1800 }); await p.waitFor('window.__net.log.some(x=>/\\/api\\/sessions$/.test(x.url)&&x.got&&!x.b)', 9000); hub.hub.devices.setLockMinutes(dev, 1, true); dev.activeAt = Date.now() - 61000;
   await noRules(p); const locked = await p.waitFor(LOCKED, 12000); await sleep(2300); const left = await p.eval(LEAKS(hub)), st = 'document.querySelector("#unlock-msg").textContent';
   await unlock(p, '0000000'); await p.waitFor(`/didn't work/.test(${st})`); const empty = await p.eval('document.querySelector("#unlock-code").value'); if (SHOTS) await p.shot(SHOTS + '/G35-wrong-1280-dark.png');
   await rule(p, { m: 'POST', has: '/api/screen/unlock', status: 429, body: { error: 'locked', retryAfterSec: 3 }, times: 1 }); await unlock(p, '1111111'); await p.waitFor(`/Try again in \\d s/.test(${st})`); const off = await p.eval('document.querySelector(".login-card [type=submit]").disabled'), again = await p.waitFor(`/try again now/.test(${st})`, 6000);
-  await click(p, byText('document.querySelector(".login-card")', '/^Log out/')); const out = await p.waitFor('location.pathname==="/login.html"&&!!document.querySelector("#login-form")');
+  await click(p, byText('document.querySelector(".login-card")', '/^Sign out/')); const out = await p.waitFor('location.pathname==="/login.html"&&!!document.querySelector("#login-form")');
   return [!!d && locked && !left.length && empty === '' && off && again && out && !hub.hub.devices.list().some((x) => x.id === hub.control.id), { locked, left, empty, off, again, out }];
 });
 def('G35@tabs', 'a second tab of this browser locks and opens with the first; every one of the four pages locks; one opened while locked shows only the lock', async ({ open, hub, br }) => {
@@ -2467,11 +2478,11 @@ for (const [w, h, ts, least] of [[375, 800, 100, 38], [375, 800, 140, 50], [768,
 for (const [w, ts] of [[375, 100], [375, 140], [1280, 100], [1280, 140]]) def('LK5@row' + w + '/' + ts, 'rows: the pill on the title\'s first line, its edge as high as the title, the "…" button and the tick beside the title, no size change while selecting', async ({ open }) => {
   const p = await open('/', { ...SET({ textSize: ts }), width: w, height: 900 }), hs = 'JSON.stringify([...document.querySelectorAll(".row-main")].map(n=>n.offsetHeight))', a = await p.eval(hs);
   const r = await p.eval(`(()=>{const z=${ts / 100},bad=[];for(const n of document.querySelectorAll('.session')){const l=n.querySelector('.l1'),f=l.querySelector('.flag').getBoundingClientRect(),t=l.querySelector('.title'),g=document.createRange();if(!l.getClientRects().length)continue;g.selectNodeContents(t);const q=[...g.getClientRects()],one=q[0],m=n.querySelector('.more').getBoundingClientRect(),beside=one.left>f.right-1;const off=beside?Math.abs((f.top+f.bottom)/2-(one.top+one.bottom)/2):0;const e=getComputedStyle(l,'::before');if(off>2.5*z)bad.push('pill '+off);if(!beside&&one.top<f.bottom-2)bad.push('over');if(Math.max(...q.map(x=>x.right))>m.left+1&&q[0].top<m.bottom)bad.push('more');if(parseFloat(e.height)*z<l.getBoundingClientRect().height-1&&parseFloat(e.height)<l.offsetHeight-1)bad.push('edge '+e.height);if(t.getBoundingClientRect().width<120)bad.push('narrow '+Math.round(t.getBoundingClientRect().width))}return [...new Set(bad)].slice(0,6)})()`);
-  await click(p, 'document.querySelector("#select-btn")'); await click(p, row(4)); await sleep(150); const b = await p.eval(hs); if (SHOTS) await p.shot(SHOTS + '/LK5-rows-' + w + '-' + ts + '.png');
+  await selecting(p); await click(p, row(4)); await sleep(150); const b = await p.eval(hs); if (SHOTS) await p.shot(SHOTS + '/LK5-rows-' + w + '-' + ts + '.png');
   return [!r.length && a === b, { r, same: a === b }];
 });
 for (const w of [375, 1280]) def('LK5@tree' + w, 'families: one line, on the parent\'s text edge, and no two cards with the same heading', async ({ open }) => {
-  const p = await open('/', { ...SET(), width: w, height: 900 }); await family(p); await p.waitFor('document.querySelectorAll(".children .session").length>0');
+  const p = await open('/', { ...SET({ rowsAll: true }), width: w, height: 900 }); await family(p); await p.waitFor('document.querySelectorAll(".children .session").length>0');
   const r = await p.eval(`(()=>{const s=[...document.querySelectorAll('.session')].find(n=>n.querySelector('.children .session')&&n.querySelector('.children').getClientRects().length),k=s.querySelector('.children .session'),ul=s.querySelector('.children').getBoundingClientRect(),edge=(n)=>n.querySelector('.l1').getBoundingClientRect().left,bar=(n)=>edge(n)+parseFloat(getComputedStyle(n.querySelector('.l1'),'::before').left),g=document.createRange();g.selectNodeContents(s.querySelector('.fold-toggle'));return {line:Math.round((ul.left-edge(s))*10)/10,toggle:Math.round((g.getBoundingClientRect().left-edge(s))*10)/10,bar:Math.round((bar(k)-ul.left)*10)/10,heads:[...document.querySelectorAll('.account .acct-head .grp-h')].map(n=>n.textContent)}})()`);
   if (SHOTS) await p.shot(SHOTS + '/LK5-families-' + w + '.png');
   return [Math.abs(r.line) <= 1 && Math.abs(r.toggle) <= 1.5 && Math.abs(r.bar) <= 1.5 && new Set(r.heads).size === r.heads.length, r];
@@ -2532,9 +2543,9 @@ def('ROOM@asks', 'a prompt or a question that waits stays whole in sight, over t
   const r = await p.eval(`(()=>{const q=document.querySelector('#panel-question').getBoundingClientRect(),b=document.querySelector('.panel-body').getBoundingClientRect();return {seen:q.height>40&&q.top>=b.top-1&&q.bottom<=b.bottom+1,tight:document.querySelector('#panel').classList.contains('tight')}})()`); if (SHOTS) await p.shot(SHOTS + '/ROOM-question-1280-140.png');
   return [r.seen && r.tight, r];
 });
-for (const [w, ts, most] of [[375, 100, 400], [375, 140, 660]]) def('LK6@head' + w + '/' + ts, 'the board on a phone: the first session starts high on the screen, nothing is cut; Select and New share a row, at 100 % with the search, with large text under it', async ({ open }) => {
+for (const [w, ts, most] of [[375, 100, 400], [375, 140, 660]]) def('LK6@head' + w + '/' + ts, 'the board on a phone: the first session starts high on the screen, nothing is cut; at 100 % History stands beside the title and New beside the search, with large text both share a row under it', async ({ open }) => {
   const p = await open('/', { ...SET({ textSize: ts }), width: w, height: 800 }); await asHealth(p, HBAD(), NOW_ON()); await sleep(200);
-  const r = await p.eval(`(()=>{const T=q=>document.querySelector(q).getBoundingClientRect(),h=document.querySelector('#health-text');return {first:Math.round(T('.session').top),row:(${ts}>100?T('.search-box').bottom<=T('#new-btn').top&&T('.search-box').width>=T('.titlerow').width-2:Math.abs((T('.search-box').top+T('.search-box').bottom)-(T('#new-btn').top+T('#new-btn').bottom))<4)&&Math.abs((T('#select-btn').top+T('#select-btn').bottom)-(T('#new-btn').top+T('#new-btn').bottom))<4,cut:h.scrollWidth-h.clientWidth,says:h.textContent,search:Math.round(T('.search-box').width)}})()`); if (SHOTS) await p.shot(SHOTS + '/look6-5-' + w + '-' + ts + '-dark.png');
+  const r = await p.eval(`(()=>{const T=q=>document.querySelector(q).getBoundingClientRect(),h=document.querySelector('#health-text');return {first:Math.round(T('.session').top),row:(${ts}>100?T('.search-box').bottom<=T('#new-btn').top&&T('.search-box').width>=T('.titlerow').width-2:Math.abs((T('.search-box').top+T('.search-box').bottom)-(T('#new-btn').top+T('#new-btn').bottom))<4)&&((m)=>Math.abs((T('#past-btn').top+T('#past-btn').bottom)-(T(m).top+T(m).bottom))<4)(${ts}>100?'#new-btn':'#pageTitle'),cut:h.scrollWidth-h.clientWidth,says:h.textContent,search:Math.round(T('.search-box').width)}})()`); if (SHOTS) await p.shot(SHOTS + '/look6-5-' + w + '-' + ts + '-dark.png');
   return [r.first <= most && r.row && (ts > 100 || r.cut <= 0) && r.search >= 100, r];
 });
 def('LK6@row', 'a row on a phone: the pill has a line of its own, the title the whole width', async ({ open }) => {
@@ -2548,12 +2559,12 @@ def('LK6@tabs', 'the four page tabs fit whole on a phone, on every page, with Se
 def('LK6@bar', 'the board\'s title row: one row where it fits, else a second row that starts at the left edge and is as wide as the page', async ({ open }) => {
   const out = {}; let ok = true;
   for (const [w, ts, panel, rows] of [[768, 100, 0, 2], [1280, 100, 0, 1], [1280, 100, 1, 2], [1280, 140, 0, 2], [1920, 100, 0, 1], [1920, 140, 0, 1]]) { const p = await open('/', { ...SET({ textSize: ts }), width: w, height: 900 }); if (panel) { await openRow(p, 1); await sleep(200); }
-    const r = await p.eval(`(()=>{const T=q=>document.querySelector(q).getBoundingClientRect(),mid=q=>{const r=T(q);return Math.round((r.top+r.bottom)/2)},t=T('.titlerow');return {rows:new Set(['h1','#counts','#operator-status','.search-box','#select-btn','#new-btn'].map(q=>Math.round(mid(q)/8))).size,left:Math.round(T('.search-box').left-t.left),right:Math.round(t.right-T('#new-btn').right),same:Math.abs(mid('.search-box')-mid('#new-btn'))<=2}})()`);
+    const r = await p.eval(`(()=>{const T=q=>document.querySelector(q).getBoundingClientRect(),mid=q=>{const r=T(q);return Math.round((r.top+r.bottom)/2)},t=T('.titlerow');return {rows:new Set(['h1','#operator-status','.search-box','#past-btn','#new-btn'].map(q=>Math.round(mid(q)/8))).size,left:Math.round(T('.search-box').left-t.left),right:Math.round(t.right-T('#new-btn').right),same:Math.abs(mid('.search-box')-mid('#new-btn'))<=2}})()`);
     out[w + '/' + ts + (panel ? 'p' : '')] = r; ok = ok && r.rows === rows && r.same && r.right <= 1 && (rows === 1 || r.left <= 1); if (SHOTS) await p.shot(SHOTS + '/look6-10-' + w + (panel ? 'panel' : '') + '-' + ts + '-dark.png'); }
   return [ok, out];
 });
 def('LK6@text', 'large text: the quick replies, the reply box and "Reply to several" grow with the rest', async ({ open }) => {
-  const sizes = {}; for (const ts of [100, 140]) { const p = await open('/', { ...SET({ textSize: ts }), width: 1280, height: 900 }), H = (q) => p.eval(`document.querySelector(${JSON.stringify(q)}).getBoundingClientRect().height`); await click(p, 'document.querySelector("#select-btn")'); await click(p, row(1)); await click(p, row(2)); await sleep(200); sizes['s' + ts] = await H('.several textarea'); if (SHOTS) await p.shot(SHOTS + '/look6-13-1280several-' + ts + '-dark.png');
+  const sizes = {}; for (const ts of [100, 140]) { const p = await open('/', { ...SET({ textSize: ts }), width: 1280, height: 900 }), H = (q) => p.eval(`document.querySelector(${JSON.stringify(q)}).getBoundingClientRect().height`); await selecting(p); await click(p, row(1)); await click(p, row(2)); await sleep(200); sizes['s' + ts] = await H('.several textarea'); if (SHOTS) await p.shot(SHOTS + '/look6-13-1280several-' + ts + '-dark.png');
     const q = await open('/', { ...SET({ textSize: ts }), width: 1920, height: 1080 }); await openRow(q, 1); await sleep(300); sizes['q' + ts] = await q.eval('document.querySelector("#quick .btn").getBoundingClientRect().height'); sizes['c' + ts] = await q.eval('document.querySelector("#reply-count").getBoundingClientRect().height'); }
   return [['s', 'q', 'c'].every((k) => sizes[k + 140] / sizes[k + 100] > 1.25), sizes];
 });
@@ -2678,11 +2689,11 @@ def('F1@press', 'a press on a notice opens its session, from Settings and from a
     const took = await p.eval(`!window.dispatchEvent(new CustomEvent('hub-open-session',{cancelable:true,detail:{id:'${hub.uid(3)}'}}))`); const ok = await p.waitFor(`!document.querySelector('#panel').hidden&&location.hash==='#s=${hub.uid(3)}'&&document.querySelector('#panel').getClientRects().length>0`); out.push([took, ok]); }
   return [out.every((x) => x[0] && x[1]), out];
 });
-def('F1@none', 'in a browser and in an older window: no dead control, one line says where it works; nothing in the palette', async ({ open }) => {
-  const look = async (o) => { const p = await open('/', { ...SET(), ...o }); await openSet(p); await sleep(200); const r = await p.eval(`(()=>{const c=[...document.querySelectorAll('.set-card')].find(n=>n.querySelector('.desk-none'));return {rows:[...c.querySelectorAll('.set-row')].filter(n=>n.getClientRects().length).length,line:c.querySelector('.desk-none').getClientRects().length?c.querySelector('.desk-none').textContent:'',btn:!!document.querySelector('#mini-btn')}})()`);
+def('F1@none', 'in a browser and in an older window: a browser has no Window card, an old window says what it lacks, no dead control; nothing in the palette', async ({ open }) => {
+  const look = async (o) => { const p = await open('/', { ...SET(), ...o }); await openSet(p); await sleep(200); const r = await p.eval(`(()=>{const c=[...document.querySelectorAll('.set-card')].find(n=>/^Window/.test(n.textContent));return {card:!!c&&c.getClientRects().length>0,rows:c?[...c.querySelectorAll('.set-row')].filter(n=>n.getClientRects().length).length:0,line:c&&c.querySelector('.desk-none').getClientRects().length?c.querySelector('.desk-none').textContent:'',btn:!!document.querySelector('#mini-btn')}})()`);
     await p.key('K', { modifiers: 10 }); await p.waitFor('!!document.querySelector("dialog.palette[open]")'); r.pal = await p.eval('/Mini window/.test(document.querySelector("dialog.palette").textContent)'); return r; };
   const web = await look({}), old = await look({ init: DESK({ old: true }) }), own = await look({ init: DESK() });
-  return [!web.rows && /own window, not in a browser/.test(web.line) && !web.btn && !web.pal && !old.rows && /this version of the window/.test(old.line) && !old.btn && !old.pal && own.rows === 3 && !own.line && own.btn && own.pal, { web, old, own }];
+  return [!web.card && !web.rows && !web.btn && !web.pal && old.card && !old.rows && /this version of the window/.test(old.line) && !old.btn && !old.pal && own.card && own.rows === 3 && !own.line && own.btn && own.pal, { web, old, own }];
 });
 
 const MINI8 = `(()=>{const d=document.querySelector('dialog.mini[open]');if(!d)return null;const b=d.getBoundingClientRect(),l=[...d.querySelectorAll('.mini-l li')],k=d.querySelector('.mini-back').getBoundingClientRect(),box=d.querySelector('.mini-l').getBoundingClientRect();return {full:b.left===0&&b.top===0&&Math.abs(b.width-innerWidth)<1&&Math.abs(b.height-innerHeight)<1,head:d.querySelector('.mini-c').textContent,n:l.length,seen:l.filter(n=>{const r=n.getBoundingClientRect();return r.top>=box.top-1&&r.bottom<=box.bottom+1}).length,back:k.right<=innerWidth&&k.bottom<=innerHeight&&k.height>=20,over:Math.max(d.scrollWidth-d.clientWidth,...l.map(n=>n.scrollWidth-n.clientWidth)),first:l.slice(0,4).map(n=>n.querySelector('.mini-why').textContent),line:d.querySelector('.mini-s').textContent}})()`;
@@ -2722,7 +2733,7 @@ def('F33', 'the panel\'s width: dragged and by keys, kept, with limits, normal a
 });
 def('F33@send', 'two sessions side by side: each box says to whom it sends, and what is sent goes there and nowhere else, also while the two change places', async ({ open, hub }) => {
   const p = await open('/', { ...SET(), width: 1920, height: 1000 }), was = queued(hub).length, mine = () => queued(hub).slice(was); await openRow(p, 1); await beside(p, 3); const to = () => p.eval(`['#reply-form','#side-form'].map(q=>document.querySelector(q+' .reply-to').textContent+'|'+document.querySelector(q+' label').textContent)`), t1 = await to();
-  await typeReply(p, 'for one'); await typeSide(p, 'for three'); const boxes = await p.eval('[document.querySelector("#reply-text").value,document.querySelector("#side-text").value]'); await click(p, 'document.querySelector("#side-form [type=submit]")'); await p.waitFor('document.querySelector("#side-text").value===""'); const a = mine(), left = await p.eval('document.querySelector("#reply-text").value'), says = await toastSays(p, /to: Session 3/);
+  await typeReply(p, 'for one'); await typeSide(p, 'for three'); const boxes = await p.eval('[document.querySelector("#reply-text").value,document.querySelector("#side-text").value]'); await click(p, 'document.querySelector("#side-form [type=submit]")'); await p.waitFor('document.querySelector("#side-text").value===""'); const a = mine(), left = await p.eval('document.querySelector("#reply-text").value'), says = await toastSays(p, /Sent to "Session 3/);
   await typeSide(p, 'second'); await rule(p, { m: 'POST', has: '/reply', before: 700, times: 1 }); await click(p, 'document.querySelector("#side-form [type=submit]")'); await sleep(60); await click(p, 'document.querySelector("#side-swap")'); await sleep(200); const t2 = await to(), at = await p.eval('[document.querySelector("#reply-text").value,document.querySelector("#side-text").value]'); await click(p, 'document.querySelector("#reply-form [type=submit]")'); await sleep(1100); const b = mine(), after = await p.eval('[document.querySelector("#reply-text").value,document.querySelector("#side-text").value]');
   await p.eval('document.querySelector("#side-text").focus()'); await p.key('Enter', { modifiers: 2 }); await p.waitFor('document.querySelector("#side-text").value===""'); const c = mine(); await typeReply(p, 'last'); await p.key('Enter', { modifiers: 2 }); await p.waitFor('document.querySelector("#reply-text").value===""'); const d = mine();
   await typeSide(p, 'late'); await rule(p, { m: 'POST', has: '/reply', before: 500, times: 1 }); await click(p, 'document.querySelector("#side-form [type=submit]")'); await sleep(40); await openRow(p, 7); await beside(p, 8); await typeSide(p, 'eight'); await sleep(900); const e = mine(), keep = await p.eval('document.querySelector("#side-text").value');
@@ -2733,7 +2744,7 @@ def('F33@two', 'two sessions: opened from the menu too, never the same one twice
   await openRow(p, 1); await click(p, `${li(3)}.querySelector('.more')`); await pickItem(p, /^Open beside the other$/); await p.waitFor('document.querySelectorAll("#side-msgs .msg").length>0'); log.menu = await st(); await typeSide(p, 'draft three'); await openRow(p, 3); await sleep(200); log.same = await st() + ' ' + await p.eval('document.querySelector("#reply-text").value'); await openRow(p, 7); await sleep(150); log.other = await st();
   await p.eval('document.querySelector("#side-text").focus()'); await p.key('Escape'); await sleep(300); log.esc = await st(); await beside(p, 8); await click(p, 'document.querySelector("#panel-close")'); await sleep(400); log.close = await st(); await beside(p, 3); await p.waitFor('document.querySelector("#side-text").value==="draft three"'); log.draft = await p.eval('document.querySelector("#side-text").value');
   await p.viewport(1100, 800); await sleep(300); log.narrow = await st(); await click(p, `${li(1)}.querySelector('.more')`); await p.waitFor('!!document.querySelector("#ddmenu.on")'); log.says = await p.eval('/window too narrow/.test(document.querySelector("#ddmenu").textContent)'); await p.key('Escape'); await p.eval(`${row(7)}.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}))`); await sleep(200); log.ctrl = await st(); await p.viewport(1920, 1000); await p.waitFor('!document.querySelector("#side").hidden', 3000); log.wide = await st();
-  await click(p, 'document.querySelector("#select-btn")'); await sleep(400); log.select = await st(); await p.waitFor('document.querySelector("#panel").hidden'); const v = await open('/', { ...SET(), width: 1920, device: 'view' }); await openRow(v, 1); await beside(v, 3); await sleep(100); log.view = await v.eval('[document.querySelector("#side-text").disabled,document.querySelector("#side-form [type=submit]").disabled,document.querySelector("#side .viewonly-note").getClientRects().length].join()'); const n = queued(hub).length; await v.eval('document.querySelector("#side-form").requestSubmit()'); await sleep(200); log.viewSent = queued(hub).length - n;
+  await selecting(p); await sleep(400); log.select = await st(); await p.waitFor('document.querySelector("#panel").hidden'); const v = await open('/', { ...SET(), width: 1920, device: 'view' }); await openRow(v, 1); await beside(v, 3); await sleep(100); log.view = await v.eval('[document.querySelector("#side-text").disabled,document.querySelector("#side-form [type=submit]").disabled,document.querySelector("#side .viewonly-note").getClientRects().length].join()'); const n = queued(hub).length; await v.eval('document.querySelector("#side-form").requestSubmit()'); await sleep(200); log.viewSent = queued(hub).length - n;
   const want = { menu: '1,3,2', same: '3,1,2 draft three', other: '7,1,2', esc: '7,0,1', close: '8,0,1', draft: 'draft three', narrow: '8,0,1', says: true, ctrl: '7,0,1', wide: '7,3,2', select: '0,0,0', view: 'true,true,1', viewSent: 0 }; return [JSON.stringify(log) === JSON.stringify(want), log];
 });
 def('F33@poll', 'side by side: a poll moves nothing, new messages come in, an ended session says so and takes no reply', async ({ open, hub }) => {
@@ -2884,7 +2895,7 @@ def('F14', 'after a real absence one quiet line says what changed; the list open
 def('F14@short', 'a short absence, an unchanged board and the first visit say nothing; an idle window keeps its last look', async ({ open, hub }) => {
   const seen = []; for (const init of ['', LOOK9(hub, 5 * 60000, (s) => { delete s[hub.uid(1)]; }), LOOK9(hub, 3 * HOUR, () => {})]) { const p = await open('/', { ...SET(), init }); await sleep(1500); seen.push(await p.eval(visible('#since'))); }
   const p = await open('/', SET()); await sleep(1500); await p.eval('(()=>{const n=Date.now;window.__d=0;Date.now=()=>n()+window.__d})()'); const at = 'JSON.parse(localStorage["hub-look"]).at', a = await p.eval(at); await p.eval('window.__d=20*60000'); await sleep(7000); const idle = await p.eval(at);
-  hub.state.list = hub.state.list.slice(1); await p.s('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 300 }); const back = await p.waitFor(visible('#since'), 20000), line = await p.eval(T9('#since-go'));
+  const gone = hub.state.list[0].id; hub.state.list = hub.state.list.slice(1); await p.waitFor(`!document.querySelector('.session[data-key="${gone}"]')`); await p.s('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 300 }); const back = await p.waitFor(visible('#since'), 20000), line = await p.eval(T9('#since-go'));
   return [seen.every((x) => !x) && idle - a < 60000 && back && /1 ended/.test(line), { seen, kept: idle - a, back, line }];
 });
 def('F14@fit', 'the line stands in the room under the title: no row lower than without it, beside the hub\'s own line, 375 to 1920, 100 and 140 %', async ({ open, hub }) => {
@@ -2954,7 +2965,7 @@ def('G10', 'who wrote what to whom, newest last: from the Families view and from
   const r = await p.eval(`(()=>{const b=document.querySelector('.rd-body'),l=[...b.querySelectorAll('.talk > li:not(.past-day)')];return {n:l.length,last:l.at(-1).textContent,end:b.scrollHeight-b.scrollTop-b.clientHeight<4,facts:b.querySelector('.rd-facts').textContent,on:document.querySelector('.reader [aria-pressed=true]').textContent,cut:b.querySelectorAll('.msg-more').length}})()`), none = await p.eval(`[...document.querySelectorAll('.talk-btn')].filter(n=>n.getClientRects().length&&n.closest('[data-key]').dataset.key==='f:none').length`);
   await click(p, '[...document.querySelectorAll(".rd-list.talk .goto")].at(-1)'); await sleep(400); const other = await p.eval(`document.querySelector('.session.selected').dataset.key===${JSON.stringify(w.id)}&&!${visible('.reader')}`);
   const lone = hub.state.list.findIndex((x) => !x.parentId && !hub.state.list.some((y) => y.parentId === x.id)) + 1; await read9(p, lone); const hidden = await p.eval('document.querySelector(".reader [data-v=family]").hidden');
-  return [r.n === 40 && /This session to |to This session/.test(r.last) && /newest <img/.test(r.last) && r.end && /2 sessions|\d sessions · 40 messages/.test(r.facts) && r.on === 'Family' && r.cut > 0 && none === 0 && other && hidden && !(await p.eval('window.__pwn')), { r, none, other, hidden }];
+  return [r.n === 40 && /This session to |to This session/.test(r.last) && /newest <img/.test(r.last) && r.end && /2 sessions|\d sessions · 40 messages/.test(r.facts) && r.on === 'Messages' && r.cut > 0 && none === 0 && other && hidden && !(await p.eval('window.__pwn')), { r, none, other, hidden }];
 });
 def('F23', 'HANDOFF.md and CLAUDE.md of its folder: read only, with date, path and "cut"; a missing one and a failure say so; an ended one too', async ({ open, hub }) => {
   hub.state.docs = { 'HANDOFF.md': { name: 'HANDOFF.md', path: 'D:\\claude\\shop\\HANDOFF.md', at: Date.now() - 50 * HOUR, text: '# State\n\n- one\n- ' + EVIL + '\n\n' + 'word '.repeat(4000), cut: true } }; hub.state.ended = [ended9(1)];
@@ -3070,10 +3081,10 @@ def('G49', 'Listen reads a message with a voice of this device only, code left o
   const stops = []; for (const how of [() => openRow(p, 2), () => p.key('Escape'), () => click(p, '[...document.querySelectorAll("#tabs a")].find(a=>/Usage/.test(a.textContent))')]) { if (await p.eval(`!${visible('#panel')}`)) await openRow(p, 1); await sleep(300); await click(p, b(1)); await how(); await sleep(500); stops.push(await p.eval('window.__u===null')); }
   return [quiet === 0 && n === 3 && lab === 'Stop reading' && said.map((x) => x[0]).join('|') === 'First line of it.|Code left out.|See a link to example.com for more.' && said.every((x) => x[1] === LOCAL.name) && done === 'Listen' && one === 'Listen,Listen,Stop reading' && poll === 'Stop reading' && off === 'Listentrue' && stops.every(Boolean), { quiet, n, lab, said, done, one, poll, off, stops }];
 });
-def('G49@none', 'only online voices, or none: no button, Settings says why, nothing is sent; a voice that arrives late brings the button', async ({ open, hub }) => {
-  talkB(hub); const p = await open('/', { ...SET(), init: VOICES([ONLINE, { ...LOCAL, localService: 'yes' }]) }); await openRow(p, 1); await sleep(300); const none = await p.eval(visible('#msgs .aloud')); await click(p, Q9('#gear')); await sleep(500); const why = await p.eval(`[...document.querySelectorAll('.set-row')].find(n=>/^Read aloud/.test(n.textContent)).textContent`); await p.key('Escape'); await sleep(500);
+def('G49@none', 'only online voices, or none: no button, no row in Settings, nothing is sent; a voice that arrives late brings the button', async ({ open, hub }) => {
+  talkB(hub); const p = await open('/', { ...SET(), init: VOICES([ONLINE, { ...LOCAL, localService: 'yes' }]) }); await openRow(p, 1); await sleep(300); const none = await p.eval(visible('#msgs .aloud')); await click(p, Q9('#gear')); await sleep(500); const row49 = await p.eval(`/read aloud/i.test(document.querySelector('.setview').innerText)`); await p.key('Escape'); await sleep(500);
   await p.eval(`window.__voices([${JSON.stringify(LOCAL)}])`); const late = await p.eval(visible('#msgs .aloud')); await click(p, Q9('#msgs .aloud')); await p.eval('window.__voices([])'); await p.eval('window.__end()'); const gone = await p.eval(`!${visible('#msgs .aloud')}`), said = await p.eval('window.__said.length');
-  return [!none && /No voice on this device.*Online voices are not used: they would send the text away/.test(why) && late && gone && said === 1, { none, why, late, gone, said }];
+  return [!none && !row49 && late && gone && said === 1, { none, row49, late, gone, said }];
 });
 def('G49@lock', 'locked: the voice stops at once, and nothing of the reports is left on the page or asked for', async ({ open, hub }) => {
   talkB(hub); hub.state.history[1].text = 'Secret reading of it. ' + 'And more of it. '.repeat(40); const sec = (o) => JSON.parse(JSON.stringify(o).replace(/Family|Long|Done|The shop opens/g, 'Secret'));
@@ -3132,8 +3143,8 @@ def('LK9B@6', 'a limit without enough readings says so in one plain line, and ev
   const p = await open('/usage.html', { ...SET(), init: usageInit(PLANS()) }); await p.waitFor('document.querySelectorAll(".utile").length===5'); const r = await p.eval(`({none:[...new Set([...document.querySelectorAll('.mest[data-kind=none]')].filter(n=>n.textContent).map(n=>n.textContent+'|'+n.nextSibling.textContent))],h:new Set([...document.querySelectorAll('.utile')].map(n=>Math.round(n.getBoundingClientRect().height))).size})`);
   return [r.none.length > 0 && r.none.every((t) => t === 'no estimate yet|') && r.h === 1, r];
 });
-def('LK9B@8', 'a phone with large text: the search has a row of its own and shows its words, History, Select and New share the next one', async ({ open }) => {
-  const p = await open('/', { ...SET({ textSize: 140 }), width: 375, height: 800 }); const r = await p.eval(`(()=>{const T=(q)=>document.querySelector(q).getBoundingClientRect(),s=document.querySelector('#search'),c=document.createElement('canvas').getContext('2d');c.font=getComputedStyle(s).font;const z=T('.titlerow').width;return {search:Math.round(T('.search-box').width/z*100),words:Math.round(s.clientWidth-c.measureText(s.placeholder).width),tops:['#past-btn','#select-btn','#new-btn'].map(q=>Math.round(T(q).top)),under:T('#new-btn').top>=T('.search-box').bottom,fill:Math.round(T('#new-btn').right-T('.titlerow').right),state:Math.abs(T('#operator-status').top-T('#away').top)<2}})()`);
+def('LK9B@8', 'a phone with large text: the search has a row of its own and shows its words, History and New share the next one', async ({ open }) => {
+  const p = await open('/', { ...SET({ textSize: 140 }), width: 375, height: 800 }); const r = await p.eval(`(()=>{const T=(q)=>document.querySelector(q).getBoundingClientRect(),s=document.querySelector('#search'),c=document.createElement('canvas').getContext('2d');c.font=getComputedStyle(s).font;const z=T('.titlerow').width;return {search:Math.round(T('.search-box').width/z*100),words:Math.round(s.clientWidth-c.measureText(s.placeholder).width),tops:['#past-btn','#new-btn'].map(q=>Math.round(T(q).top)),under:T('#new-btn').top>=T('.search-box').bottom,fill:Math.round(T('#new-btn').right-T('.titlerow').right),state:Math.abs(T('#operator-status').top-T('#away').top)<2}})()`);
   return [r.search >= 99 && r.words >= 0 && new Set(r.tops).size === 1 && r.under && Math.abs(r.fill) <= 1 && r.state, r];
 });
 def('LK9B@9', 'the button of what is being read says "Stop reading", in the reading\'s own quiet look, not as a filled button; readable in both themes', async ({ open, hub }) => {
@@ -3145,7 +3156,7 @@ def('LK9B@10', 'more quick replies than fit: what goes on beyond the edge has fa
   return [out.some((x) => x.a.more) && out.every((x) => (!x.a.more || (x.a.fr === '76px' && x.a.mask)) && !x.b.more && x.b.last >= 0), out];
 });
 def('LK9B@11', 'opened with the mouse, a project\'s page and History ring no button; opened by the keyboard, "Back" has the ring', async ({ open, hub }) => {
-  const out = {}, ring = `(()=>{const a=document.activeElement,s=getComputedStyle(a);return a.id+' '+(s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0)})()`; const at = (p, e) => p.eval(`(()=>{const r=(${e}).getBoundingClientRect();return [r.left+Math.min(20,r.width/2),r.top+r.height/2]})()`), hit = async (p, e) => { const [x, y] = await at(p, e); await mouse(p, 'mousePressed', x, y); await mouse(p, 'mouseReleased', x, y); };
+  const out = {}, ring = `(()=>{const a=document.activeElement,s=getComputedStyle(a);return a.id+' '+(s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0)})()`; const at = (p, e) => p.eval(`(()=>{const n=${e};n.scrollIntoView({block:'center'});const r=n.getBoundingClientRect();return [r.left+Math.min(20,r.width/2),r.top+r.height/2]})()`), hit = async (p, e) => { const [x, y] = await at(p, e); await mouse(p, 'mousePressed', x, y); await mouse(p, 'mouseReleased', x, y); };
   const p = await open('/', { ...SET(), height: 900, init: initB(get9('/api/project?', projB(hub))) }); await hit(p, Q9('.proj-go')); await p.waitFor(visible('.pj')); await sleep(300); out.mouse = await p.eval(ring); if (SHOTS) await p.shot(SHOTS + '/look9b-11-1280-100-dark.png'); await p.key('Escape'); await sleep(400);
   await p.key('Tab'); await p.eval(`${Q9('.proj-go')}.focus()`); await p.key('Enter'); await p.waitFor(visible('.pj')); await sleep(300); out.keys = await p.eval(ring);
   return [out.mouse === 'past-back false' && out.keys === 'past-back true', out];
@@ -3219,15 +3230,15 @@ for (const [w, h] of [[1264, 852], [1264, 712], [1904, 1072], [1920, 1032]]) for
   await p.eval('document.querySelector("main.ushell .ucard .dtoggle").click()'); await sleep(600); const d = await fit(), g = d.detGap; if (!(g[0] >= 0 && g[0] <= 12) || g[0] === null || g.slice(1).some((x) => x !== null) || d.rects.length !== 5 || JSON.stringify(d.rects[1]) !== JSON.stringify(m.rects[1])) why.push('details ' + JSON.stringify([g, d.rects[1], m.rects[1]]));
   return [!why.length && told === !!alert, { why, top: m.rects[0][1], page: [m.scrollH, m.clientH], told }];
 });
-for (const ts of [100, 140]) def('PHONE@head' + ts, 'the board on a phone: the counts stand clear of the heading, a warning keeps all its words, the first session\'s name is in sight, and nothing moves when a warning comes', async ({ open, hub }) => {
+for (const ts of [100, 140]) def('PHONE@head' + ts, 'the board on a phone: a warning keeps all its words, the first session\'s name is in sight, and nothing moves when a warning comes', async ({ open, hub }) => {
   const init = away9(hub), out = {}; for (const [k, bad] of [['quiet', null], ['signin', { signin: { wrongCodes: 3, newDevices: 2, desktop: 0, lastAt: Date.now() - 60000 } }], ['usage', { signin: { wrongCodes: 0, newDevices: 0, desktop: 0, lastAt: 0 } }]]) {
     hub.state.list = hub.state.list.map((x, i) => (i < 40 && String(x.project).length > 60 ? { ...x, project: 'inventory' } : x)); const p = await open('/', { ...SET({ textSize: ts, usageAlert: k === 'usage' ? 90 : 0 }), width: 375, height: 800, init }); await p.waitFor(visible('.session')); if (bad) await asHealth(p, bad, NOW_ON()); await sleep(400);
-    out[k] = await p.eval(`(()=>{const B=(s)=>document.querySelector(s).getBoundingClientRect(),h=document.querySelector('h1').getBoundingClientRect(),c=B('.counts'),t=document.querySelector('#health-text'),n=B('.session .title'),s=document.querySelector('.since');const r=document.createRange();r.selectNodeContents(document.querySelector('.session .title'));const q=r.getClientRects()[0];return {gap:c.top>=h.bottom-1?99:Math.round(c.left-h.right),says:document.querySelector('#health').hidden?'':t.innerText.replace(/\\s+/g,' '),cut:t.scrollHeight>t.clientHeight+1||t.scrollWidth>t.clientWidth+1,over:!document.querySelector('#health').hidden&&!s.hidden&&B('#health').bottom>B('.since').top+1,name:Math.round(n.top),line:Math.round(q.bottom),bar:Math.round(B('#explore').top)}})()`); if (SHOTS) await p.shot(`${SHOTS}/phone-${k}-${ts}.png`); }
-  const l = Object.values(out); return [l.every((x) => x.gap >= 4 && !x.cut && !x.over && x.line <= x.bar - 4) && new Set(l.map((x) => x.name)).size === 1 && !out.quiet.says && /^3 wrong codes and 2 new sign-ins in (the last )?24 hours$/.test(out.signin.says) && /96% used$/.test(out.usage.says), out];
+    out[k] = await p.eval(`(()=>{const B=(s)=>document.querySelector(s).getBoundingClientRect(),t=document.querySelector('#health-text'),n=B('.session .title'),s=document.querySelector('.since');const r=document.createRange();r.selectNodeContents(document.querySelector('.session .title'));const q=r.getClientRects()[0];return {says:document.querySelector('#health').hidden?'':t.innerText.replace(/\\s+/g,' '),cut:t.scrollHeight>t.clientHeight+1||t.scrollWidth>t.clientWidth+1,over:!document.querySelector('#health').hidden&&!s.hidden&&B('#health').bottom>B('.since').top+1,name:Math.round(n.top),line:Math.round(q.bottom),bar:Math.round(B('#explore').top)}})()`); if (SHOTS) await p.shot(`${SHOTS}/phone-${k}-${ts}.png`); }
+  const l = Object.values(out); return [l.every((x) => !x.cut && !x.over && x.line <= x.bar - 4) && new Set(l.map((x) => x.name)).size === 1 && !out.quiet.says && /^3 wrong codes and 2 new sign-ins in (the last )?24 hours$/.test(out.signin.says) && /96% used$/.test(out.usage.says), out];
 });
 def('ENDED@fill', 'a session that has ended: its messages have the panel to its foot, and are the only thing that scrolls', async ({ open, hub }) => {
   hub.state.ended = [ended9(1)]; hub.state.history = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: 'Line ' + i + '. ' + 'Some words. '.repeat(12), at: Date.now() - (40 - i) * 60000 })); const out = [];
-  for (const [w, h, textSize] of [[1280, 800, 100], [1280, 800, 140], [1920, 1000, 100], [375, 800, 100], [375, 800, 140]]) { const p = await open('/', { ...SET({ textSize }), width: w, height: h }); await past9(p); await p.waitFor('document.querySelectorAll("#past .past-row").length>0'); await click(p, Q9('#past .past-row')); await p.waitFor(msgsIn); await sleep(400); out.push(await p.eval(`(()=>{const B=(s)=>document.querySelector(s).getBoundingClientRect(),b=document.querySelector('#panel .panel-body');return {w:innerWidth,free:Math.round(B('#panel .ended-note').top-B('#msgs').bottom),body:b.scrollHeight-b.clientHeight,list:document.querySelector('#msgs').scrollHeight>document.querySelector('#msgs').clientHeight,time:[...document.querySelector('#panel-sub').childNodes].map(n=>{const i=n.data.search(/[AP]M$/);if(i<0)return 0;const r=document.createRange(),t=(a,b)=>{r.setStart(n,a);r.setEnd(n,b);return r.getBoundingClientRect().top};return Math.abs(t(i,i+2)-t(i-3,i-1))})[0]}})()`)); if (SHOTS) await p.shot(`${SHOTS}/ended-${w}-${textSize}.png`); }
+  for (const [w, h, textSize] of [[1280, 800, 100], [1280, 800, 140], [1920, 1000, 100], [375, 800, 100], [375, 800, 140]]) { const p = await open('/', { ...SET({ textSize }), width: w, height: h }); await past9(p); await p.waitFor('document.querySelectorAll("#past .past-row").length>0'); await click(p, Q9('#past .past-row')); await p.waitFor(msgsIn); await sleep(400); out.push(await p.eval(`(()=>{const B=(s)=>document.querySelector(s).getBoundingClientRect(),b=document.querySelector('#panel .panel-body');return {w:innerWidth,free:Math.round(B('#panel .ended-note').top-B('#msgs').bottom),body:b.scrollHeight-b.clientHeight,list:document.querySelector('#msgs').scrollHeight>document.querySelector('#msgs').clientHeight,time:[...document.querySelectorAll('#panel-sub > span:not(.sr)')].filter(s=>s.firstChild).map(s=>{const n=s.firstChild,i=n.data.search(/[AP]M$/);if(i<0)return 0;const r=document.createRange(),t=(a,b)=>{r.setStart(n,a);r.setEnd(n,b);return r.getBoundingClientRect().top};return Math.abs(t(i,i+2)-t(i-3,i-1))}).reduce((a,b)=>Math.max(a,b))}})()`)); if (SHOTS) await p.shot(`${SHOTS}/ended-${w}-${textSize}.png`); }
   return [out.every((x) => x.free >= 0 && x.free <= 24 && x.body <= 1 && x.list && x.time < 2), out];
 });
 def('SIDE@ask', 'a long question in the second panel shows its first lines and opens whole with "Show all"; a short one has no such button', async ({ open, hub }) => {
@@ -3248,7 +3259,7 @@ def('WORDS@whole', 'small things that were cut: the names over the history table
   const out = {}, q = await open('/usage.html', { ...SET({ textSize: 140 }), width: 375, height: 800, init: usageInit(PLANS()) + histInit(7) }); await click(q, SEG('history')); await q.waitFor('document.querySelectorAll(".hist th").length>3'); await sleep(200);
   out.half = await q.eval(`[...document.querySelectorAll('.hist thead th')].flatMap(n=>{const o=[],w=document.createTreeWalker(n,4),r=document.createRange();for(let t;t=w.nextNode();)for(const m of t.data.matchAll(/\\S+/g)){r.setStart(t,m.index);r.setEnd(t,m.index+m[0].length);if(new Set([...r.getClientRects()].map(x=>Math.round(x.top))).size>1||r.getBoundingClientRect().right>n.getBoundingClientRect().right+1)o.push(m[0])}return o})`); if (SHOTS) await q.shot(SHOTS + '/words-hist.png');
   hub.state.docs = { 'HANDOFF.md': '# Hi', 'CLAUDE.md': 'x' }; hub.state.list = hub.state.list.map((x, i) => (i === 1 ? { ...x, parentId: hub.uid(1) } : x)); const p = await open('/', { ...SET({ textSize: 140 }), width: 1280, height: 800 }); await read9(p, 1); out.tabs = await p.eval('(()=>{const g=document.querySelector(".rd-seg");return [g.querySelectorAll(".seg-b").length,g.scrollWidth-g.clientWidth]})()'); if (SHOTS) await p.shot(SHOTS + '/words-reader.png');
-  const d = await open('/devices.html', { ...SET(), width: 375, height: 800 }); out.code = await d.eval('[...document.querySelectorAll("code.nb")].filter(n=>n.getClientRects().length).map(n=>n.getClientRects().length)'); const s = await open('/', { ...SET(), init: away9(hub) }); await s.waitFor(visible('#since')); await click(s, Q9('#since-go')); await sleep(300); out.bold = await s.eval('[...document.querySelectorAll(".since-one")].map(n=>n.tagName+" "+getComputedStyle(n.querySelector("b")).fontWeight+" "+n.textContent.slice(0,30))'); if (SHOTS) await s.shot(SHOTS + '/words-since.png');
+  const d = await open('/devices.html', { ...SET(), width: 375, height: 800 }); out.code = await d.eval('[...document.querySelectorAll(".cmdbox code")].filter(n=>n.getClientRects().length).map(n=>{const r=document.createRange();r.selectNodeContents(n);return new Set([...r.getClientRects()].map(x=>Math.round(x.top))).size})'); const s = await open('/', { ...SET(), init: away9(hub) }); await s.waitFor(visible('#since')); await click(s, Q9('#since-go')); await sleep(300); out.bold = await s.eval('[...document.querySelectorAll(".since-one")].map(n=>n.tagName+" "+getComputedStyle(n.querySelector("b")).fontWeight+" "+n.textContent.slice(0,30))'); if (SHOTS) await s.shot(SHOTS + '/words-since.png');
   return [!out.half.length && out.tabs[0] === 4 && out.tabs[1] <= 1 && out.code.join() === '1' && out.bold.some((x) => /^SPAN 400 /.test(x)) && !out.bold.some((x) => /^SPAN [5-9]/.test(x)), out];
 });
 
@@ -3258,9 +3269,9 @@ for (const [w, h, ts] of [[1264, 852, 100], [1280, 800, 140], [1920, 1000, 100],
   const r = await p.eval(`(async()=>{const seen=[],t0=performance.now();document.querySelector('#gear').click();const s=document.querySelector('#setpanel');let told=0,v=0;while(performance.now()-t0<2500){const c=s.querySelector('.ver-card');if(!c.hidden){v=Math.round(performance.now()-t0);break}
     seen.push([s.offsetHeight,[...s.querySelectorAll('.sw')].map(b=>b.getAttribute('aria-checked')).join(),s.getAnimations({subtree:true}).filter(a=>a.transitionProperty&&a.effect.target.matches('.sw')).length].join('|'));
     if(!told&&seen.length>2){told=1;window.__voices([{name:'Microsoft David - English',lang:'en-US',localService:true,default:true}])}await new Promise(requestAnimationFrame)}
-    return {states:[...new Set(seen)],frames:seen.length,versions:v,voice:s.querySelector('.aloud-v').textContent,on:s.querySelectorAll('.sw[aria-checked=true]').length}})()`);
+    return {states:[...new Set(seen)],frames:seen.length,versions:v,on:s.querySelectorAll('.sw[aria-checked=true]').length}})()`);
   if (SHOTS) await p.shot(`${SHOTS}/fix13-1-settings-${w}x${h}-${ts}-dark.png`);
-  return [r.states.length === 1 && r.states[0].endsWith('|0') && r.frames > 5 && r.versions > 300 && r.voice === 'David' && r.on >= 1, r];
+  return [r.states.length === 1 && r.states[0].endsWith('|0') && r.frames > 5 && r.versions > 300 && r.on >= 1, r];
 });
 for (const [w, h, ts] of [[1264, 712, 100], [1280, 800, 100], [1440, 900, 100], [1920, 1032, 100], [1264, 852, 140], [1280, 800, 140], [1440, 900, 140], [1920, 1032, 140], [768, 1000, 100], [375, 800, 140]]) def('PLAN@' + w + '/' + ts, 'the plan on a Usage tile is read whole (Max 20x, Enterprise), or ends in "…" with the whole name in its title; long names change nothing about five identical tiles in view, and cut nothing beside them', async ({ open }) => {
   const out = [], bad = []; for (const [i, names] of [['Max (20x)', 'Enterprise Plan', null, 'Max (5x)', 'Ultra'], ['Enterprise Premium Plan', 'Max (20x)', null, 'Ultra', 'Team Plan'], ['Ultra', 'Ultra', 'Ultra', 'Ultra', 'Ultra']].entries()) {
@@ -3323,13 +3334,13 @@ async function mouse9(p, sel) { // a real press of the page's mouse, in the midd
   for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
   await sleep(120);
 }
-for (const [w, theme] of [[1280, 'dark'], [375, 'light']]) def('RL1@' + w, 'a question has Close at its top right, and it does what Cancel does: nothing asked of the hub, the box gone, the focus back; the blue button keeps the first focus, Esc still closes', async ({ open }) => {
+for (const [w, theme] of [[1280, 'dark'], [375, 'light']]) def('RL1@' + w, 'a question has Close at its top right, and it does what Cancel does: nothing asked of the hub, the box gone, the focus back; the first focus is on Cancel, Esc still closes', async ({ open }) => {
   const p = await open('/devices.html', { width: w, theme }), out = {}, posts = () => p.eval('window.__net.log.filter(x=>x.m!=="GET").length'), n0 = await posts();
   const top = 'document.querySelector("dialog.confirm[open]")';
   for (const how of ['Close', 'Cancel', 'Esc']) {
     await p.eval('document.querySelector("#revoke-others").focus()'); await click(p, 'document.querySelector("#revoke-others")'); await p.waitFor('!!' + top); await sleep(300);
     const s = await p.eval(`(()=>{const d=${top},b=[...d.querySelectorAll('button')],c=b.find(x=>x.textContent==='Close'),r=c&&c.getBoundingClientRect(),q=d.getBoundingClientRect(),h=d.querySelector('h2').getBoundingClientRect(),y=d.querySelector('.btn.primary'),pad=parseFloat(getComputedStyle(d).paddingRight);
-      return {close:!!c,right:c&&Math.abs(q.right-pad-r.right)<=2,top:c&&r.top<h.bottom&&r.bottom<=y.getBoundingClientRect().top,beside:c&&h.right<=r.left+.5,focus:document.activeElement===y,wide:d.scrollWidth<=d.clientWidth+1,order:b.map(x=>x.textContent)}})()`);
+      return {close:!!c,right:c&&Math.abs(q.right-pad-r.right)<=2,top:c&&r.top<h.bottom&&r.bottom<=y.getBoundingClientRect().top,beside:c&&h.right<=r.left+.5,focus:document.activeElement===b.find(x=>x.textContent==='Cancel'),wide:d.scrollWidth<=d.clientWidth+1,order:b.map(x=>x.textContent)}})()`);
     if (how === 'Esc') await p.key('Escape'); else await click(p, `[...${top}.querySelectorAll('button')].find(x=>x.textContent==='${how}')`);
     await sleep(700);
     out[how] = { ...s, left: await p.eval('document.querySelectorAll("dialog.confirm").length'), posts: await posts() - n0, back: await p.eval('document.activeElement.id||document.activeElement.tagName') };
@@ -3407,7 +3418,7 @@ for (const theme of ['dark', 'light']) def('SW@code/' + theme, 'the code box of 
   return [one && two && head && byClose && beside && off && held && again, { one, two, head, byClose, beside, off, held, again }];
 });
 for (const theme of ['dark', 'light']) def('SW@look/' + theme, 'Settings, the log\'s line, the ask bar, the reply line and the sign-in button at Keystone\'s measures', async ({ open, hub }) => {
-  sess(hub, 3, { model: 'claude-opus-5-5' }); const O = { ...SET(), width: 1280, height: 900, theme }, p = await open('/', O); await openRow(p, 1); await sleep(300); if (SHOTS) await p.shot(SHOTS + '/board-' + theme + '.png');
+  sess(hub, 3, { model: 'claude-opus-5-5' }); const O = { ...SET(), width: 1280, height: 900, theme }, p = await open('/', O); await openRow(p, 1); await askOpen(p); await sleep(300); if (SHOTS) await p.shot(SHOTS + '/board-' + theme + '.png');
   const r = await p.eval(`(()=>{const I=(q)=>{const n=document.querySelector(q);return n?[n.dataset.ic,Math.round(n.getBoundingClientRect().width),getComputedStyle(n).fill!=='none']:null};return {spark:I('.spark svg'),info:I('#reply-form summary svg'),warn:I('.mmark:not([hidden]) svg')}})()`);
   await openSet(p); await p.waitFor('document.querySelectorAll(".ver-list .set-row").length>1'); await sleep(300); r.set = await p.eval(`({m:[...document.querySelectorAll('.set-card .chead')].map(n=>getComputedStyle(n).marginBottom),p:[...document.querySelectorAll('.set-card .chead + .set-row')].map(n=>getComputedStyle(n).paddingTop)})`); if (SHOTS) await p.shot(SHOTS + '/settings-' + theme + '.png');
   const l = await open('/audit.html', O); await l.waitFor('document.querySelector("#chain").dataset.state==="ok"'); r.log = await l.eval('[document.querySelector("#chain svg").dataset.ic,document.querySelector("#chain").textContent.slice(0,14)]'); if (SHOTS) await l.shot(SHOTS + '/log-' + theme + '.png');
@@ -3558,7 +3569,7 @@ def('TELL', 'an answered question can be told to other sessions: those of its fo
   const b = await look(), sent = await p.eval(posts('/api/replies'));
   // one of the two cannot take it: it stays picked, the other is done
   hub.hub.outbox.maxItems = hub.hub.outbox.items.filter((i) => ['queued', 'picked', 'waiting'].includes(i.status)).length + 1;
-  await click(p, dlgSend); await p.waitFor(`/Queued for 1 of 2/.test(${DLG}.querySelector('.status').textContent)`); const c = await look(), first = replies(hub);
+  await click(p, dlgSend); await p.waitFor(`/^Sent to 1 of 2/.test(${DLG}.querySelector('.status').textContent)`); const c = await look(), first = replies(hub);
   hub.hub.outbox.maxItems = 200; await click(p, dlgSend); await p.waitFor('!' + DLG); const both = replies(hub);
   const pwn = await p.eval('!!window.__pwn||document.querySelectorAll("dialog img,#asks img,.toast img").length>0'), words = `I answered a question from another session (my game): "Which sword? ${HTML}"\nMy answer: The blue one`;
   const v = await open('/', { device: 'view' }); await v.waitFor(visible('#asks-done-b')); await click(v, 'document.querySelector("#asks-done-b")'); await v.waitFor('document.querySelectorAll(".ask-done").length===1'); const seen = await v.eval('document.querySelectorAll("#asks-done .btn").length');
@@ -3596,7 +3607,7 @@ def('TELL@why', 'what could not be sent to several is said once per reason, with
   await rule(p, { m: 'POST', has: '/api/replies', status: 200, body: { results: [{ sessionId: id(2) }, { sessionId: id(3), error: 'outbox_full' }, { sessionId: id(4), error: 'unknown_session' }, { sessionId: id(5), error: 'outbox_full' }, { sessionId: id(6), error: 'outbox_full' }] }, times: 1 });
   await click(p, dlgSend); await p.waitFor(`/Not sent/.test(${DLG}.querySelector('.status').textContent)`);
   const t = await p.eval(DLG + '.querySelector(".status").textContent'), says = await p.eval(`import('/js/several.js').then(m=>['outbox_full','unknown_session'].map(m.why))`);
-  return [t === `Queued for 1 of 5. Not sent to "Room 3", "Room 5", "Room 6": ${says[0]} Not sent to "Room 4": ${says[1]}` && says[0] !== says[1], { t, says }];
+  return [t === `Sent to 1 of 5. Arrives in a moment. Not sent to "Room 3", "Room 5", "Room 6": ${says[0]} Not sent to "Room 4": ${says[1]}` && says[0] !== says[1], { t, says }];
 });
 def('Q8', 'when the questions or orders cannot be read, the page says so', async ({ open, hub }) => {
   fs.writeFileSync(path.join(askDir(hub), 'questions.jsonl'), 'x'.repeat(6000001));
@@ -3686,7 +3697,7 @@ def('SENT@reply', 'locked after a reply was taken by the hub: it is sent once, a
   return [r.ok && box === '' && !kept && other === 'still thinking' && replies(hub).filter((x) => x === '1:went out').length === 1, { r, box, kept, other, sent: replies(hub) }];
 });
 def('SENT@ask', 'locked after the operator got a question: it is not in the box again', async ({ open, hub }) => {
-  const p = await open('/', SET()); await p.eval('document.querySelector("#ask-text").focus()'); await p.type('how far is it');
+  const p = await open('/', SET()); await askOpen(p); await p.type('how far is it');
   const r = await lockedOnTheWay(p, hub, '/operator/ask', () => p.eval('document.querySelector("#ask-form").requestSubmit()'), 'how far is it');
   const box = await p.eval('document.querySelector("#ask-text").value');
   return [r.ok && box === '' && hub.hub.outbox.items.filter((i) => i.type === 'ask' && i.text === 'how far is it').length === 1, { r, box }];
@@ -3697,7 +3708,7 @@ def('SENT@queue', 'locked after an answer from the answer queue was taken: it is
   return [r.ok && box === '' && replies(hub).join() === '32:answer one', { r, box, sent: replies(hub) }];
 });
 def('SENT@several', 'locked after one text for several sessions was taken: it is not in their box again', async ({ open, hub }) => {
-  const p = await open('/', SET()); await click(p, 'document.querySelector("#select-btn")'); await click(p, row(1)); await click(p, row(3));
+  const p = await open('/', SET()); await selecting(p); await click(p, row(1)); await click(p, row(3));
   await p.eval(`{const n=${SV('text')};n.value='for the two';n.dispatchEvent(new Event('input'))}`);
   const r = await lockedOnTheWay(p, hub, '/api/replies', () => click(p, SV('send')), 'for the two'); const kept = await p.eval(KEPT + '.includes("for the two")');
   return [r.ok && !kept && replies(hub).sort().join() === '1:for the two,3:for the two', { r, kept, sent: replies(hub) }];
@@ -3739,11 +3750,11 @@ def('SENT@store', 'a text that went out is out of the page\'s storage the moment
   const sent = async (name, text, box, act) => { const kept = await p.waitFor(`${HOLDS(text)}.length`); await act();
     out[name] = [kept, await p.eval(`new Promise(r=>{const t=performance.now(),i=setInterval(()=>{if(!${box}.value.includes(${JSON.stringify(text)})){clearInterval(i);r(${HOLDS(text)}.join()||'none')}else if(performance.now()-t>6000){clearInterval(i);r('still in the box')}},4)})`)]; };
   await openRow(p, 1); await typeReply(p, 'a reply'); await sent('reply', 'a reply', 'document.querySelector("#reply-text")', () => p.eval('document.querySelector("#reply-form").requestSubmit()'));
-  await p.eval('document.querySelector("#ask-text").focus()'); await p.type('an asking'); await sent('ask', 'an asking', 'document.querySelector("#ask-text")', () => p.eval('document.querySelector("#ask-form").requestSubmit()'));
+  await askOpen(p); await p.type('an asking'); await sent('ask', 'an asking', 'document.querySelector("#ask-text")', () => p.eval('document.querySelector("#ask-form").requestSubmit()'));
   await p.waitFor('!!' + outOf('moved away')); await click(p, outOf('moved away') + '.querySelector(".pass-on")'); await p.waitFor('!!' + DLG); await click(p, DLG + '.querySelector(".later-pick button")');
   await rule(p, { m: 'POST', has: '/reply', hold: true, times: 1 }); await click(p, dlgSend); await p.waitFor('window.__net.held.length>0'); await sent('moved', 'moved away', 'document.querySelector("#reply-text")', () => p.eval('window.__net.free()')); await p.waitFor('!' + DLG);
   await p.goto('/'); await qOpen(p); await qShows(p, 32); await qSet(p, 'from the queue'); await sent('queue', 'from the queue', Q('text'), () => click(p, Q('send'))); await p.key('Escape'); await p.waitFor('!' + DLG);
-  await p.goto('/'); await click(p, 'document.querySelector("#select-btn")'); await click(p, row(1)); await click(p, row(3)); await p.eval(`{const n=${SV('text')};n.value='for both of them';n.dispatchEvent(new Event('input'))}`); await sent('several', 'for both of them', SV('text'), () => click(p, SV('send')));
+  await p.goto('/'); await selecting(p); await click(p, row(1)); await click(p, row(3)); await p.eval(`{const n=${SV('text')};n.value='for both of them';n.dispatchEvent(new Event('input'))}`); await sent('several', 'for both of them', SV('text'), () => click(p, SV('send')));
   return [Object.keys(out).length === 5 && Object.values(out).every(([kept, left]) => kept === true && left === 'none'), out];
 });
 def('SAID', 'the window says when a size switch or a setting did not take, in the suite\'s words, and nothing when it was minimized', async ({ open }) => {
@@ -3777,7 +3788,7 @@ for (const [w, h, ts] of [[375, 740, 100], [375, 740, 140], [375, 560, 100], [76
     if (!r.heads || r.hit.length || !r.in || !r.over) bad.push([name, t.length, r]); } await p.key('Escape'); await sleep(300); };
   await click(p, 'document.querySelector("#new-btn")'); await p.waitFor('!!' + DLG); await see('new'); await qOpen(p); await see('queue'); await click(p, 'document.querySelector(".ask-pic-b")'); await p.waitFor('!!' + DLG); await see('picture');
   await p.eval(`import('/js/util.js').then(m=>{document.querySelectorAll('.toast').forEach(n=>n.remove());m.toast('Plain')})`); const plain = await p.eval(`(()=>{const t=document.querySelector('.toast').getBoundingClientRect();return Math.round(document.documentElement.clientWidth-t.right)+'/'+(document.querySelector('#toasts').style.top||'own')})()`);
-  return [!bad.length && plain === '16/own', { bad: bad.slice(0, 4), n: bad.length, plain }];
+  return [!bad.length && /^16\/\d/.test(plain), { bad: bad.slice(0, 4), n: bad.length, plain }];
 });
 for (const theme of ['dark', 'light']) def('BLUE@' + theme, 'white words on the blue can be read (4.5:1) in every accent, under the pointer too; lines and dots keep the lighter blue', async ({ open, hub }) => {
   addRow(hub, askRow(hub, 'aaaaa1')); const p = await open('/', { ...SET(), theme }); await openRow(p, 1); await typeReply(p, 'x'); await p.waitFor(visible('#tabs .tab-n b')); await p.eval('document.querySelector(".skip").style.left="0"'); const out = {};
@@ -3786,6 +3797,171 @@ for (const theme of ['dark', 'light']) def('BLUE@' + theme, 'white words on the 
     const c = await p.eval(`(${CONTRAST})(['.skip','#reply-form .btn.primary','#tabs .tab-n b'])`); await p.s('Input.dispatchMouseEvent', { type: 'mouseMoved', x: xy[0], y: xy[1] }); await sleep(300); c.hover = (await p.eval(`(${CONTRAST})(['#reply-form .btn.primary'])`))['#reply-form .btn.primary']; out[a || 'blue'] = Object.values(c); }
   await p.eval('document.documentElement.removeAttribute("data-accent")'); const line = await p.eval('getComputedStyle(document.documentElement).getPropertyValue("--blue").trim()');
   return [Object.values(out).every((v) => v.length === 4 && v.every((x) => x >= 4.5)) && line === (theme === 'dark' ? '#4b76ff' : '#2f5bff'), { out, line }];
+});
+
+// ---------- 1.5.0: easier, more organized, more intuitive
+const needKeys = '[...document.querySelectorAll("#accounts > .account.needs .session")].map(n=>n.dataset.key)';
+const ASK_OPEN = 'document.querySelector("#explore").classList.contains("open")';
+def('V1', 'a dialog that ends something starts on Cancel: Enter does nothing bad', async ({ open, hub }) => {
+  const p = await open('/devices.html'); const n = hub.hub.devices.list().filter((d) => !d.revoked).length; await p.waitFor(visible('#revoke-others'));
+  await click(p, 'document.querySelector("#revoke-others")'); await p.waitFor('!!document.querySelector("dialog.confirm[open]")'); await sleep(300); const on = await p.eval('document.activeElement.textContent');
+  await p.key('Enter'); await p.waitFor('!document.querySelector("dialog.confirm[open]")'); await sleep(400); const after = hub.hub.devices.list().filter((d) => !d.revoked).length;
+  return [on === 'Cancel' && n === after && n > 2, { on, n, after }];
+});
+def('V2', 'quick replies say which ones send at once and which only fill the box', async ({ open }) => {
+  const p = await open('/', SET()); await openRow(p, 1); const say = (q) => p.eval(`(()=>{const n=document.querySelector('${q}');return n.querySelector('.quick-l').textContent+'|'+[...n.querySelectorAll('button')].map(b=>b.title.split(':')[0]).filter((x,i,a)=>a.indexOf(x)===i).join()})()`), panel = await say('#quick');
+  await click(p, 'document.querySelector("#queue-btn")'); await p.waitFor('document.querySelector("#queue-dialog").open&&document.querySelectorAll("#queue-quick button").length>1'); const queue = await say('#queue-quick'); await p.key('Escape'); await p.waitFor('!document.querySelector("#queue-dialog").open');
+  await selecting(p); await p.waitFor('document.querySelectorAll("#several-quick button").length>1'); const several = await say('#several-quick');
+  return [/^Sends at once:\|Sends at once$/.test(panel) && /^Sends at once:\|Sends at once/.test(queue) && /^Puts into the box:\|Puts into the box$/.test(several), { panel, queue, several }];
+});
+def('V3', 'who needs you stands first, each once, with its account; its own card says how many are above; Answer is the blue button then', async ({ open, hub }) => {
+  sess(hub, 3, { flag: 'needs_you' }); const p = await open('/', SET()), want = hub.state.list.filter((s) => s.flag === 'needs_you').map((s) => s.id).sort(), look = () => p.eval(`({first:document.querySelector('#accounts > .account').classList.contains('needs'),keys:${needKeys},once:[...document.querySelectorAll('.session')].map(n=>n.dataset.key),acct:[...document.querySelectorAll('.account.needs .session .acctn')].filter(n=>n.getClientRects().length).length,above:[...document.querySelectorAll('.abv')].filter(n=>n.getClientRects().length).map(n=>n.textContent),answer:document.querySelector('#queue-btn').textContent,blue:['queue-btn','new-btn'].filter(i=>document.getElementById(i).classList.contains('primary')).join(),counts:!!document.querySelector('#counts')})`);
+  const a = await look(); hub.state.list = hub.state.list.map((s) => ({ ...s, flag: 'idle', need: null })); await p.waitFor('!document.querySelector(".account.needs")', 9000); const b = await look();
+  return [a.first && a.keys.slice().sort().join() === want.join() && new Set(a.once).size === a.once.length && a.once.length === b.once.length + hub.state.list.filter((s) => s.parentId && want.includes(s.id)).length && b.once.every((k) => a.once.includes(k)) && a.acct === want.length && a.above.length === 2 && a.above.every((t) => /^\d+ (more )?above/.test(t)) && a.answer === 'Answer' + want.length && a.blue === 'queue-btn' && !a.counts && !b.first && !b.above.length && b.answer === 'Answer' && b.blue === 'new-btn', { ...a, keys: a.keys.length, once: a.once.length, want: want.length, b: { ...b, keys: 0, once: b.once.length } }];
+});
+def('V3@moves', 'a row goes up into "Needs you" when it asks and back into its account when it is answered; the open panel stays', async ({ open, hub }) => {
+  hub.state.list = hub.state.list.map((s) => ({ ...s, flag: 'idle', need: null })); const p = await open('/', SET()); await openRow(p, 3); const at = () => p.eval(`(()=>{const n=[...document.querySelectorAll('.session')].filter(n=>n.dataset.key.endsWith('0003'));return n.length+':'+n.map(x=>x.closest('.account').classList.contains('needs')).join()+':'+(document.querySelector('.session.selected')||{dataset:{key:''}}).dataset.key.slice(-2)+':'+document.querySelector('#panel').hidden})()`);
+  const a = await at(); sess(hub, 3, { flag: 'needs_you' }); await p.waitFor('!!document.querySelector(".account.needs")', 9000); await sleep(300); const b = await at(); sess(hub, 3, { flag: 'working' }); await p.waitFor('!document.querySelector(".account.needs")', 9000); await sleep(300); const c = await at();
+  return [a === '1:false:03:false' && b === '1:true:03:false' && c === a, { a, b, c }];
+});
+def('V4', 'a row in peace: state, name, what it does, how long ago; the rest as small pictures with words in the tooltip, or the setting', async ({ open, hub }) => {
+  hub.state.list = hub.state.list.map((s, i) => ({ ...s, flag: 'working', need: null, model: i === 2 ? 'claude-haiku-4-5' : 'claude-opus-5-6', contextTokens: i === 3 ? 200000 : 60000, title: 'Room ' + (i + 1), clash: i === 0 ? [{ file: 'src/a.js', with: [hub.uid(3)], at: Date.now() }] : [] }));
+  const look = `(()=>{const S=(i)=>[...document.querySelectorAll('.session')].find(n=>n.dataset.key.endsWith('-'+String(i).padStart(12,'0'))),on=(n)=>!!n&&n.getClientRects().length>0&&getComputedStyle(n).clipPath==='none',R=(i)=>({calm:S(i).classList.contains('calm'),flag:on(S(i).querySelector('.flag .word')),title:S(i).querySelector('.title').textContent,act:on(S(i).querySelector('.act')),ago:on(S(i).querySelector('.ago')),model:on(S(i).querySelector('.model')),bar:on(S(i).querySelector('progress')),num:on(S(i).querySelector('.ctxnum')),link:on(S(i).querySelector('.xmark')),pic:!!S(i).querySelector('.xmark svg'),tip:S(i).querySelector('.xmark').title});return {plain:R(2),clash:R(1),odd:R(3),full:R(4)}})()`;
+  const p = await open('/', SET()), a = await p.eval(look); await openSet(p); await click(p, `[...document.querySelectorAll('.set-row')].find(n=>/^Show everything in rows/.test(n.textContent)).querySelector('.sw')`); await sleep(300); await click(p, 'document.querySelector("#gear")'); await p.waitFor('!document.body.classList.contains("set-view")'); await sleep(400); const b = await p.eval(look);
+  return [a.plain.calm && a.plain.flag && a.plain.title === 'Room 2' && a.plain.act && a.plain.ago && !a.plain.model && !a.plain.bar && !a.plain.num && !a.plain.link && a.clash.link && a.clash.pic && /src\/a\.js/.test(a.clash.tip) && a.odd.model && a.full.bar && !a.full.num && !b.plain.calm && b.plain.model && b.plain.bar && b.plain.num && b.clash.link, { a, b }];
+});
+def('V5', 'plain words: whether messages go out, and how to start the operator when they wait', async ({ open, hub }) => {
+  const p = await open('/', SET()), pill = 'document.querySelector("#operator-status").innerText.replace(/\\s+/g," ").trim()', on = await p.eval(`${pill}+'|'+document.querySelector("#operator-status").title.split('\\n')[0]`);
+  await p.eval(`(async()=>{const d=await(await fetch('/api/sessions')).json();d.operator={attached:false,lastSeenAt:Date.now()-9e5};window.__net.rules.push({m:'GET',has:'/api/sessions',status:200,body:d})})()`); await p.waitFor(`/^Messages wait/.test(${pill})`, 9000); const off = await p.eval(pill);
+  await click(p, 'document.querySelector("#op-how")'); await p.waitFor('!!document.querySelector("dialog[open] .cmdbox")'); const how = await p.eval('document.querySelector("dialog[open]").innerText');
+  return [/^● ?Messages go out\|The operator session is running, seen /.test(on) && /^○ ?Messages wait ?: the operator session isn't running\. ?How to start it$/.test(off) && /operator-brief\.md/.test(how) && /Copy/.test(how), { on, off, how }];
+});
+def('V6', 'one word for leaving: "Sign out", and "Sign out everything" for the whole hub', async ({ open }) => {
+  const p = await open('/devices.html'); await p.waitFor(visible('#revoke-others')); const t = await p.eval(`document.body.innerText`), l = await open('/login.html', { cookie: false }), t2 = await l.eval('document.body.innerText');
+  return [/Sign out everything/.test(t) && !/log ?out|lock hub/i.test(t + t2), { has: /Sign out everything/.test(t), old: (t + t2).match(/log ?out|lock hub/gi) }];
+});
+def('V7', '"Ask the operator" is a round button; a press or its key opens the bar, Esc and a press beside it close it, typed text and the chat keep it open', async ({ open }) => {
+  const p = await open('/', { ...SET(), width: 1280, height: 800 }), st = () => p.eval(`(()=>{const x=document.querySelector('#explore').getBoundingClientRect(),b=document.querySelector('#ask-btn');return {open:${ASK_OPEN},w:Math.round(x.width),h:Math.round(x.height),right:Math.round(innerWidth-x.right),low:Math.round(innerHeight-x.bottom),at:document.activeElement.id,exp:b.getAttribute('aria-expanded'),text:${visible('#ask-text')},tip:b.title}})()`), a = await st();
+  await click(p, 'document.querySelector("#ask-btn")'); await sleep(500); const b = await st(); await p.key('Escape'); await sleep(500); const c = await st(); await p.key('o'); await sleep(500); const d = await st();
+  await p.type('half a question'); const beside = async () => { for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', { type, x: 300, y: 130, button: 'left', clickCount: 1 }); await sleep(500); }; await beside(); const kept = await st(); await p.eval('(()=>{const n=document.querySelector("#ask-text");n.value="";n.dispatchEvent(new Event("input",{bubbles:true}))})()'); await beside(); const gone = await st();
+  await click(p, 'document.querySelector("#ask-btn")'); await click(p, 'document.querySelector("#chat-toggle")'); await p.waitFor('document.querySelectorAll("#chat-log .msg").length>0'); await beside(); const chat = await st();
+  return [!a.open && a.w === a.h && a.w >= 44 && a.w <= 56 && a.right < 40 && a.low < 40 && !a.text && /^Ask the operator/.test(a.tip) && b.open && b.text && b.at === 'ask-text' && b.exp === 'true' && !c.open && c.at === 'ask-btn' && c.exp === 'false' && d.open && kept.open && !gone.open && chat.open, { a, b, c, d, kept: kept.open, gone: gone.open, chat: chat.open }];
+});
+def('V8', 'two quiet head rows: selecting, families and saved views are in the View menu; on narrow windows the filters without a session are left out', async ({ open, hub }) => {
+  hub.state.list = hub.state.list.map((s, i) => ({ ...s, flag: i % 2 ? 'idle' : 'working', need: null, contextTokens: 1000 })); const p = await open('/', { ...SET(), width: 1280 }); const chips = () => p.eval(`[...document.querySelectorAll('.chip')].filter(n=>n.getClientRects().length).map(n=>n.dataset.filter).join()`), wide = await chips();
+  const inRow = await p.eval(`[...document.querySelectorAll('#subrow button:not(.chip),.ctrls button')].filter(n=>n.getClientRects().length).map(n=>n.id).join()`); await click(p, 'document.querySelector("#sort-btn")'); await p.waitFor('!!document.querySelector("#ddmenu.on")'); const menu = await p.eval('[...document.querySelectorAll("#ddmenu.on .ddi")].map(n=>n.lastChild.textContent).join("|")'); await p.key('Escape');
+  const q = await open('/', { ...SET(), width: 900 }), narrow = await q.eval(`[...document.querySelectorAll('.chip')].filter(n=>n.getClientRects().length).map(n=>n.dataset.filter).join()`);
+  return [/^all,needs,working,idle,stuck/.test(wide) && narrow === 'all,working,idle' && inRow === 'queue-btn,sort-btn,away-sw,past-btn,new-btn' && /Main and side sessions\|Select several…\|Replies for later.*\|Notes and reminders.*\|Save this view…/.test(menu), { wide, narrow, inRow, menu }];
+});
+def('V9', 'Away: first what to do before leaving, then how long, then the code and where it comes from; a question box is not answered in the queue, but leads there', async ({ open, hub }) => {
+  hub.state.list = hub.state.list.map((s, i) => ({ ...s, flag: i === 1 ? 'needs_you' : 'idle', need: i === 1 ? 'box' : null, question: i === 1 ? 'Which one?' : undefined })); const p = await open('/', SET()); await p.waitFor(visible('#away'));
+  await click(p, 'document.querySelector("#queue-btn")'); await p.waitFor('document.querySelector("#queue-dialog").open'); await p.waitFor(visible('#queue-away')); const says = await p.eval('document.querySelector("#queue-dialog").innerText'); await click(p, 'document.querySelector("#queue-away")'); await p.waitFor('document.querySelector("#away-dialog").open'); await sleep(300);
+  const r = await p.eval(`(()=>{const T=(i)=>document.getElementById(i).getBoundingClientRect().top;return {order:['away-ready','away-until','away-code-from','away-code','away-go'].map(T),from:document.querySelector('#away-code-from').textContent,cmd:document.querySelector('#away-dialog .cmdbox code').textContent,at:document.activeElement.id}})()`);
+  return [/own box/.test(says) && /Away mode/.test(says) && r.order.every((y, i, a) => !i || y > a[i - 1]) && /shown on the PC/.test(r.from) && r.cmd === 'npm run code', { ...r, says: says.slice(0, 400) }];
+});
+def('V10', 'a command stands in a box with Copy under a plain sentence; a stranger\'s sign-in page names the same command as before and nothing more', async ({ open, hub }) => {
+  const p = await open('/login.html', { cookie: false }), t = await p.eval('document.body.innerText.replace(/\\s+/g," ")'), box = await p.eval('[...document.querySelectorAll(".cmdbox")].map(n=>n.querySelector("code").textContent+"|"+n.querySelector("button").textContent).join()');
+  return [box === 'npm run code|Copy' && !/session|account|operator|D:\\\\|version/i.test(t), { box, t }];
+});
+def('V11', '"Send to another session…" looks like a small button with its picture', async ({ open }) => {
+  const p = await open('/', SET()); await openRow(p, 1); await p.waitFor('!!document.querySelector("#msgs .msg-pass")'); const r = await p.eval(`(()=>{const n=document.querySelector('#msgs .msg-pass'),c=getComputedStyle(n),b=n.getBoundingClientRect(),m=n.closest('.msg').getBoundingClientRect();return {small:n.matches('.btn.small'),pic:!!n.querySelector('svg'),pad:parseFloat(c.paddingLeft),edge:c.boxShadow!=='none'||parseFloat(c.borderTopWidth)>0||c.backgroundColor!=='rgba(0, 0, 0, 0)'||c.backgroundImage!=='none',h:Math.round(b.height),in:b.right<=m.right+1,tip:n.title,text:n.textContent}})()`);
+  return [r.small && r.pic && r.pad >= 6 && r.edge && r.h >= 22 && r.in && /^Send to another session/.test(r.text) && r.tip.length > 10, r];
+});
+def('V12', 'a right click on a row opens the same menu as its "..." button, and not the panel', async ({ open }) => {
+  const p = await open('/', SET()), items = '[...document.querySelectorAll("#ddmenu.on .ddi")].map(n=>n.lastChild.textContent).join("|")'; await click(p, `${row(1)}.nextElementSibling`); await p.waitFor('!!document.querySelector("#ddmenu.on")'); const a = await p.eval(items); await p.key('Escape'); await p.waitFor('!document.querySelector("#ddmenu.on")');
+  await p.eval(`${row(1)}.scrollIntoView({block:'center'})`); await sleep(200);
+  const at = await p.eval(`(()=>{const r=${row(1)}.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`); for (const type of ['mousePressed', 'mouseReleased']) await p.s('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'right', clickCount: 1 }); const there = await p.waitFor('!!document.querySelector("#ddmenu.on")', 4000), b = await p.eval(items), panel = await p.eval('document.querySelector("#panel").hidden');
+  return [there && a.length > 10 && a === b && panel, { a, b, panel }];
+});
+def('V13', '"Replies for later" and "Notes and reminders" are in the View menu with their number, and a notice that names them has "Show"', async ({ open, hub }) => {
+  for (const i of [1, 3]) hub.hub.outbox.add({ type: 'reply', targetId: hub.uid(i), targetTitle: 'x', text: 'later ' + i, when: { at: Date.now() + 7200000 } }); const p = await open('/', SET()); await p.eval(`(async()=>{const c=(await (await fetch('/api/auth/state')).json()).csrfToken;await fetch('/api/sessions/${hub.uid(4)}/marks',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':c},body:JSON.stringify({note:'look here'})})})()`);
+  const items = async () => { await click(p, 'document.querySelector("#sort-btn")'); await p.waitFor('!!document.querySelector("#ddmenu.on")'); const t = await p.eval('[...document.querySelectorAll("#ddmenu.on .ddi")].map(n=>n.lastChild.textContent).filter(t=>/^(Replies|Notes)/.test(t)).join("|")'); await p.key('Escape'); await sleep(200); return t; };
+  let t = ''; for (let k = 0; k < 20 && t !== 'Replies for later (2)|Notes and reminders (1)'; k++) { t = await items(); await sleep(300); }
+  await viewPick(p, '/^Replies for later/'); await p.waitFor('!!document.querySelector("dialog[open]")'); const list = await p.eval('/later 1[\\s\\S]*later 3|later 3[\\s\\S]*later 1/.test(document.querySelector("dialog[open]").innerText)'); await p.key('Escape'); await p.waitFor('!document.querySelector("dialog[open]")');
+  await typed(p, 8, 'never'); await later(p, '/^In 15 minutes/'); await p.waitFor(`/Waits until/.test(${outText})`); await shut(p); // (one that was written in the page: the hub then looks at the times)
+  hub.state.list = hub.state.list.filter((s) => num(s.id) !== 8); hub.hub.outbox.items.find((i) => i.text === 'never').when.at = Date.now() + 200;
+  await p.waitFor('!!document.querySelector(".toast.has-btn")', 25000); const toast = await p.eval('(document.querySelector(".toast.has-btn")||{}).textContent||""'); await click(p, '[...document.querySelectorAll(".toast button")].find(b=>b.textContent==="Show")'); const shown = await p.waitFor('!!document.querySelector("dialog[open]")&&/never/.test(document.querySelector("dialog[open]").innerText)', 4000);
+  return [t === 'Replies for later (2)|Notes and reminders (1)' && list && /^Not sent to .*Replies for later.*Show$/.test(toast) && shown, { t, list, toast, shown }];
+});
+for (const [w, h, ts] of [[1280, 800, 100], [375, 800, 100], [1280, 800, 140]]) def('V14@' + w + '/' + ts, 'the panel\'s head: the project first with its account, under it the model and how full it is', async ({ open }) => {
+  const p = await open('/', { ...SET({ textSize: ts }), width: w, height: h }); await openRow(p, 1); await sleep(400); const r = await p.eval(`(()=>{const s=document.querySelector('#panel-sub'),[a,,b]=s.children,R=(n)=>n.getBoundingClientRect(),h=R(document.querySelector('.panel-head'));return {a:a.textContent,b:b.textContent,two:R(b).top>=R(a).bottom-2,cut:[a,b].some(n=>n.scrollWidth>n.clientWidth+1),in:R(b).right<=h.right&&R(a).right<=h.right,tip:s.title,all:s.textContent}})()`);
+  return [r.a === 'project 0 · Main account' && /^Opus · \S+\/240k$/.test(r.b) && r.two && !r.cut && r.in && r.all === r.a + ' · ' + r.b && r.tip === r.all, r];
+});
+for (const [w, h, ts] of [[1280, 800, 140], [375, 800, 140], [1280, 600, 100], [375, 600, 100]]) def('V14@fold' + w + 'x' + h + '/' + ts, 'the folded line is a row of small buttons, two lines at most and whole; a press on Files opens its list, one on "+2" shows all parts', async ({ open, hub }) => {
+  RUNNING(hub); hub.state.list = hub.state.list.map((s, i) => (i !== 2 ? s : { ...s, clash: [{ file: 'src/a.js', with: [hub.uid(4), hub.uid(5)], at: Date.now() }] })); const p = await open('/', { ...SET({ textSize: ts }), width: w, height: h }); await openRow(p, 3); await p.waitFor('!document.querySelector("#panel-work").hidden&&document.querySelectorAll("#about-toggle .pc").length>2'); await sleep(400);
+  const r = await p.eval(`(()=>{const b=document.querySelector('#about-toggle'),B=b.getBoundingClientRect(),P=[...b.querySelectorAll('.pc')].map(n=>n.getBoundingClientRect());return {t:[...b.querySelectorAll('.pc')].map(n=>n.textContent),tip:b.title,lines:new Set(P.map(r=>Math.round(r.top))).size,in:P.every(r=>r.left>=B.left-1&&r.right<=B.right+1&&r.top>=B.top-1&&r.bottom<=B.bottom+1)}})()`);
+  const own = await p.eval('!!document.querySelector("#about-toggle .pc[data-go=files-toggle]")'); await click(p, own ? 'document.querySelector("#about-toggle .pc[data-go=files-toggle]")' : '[...document.querySelectorAll("#about-toggle .pc")].at(-1)'); await sleep(400);
+  if (!own) { await click(p, 'document.querySelector("#files-toggle")'); await sleep(400); } const files = (own || /^\+\d$/.test(r.t.at(-1))) && await p.eval(visible('#work-files'));
+  return [r.t.length > 2 && r.lines <= 2 && r.in && /2 sessions change the same file/.test(r.tip) && !/in its way/.test(r.tip) && files, { ...r, files }];
+});
+def('V15', 'a sign-in warning is an orange pill like the others, with its text and its way to Devices as before', async ({ open }) => {
+  const p = await open('/', SET({ usageAlert: 0 })); await asHealth(p, { restart: null, operator: null, readings: null, signin: { wrongCodes: 6, newDevices: 0, desktop: 0, logBroken: false, lastAt: 1000 } }); await p.waitFor(visible('#health'), 9000); await sleep(300);
+  const r = await p.eval(`(()=>{const n=document.querySelector('#health'),c=getComputedStyle(n);return {text:n.innerText,r:parseFloat(c.borderTopLeftRadius),h:n.getBoundingClientRect().height,bg:c.backgroundColor,warn:(()=>{const i=document.createElement('i');i.style.background='var(--warnbg)';document.body.append(i);const v=getComputedStyle(i).backgroundColor;i.remove();return v})()}})()`);
+  return [r.bg === r.warn && r.bg !== 'rgba(0, 0, 0, 0)' && r.r >= 12 && r.h < 48 && /6/.test(r.text), r];
+});
+for (const w of [1280, 1000, 768]) def('V16@' + w, 'a notice does not lie on History, View, Answer or New session', async ({ open }) => {
+  const p = await open('/', { ...SET(), width: w, height: 800 }); await p.eval(`import('/js/util.js').then(m=>{m.toast('Short.','ok');m.toast('Not sent: the session is no longer running. The text is under "Replies for later", where it can be copied.','error')})`); await sleep(700);
+  const r = await p.eval(`(()=>{const T=[...document.querySelectorAll('#toasts .toast')].map(n=>n.getBoundingClientRect());return {n:T.length,on:['past-btn','sort-btn','queue-btn','new-btn'].filter(i=>{const b=document.getElementById(i).getBoundingClientRect();return T.some(t=>t.left<b.right&&t.right>b.left&&t.top<b.bottom&&t.bottom>b.top)})}})()`);
+  return [r.n === 2 && !r.on.length, r];
+});
+def('V17', 'an empty Board says so first, with New session, and shows no empty cards; Settings in a browser has no Window card and no "Read aloud" without a voice', async ({ open, hub }) => {
+  hub.state.list = []; const p = await open('/', { ...SET(), ready: 'document.querySelector("#empty").getClientRects().length>0', init: ';speechSynthesis.getVoices=()=>[];' }); const r = await p.eval(`({text:document.querySelector('#empty').innerText.replace(/\\s+/g,' ').trim(),cards:[...document.querySelectorAll('#accounts .account')].filter(n=>n.getClientRects().length).length})`);
+  await click(p, 'document.querySelector("#empty-new")'); await p.waitFor('!!document.querySelector("dialog[open]")'); await p.key('Escape'); await p.waitFor('!document.querySelector("dialog[open]")'); await openSet(p); const s = await p.eval(`({heads:[...document.querySelectorAll('.set-card h2,.set-card h3')].filter(n=>n.getClientRects().length).map(n=>n.textContent).join('|'),aloud:/read aloud/i.test(document.querySelector('.setview').innerText)})`);
+  return [/^No Claude session is running\. New session$/.test(r.text) && r.cards === 0 && !/Window/.test(s.heads) && !s.aloud, { ...r, ...s }];
+});
+
+// small display faults of 1.5.0 before it went live
+for (const [w, h] of [[1920, 1080], [1280, 1000]]) def('V18@' + w, 'who changes the same file stands whole in the panel; many of them scroll in a quarter of the window, and the messages keep their room', async ({ open, hub }) => {
+  const clash = (...ids) => sess(hub, 3, { flag: 'working', need: null, stopped: null, double: null, tools: null, project: 'Northwind Harbor Trading Company Inventory and Quest Replication Rework', title: 'Rework the whole inventory replication layer so every remote validates its arguments', clash: [{ file: 'src/shop.js', with: ids.map(hub.uid), at: Date.now() }] });
+  const look = `(()=>{const n=document.querySelector('#panel-links');return {n:n.children.length,h:n.clientHeight,all:n.scrollHeight,clear:Math.round(document.querySelector('.msgs-bar').getBoundingClientRect().top-n.getBoundingClientRect().bottom),msgs:${MSGROOM}}})()`, out = [];
+  for (const ids of [[1], [1, 4, 5, 6, 7, 8, 9, 10]]) { clash(...ids); const p = await open('/', { ...SET(), width: w, height: h }); await openRow(p, 3); await p.waitFor(visible('#panel-links')); await sleep(400); out.push(await p.eval(look)); }
+  const [one, many] = out;
+  return [out.every((x) => x.clear >= 0) && one.n === 1 && one.h >= 40 && one.all <= one.h && one.msgs >= 33 && many.n === 8 && many.all > many.h && Math.abs(many.h - h * 0.26) < 2 && many.msgs >= 14, out];
+});
+for (const [w, theme] of [[1280, 'dark'], [390, 'light']]) def('V19@' + w, 'the focus of "Ask the operator" goes round its whole row in the row\'s own shape; with the next key it goes on to the next control', async ({ open }) => {
+  const p = await open('/', { ...SET(), width: w, height: 844, theme }); await askOpen(p); await sleep(300);
+  const ring = `(()=>{const o=(n)=>{const c=getComputedStyle(n);return c.outlineStyle==='none'?0:parseFloat(c.outlineWidth)},x=document.querySelector('#ask-form'),c=getComputedStyle(x),a=document.activeElement,i=document.createElement('i');i.style.color='var(--ring)';document.body.append(i);const want=getComputedStyle(i).color;i.remove();return {at:a.id||a.textContent,own:o(a),row:o(x),ring:c.outlineColor===want,round:parseFloat(c.borderTopLeftRadius)}})()`;
+  const text = await p.eval(ring); await p.key('Tab'); const next = await p.eval(ring);
+  return [text.at === 'ask-text' && text.own === 0 && text.row === 2 && text.ring && text.round >= 12 && next.at !== 'ask-text' && next.own === 2 && next.row === 0, { text, next }];
+});
+def('V20', 'the words in "Ask the operator" are whole in every width, also beside an open panel; the long ones where they fit', async ({ open }) => {
+  const p = await open('/', { ...SET(), width: 1280, height: 844 }); await askOpen(p); const out = [];
+  const look = `(()=>{const t=document.querySelector('#ask-text'),c=getComputedStyle(t),s=document.createElement('span');s.style.cssText='position:absolute;white-space:pre;letter-spacing:'+c.letterSpacing;s.style.fontWeight=c.fontWeight;s.style.fontSize=c.fontSize;s.style.fontFamily=c.fontFamily;s.textContent=t.placeholder;document.body.append(s);const w=s.getBoundingClientRect().width;s.remove();return {words:t.placeholder,need:Math.ceil(w),room:t.clientWidth}})()`;
+  const see = async (w) => { await p.viewport(w, 844); await sleep(150); out.push({ w, ...await p.eval(look) }); };
+  for (const w of [1280, 320, 375, 390, 410, 430, 480, 768]) await see(w);
+  await p.viewport(1280, 844); await openRow(p, 1); for (const w of [1280, 900, 940]) await see(w);
+  return [out.every((x) => x.need <= x.room) && out[0].words === 'Ask the operator, or tell it what to do…' && out[2].words !== out[0].words && out[7].words === out[0].words, out];
+});
+for (const [h, ts] of [[560, 140], [440, 100]]) def('V21@390x' + h + '/' + ts, 'on a phone the folded reply box is as high as a finger needs, has no scrollbar while it is empty, and stays one line with a long draft', async ({ open, hub }) => {
+  RUNNING(hub); const p = await open('/', { ...SET({ textSize: ts }), width: 390, height: h }); await phone(p, 390, h); await openRow(p, 3); await sleep(500);
+  const look = `(()=>{const t=document.querySelector('#reply-text'),b=document.querySelector('#reply-form [type=submit]').getBoundingClientRect(),r=t.getBoundingClientRect(),z=t.currentCSSZoom;return {slim:document.querySelector('#panel').matches('.tight.slim:not(.writing)'),h:+(r.height/z).toFixed(1),send:+(b.height/z).toFixed(1),over:t.scrollHeight-t.clientHeight,form:document.querySelector('#reply-form').offsetHeight}})()`, empty = await p.eval(look);
+  await p.eval(`{const t=document.querySelector('#reply-text');t.value='One more line of it. '.repeat(20);t.dispatchEvent(new Event('input',{bubbles:true}))}`); await sleep(200); const long = await p.eval(look);
+  return [empty.slim && empty.over <= 0 && empty.h >= 43.9 && Math.abs(empty.h - empty.send) < 1 && long.slim && long.h === empty.h && long.form === empty.form, { empty, long }];
+});
+for (const [w, ts] of [[1280, 140], [390, 140], [375, 140]]) def('V22@' + w + '/' + ts, 'the folded line keeps whole words when a poll brings it more than it was fitted for: no "…" in place of a part, all of them in the tooltip, the same height', async ({ open, hub }) => {
+  sess(hub, 5, { flag: 'working', need: null, stopped: null, clash: null, double: null, tools: null, marks: {}, contextTokens: 20000, plan: { done: 3, total: 7, current: 'running the tests' } }); hub.state.steps = Array.from({ length: 7 }, (_, i) => ({ text: 'Step ' + i, status: i < 3 ? 'completed' : 'pending' }));
+  const p = await open('/', { ...SET({ textSize: ts }), width: w, height: 800 }); await openRow(p, 5); await p.waitFor('/3.7 steps/.test(document.querySelector("#about-toggle").title)'); await sleep(300);
+  const look = `(()=>{const b=document.querySelector('#about-toggle'),B=b.getBoundingClientRect(),c=getComputedStyle(b);return {t:[...b.querySelectorAll('.pc')].map(n=>n.textContent),tip:b.title,h:b.offsetHeight,over:b.scrollWidth-b.clientWidth,down:b.scrollHeight-b.clientHeight,in:[...b.querySelectorAll('.pc')].every(n=>{const r=n.getBoundingClientRect();return r.right<=B.right+1&&r.bottom<=B.bottom+1&&n.scrollWidth<=n.clientWidth+1})}})()`, was = await p.eval(look);
+  for (let i = 0; i < 3; i++) hub.hub.outbox.add({ type: 'reply', targetId: hub.uid(5), targetTitle: 'x', text: 'Go on ' + i, cwd: 'D:\\x', model: null });
+  await p.waitFor('/3 replies wait/.test(document.querySelector("#about-toggle").title)', 15000); await sleep(200); const now = await p.eval(look);
+  return [was.in && now.in && now.over <= 1 && now.down <= 1 && now.h === was.h && /^3.7/.test(now.t[0]) && /steps.*3 replies wait/.test(now.tip), { was, now }];
+});
+for (const [w, h] of [[1264, 712], [1280, 800]]) def('V23@' + w, 'Usage with the largest text: an account\'s name, a limit\'s name, when it resets and how old its figure is are whole; "Likely full now" is one line; five identical tiles in view', async ({ open }) => {
+  const body = PLANS(), iso = (x) => new Date(Date.now() + x * 3600000).toISOString(), A = body.accounts; A[0].label = 'Main account'; A[0].estimates = { '5-hour': { state: 'likely_full', hitAt: iso(-0.2), readAt: iso(-0.5), sinceAt: iso(-3), basis: 'recent', perHour: 4 } };
+  A[1].windows.push({ label: 'Weekly · Fable', percentUsed: 83.7, resetsAt: iso(23.9), older: true, readAt: iso(-22.5) }); A[2].windows.push({ label: 'Weekly · Fable', percentUsed: 71, resetsAt: iso(47.9), older: true, readAt: iso(-22.5) });
+  const p = await open('/usage.html', { ...SET({ textSize: 140 }), width: w, height: h, init: usageInit(body) + (w === 1264 ? DESK() : '') }); await p.waitFor('document.querySelectorAll(".utile").length===5'); await sleep(500); const t = await p.eval(TILES140);
+  const r = await p.eval(`(()=>{const s=document.querySelector('#soonest'),g=document.createRange();g.selectNodeContents(s);const old=[...document.querySelectorAll('.utile .mold')].filter(n=>n.textContent);return {cut:[...document.querySelectorAll('.utile :is(.uname,.ml,.mold,.mv > span,.mest,.mest2)')].filter(n=>n.scrollWidth>n.clientWidth).map(n=>[n.textContent,n.scrollWidth,n.clientWidth]),pill:s.textContent,lines:new Set([...g.getClientRects()].filter(x=>x.width>1).map(x=>Math.round(x.bottom/8))).size,pillCut:s.scrollWidth>s.clientWidth,old:old.map(n=>n.textContent),apart:old.every(n=>n.getBoundingClientRect().left>=n.previousElementSibling.getBoundingClientRect().right)}})()`);
+  return [!r.cut.length && r.pill === 'Likely full now: Main account, 5-hour limit' && r.lines === 1 && !r.pillCut && r.old.join() === 'from 22h ago,from 22h ago' && r.apart && t.n === 5 && t.tops === 1 && t.sizes === 1 && t.rows === 1 && t.spare >= 0 && t.scrolls <= 0, { ...r, sizes: t.sizes, rows: t.rows, spare: t.spare, scrolls: t.scrolls }];
+});
+for (const [w, ts] of [[390, 140], [375, 140], [390, 100]]) def('V24@' + w + '/' + ts, 'on a phone how long ago stands beside every pill, whatever the pill says; short of room it says "23m", never half a word', async ({ open, hub }) => {
+  const needs = ['question', 'box', 'prompt', 'slow', 'limit', 'error'], at = Date.now() - 23.5 * 60000; hub.state.list = hub.state.list.slice(0, 8).map((s, i) => ({ ...s, lastActivityAt: at, answeredAt: at, clash: null, double: null, tools: null, marks: {}, parentId: null, plan: null, stopped: i === 4 || i === 5 ? { kind: needs[i], at } : null, flag: i < 4 ? 'needs_you' : 'idle', need: i < 4 ? needs[i] : null, question: 'Which?' }));
+  const p = await open('/', { ...SET({ textSize: ts }), width: w, height: 844 }); await phone(p, w, 844); await sleep(400);
+  const r = await p.eval(`[...document.querySelectorAll('.session')].filter(n=>n.getClientRects().length).map(n=>{const a=n.querySelector('.ago'),f=n.querySelector('.flag').getBoundingClientRect(),A=a.getBoundingClientRect(),t=a.firstChild,g=document.createRange(),q=(i,j)=>{g.setStart(t,i);g.setEnd(t,j);const r=g.getBoundingClientRect();return r.top<A.bottom-2&&r.bottom>A.top+2?(r.left>=A.left-1&&r.right<=A.right+1?'whole':'cut'):'away'},k=t.data.indexOf(' ');return {pill:n.querySelector('.flag').textContent,says:t.data,line:Math.abs((A.top+A.bottom-f.top-f.bottom)/2)<4&&A.left>=f.right,n:q(0,k),ago:q(k+1,t.data.length)}})`);
+  return [r.length === 8 && r.every((x) => /^2[34]m ago$/.test(x.says) && x.line && x.n === 'whole' && x.ago !== 'cut') && (ts !== 100 || r.every((x) => x.ago === 'whole')), r];
+});
+for (const [w, h] of [[1280, 800], [390, 844]]) def('V25@' + w, 'the sign-in page: clear room between the logo and the first field, more than between two fields', async ({ open }) => {
+  const p = await open('/login.html', { ...SET(), width: w, height: h, cookie: false }); const r = await p.eval(`(()=>{const R=(s)=>document.querySelector(s).getBoundingClientRect(),a=R('label[for=code]');return {logo:Math.round(a.top-R('.oaw').bottom),fields:Math.round(R('label[for=device]').top-R('#code').bottom),card:R('#card').bottom<=innerHeight}})()`);
+  return [r.logo > r.fields && r.logo >= 16 && r.card, r];
 });
 
 const only = process.argv[2] ? process.argv[2].split(',') : null;

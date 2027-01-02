@@ -3,7 +3,9 @@
 // answer says per session what became of it. The ticks are kept by session, so polls, filters and folds leave them.
 import { request, friendly, ApiError } from './api.js';
 import { sentAside } from './lock.js';
-import { el, setText, setHidden, setAttr, setProp, setClass, say, toast, setting, command, ddIsOpen, settingsOpen, foldOpen, edgeFade } from './util.js';
+import { el, setText, setHidden, setProp, setClass, say, toast, setting, command, ddIsOpen, settingsOpen, foldOpen, edgeFade } from './util.js';
+import { sentWords } from './out-words.js';
+import { syncAsk } from './ask-bar.js';
 import { nameOf } from './marks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,8 +47,8 @@ export function setSelecting(v) {
   if (v && B.S.openId) B.closePanel();
   if (!v) { ticked.clear(); clearResult(); }
   setClass(document.body, 'selecting', v);
-  setAttr($('select-btn'), 'aria-pressed', v);
   setHidden($('several'), !v);
+  syncAsk();
   if (v) { $('several-text').value = B.S.drafts.get(DRAFT) || ''; foldOpen('several', $('several')); }
   draw();
   B.redraw();
@@ -73,7 +75,7 @@ function drawQuick() {
   if (sig === quickSig) return;
   quickSig = sig;
   // a ready text goes into the box here, it is not sent: sending to several is the one button that names the number
-  row.replaceChildren(...list.map((t) => el('button', { class: 'btn small', type: 'button', 'data-send': '', title: 'Put in the box: ' + t, on: { click: () => fill(t) } }, el('span', { text: t }))));
+  row.replaceChildren(el('span', { class: 'quick-l', text: 'Puts into the box:' }), ...list.map((t) => el('button', { class: 'btn small', type: 'button', 'data-send': '', title: 'Puts into the box: ' + t, on: { click: () => fill(t) } }, el('span', { text: t }))));
   setHidden(row, !list.length);
 }
 function fill(t) {
@@ -113,8 +115,8 @@ async function sendAll() {
     for (const r of res) if (!r.error) ticked.delete(r.sessionId);
     if (!bad.length && $('several-text').value.trim() === text) { $('several-text').value = ''; B.S.drafts.delete(DRAFT); B.keepDrafts(true); }
     $('several-result').replaceChildren(
-      el('p', { class: 'note', text: bad.length ? 'Queued for ' + (res.length - bad.length) + ' of ' + res.length + '. The others are still chosen.' : 'Queued for the operator: ' + (res.length === 1 ? '1 session.' : res.length + ' sessions.') }),
-      el('ul', {}, [...bad, ...res.filter((r) => !r.error)].map((r) => el('li', { 'data-bad': r.error ? 'true' : null }, el('b', { text: names.get(r.sessionId) || 'Session' }), el('span', { text: r.error ? 'Not sent. ' + why(r.error) : 'Queued' })))));
+      el('p', { class: 'note', text: sentWords(B.S.operator, bad.length ? res.length - bad.length + ' of ' + res.length : res.length === 1 ? '1 session' : res.length + ' sessions') + (bad.length ? ' The others are still chosen.' : '') }),
+      el('ul', {}, [...bad, ...res.filter((r) => !r.error)].map((r) => el('li', { 'data-bad': r.error ? 'true' : null }, el('b', { text: names.get(r.sessionId) || 'Session' }), el('span', { text: r.error ? 'Not sent. ' + why(r.error) : B.S.operator && B.S.operator.attached ? 'Sent' : 'Waiting' })))));
     setHidden($('several-result'), false);
     B.loadOutbox();
   }
@@ -124,10 +126,9 @@ async function sendAll() {
 
 export function initSeveral(board) {
   B = board;
-  $('select-btn').addEventListener('click', () => setSelecting(!on));
   $('several-all').addEventListener('click', allShown);
   $('several-none').addEventListener('click', none);
-  $('several-close').addEventListener('click', () => { setSelecting(false); $('select-btn').focus({ preventScroll: true }); });
+  $('several-close').addEventListener('click', () => { setSelecting(false); $('sort-btn').focus({ preventScroll: true }); });
   $('several-text').addEventListener('input', () => { say($('several-status'), ''); typed(); });
   $('several-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.repeat) { e.preventDefault(); sendAll(); } });
   $('several-form').addEventListener('submit', (e) => { e.preventDefault(); sendAll(); });

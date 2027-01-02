@@ -3,9 +3,11 @@ import { sentAside } from './lock.js';
 import { el, trouble, setText, setHidden, setAttr, setProp, setClass, say, toast, toMs, ago, clock, setting, command, ddIsOpen, settingsOpen, showDialog, closeDialog, wireDialog, onBeside, foldOpen, mode, edgeFade } from './util.js';
 import { needOf, stopOf, asksYou } from './row-bits.js';
 import { stopLines } from './panel-work.js';
+import { sentWords } from './out-words.js';
 import { nameOf } from './marks.js';
 import { formatted } from './format.js';
-import { promptsOf, setQueueSession, queueHooks } from './prompts.js';
+import { promptsOf, setQueueSession, queueHooks, awayOn } from './prompts.js';
+import { openAway } from './away.js';
 
 const $ = (id) => document.getElementById(id);
 const REST = 600; // after going on: a second press of a double click must not answer the next session
@@ -21,7 +23,7 @@ function rank(s) {
   return RANK[needOf(s)] ?? 6;
 }
 // one that is not held here (Away mode is off) can only be decided there
-const AT_PC = { box: 'Its question box is open at the PC. A reply here does not answer the box itself.', prompt: 'Its permission prompt is open at the PC. A reply here does not decide it.' };
+const AT_PC = { box: 'Answer this in its own box, on the PC. With Away mode on, its next boxes come here. A reply here does not answer the box itself.', prompt: 'Its permission prompt is open at the PC. A reply here does not decide it.' };
 const get = (id) => B.S.byId.get(id);
 const needs = (s) => !!s && (asksYou(s) || promptsOf(s.id).length > 0);
 /** A reply written since its last answer is on its way: nothing to do for it now. */
@@ -35,6 +37,10 @@ function drawButton() {
   const n = waiting().length, b = $('queue-btn');
   setText($('queue-n'), n || '');
   setProp(b, 'disabled', !n);
+  // the page's one blue button is what there is to do now: answering first, a new session else
+  const first = n > 0 && B.S.canSend;
+  setClass(b, 'primary', first);
+  setClass($('new-btn'), 'primary', !first);
   setAttr(b, 'aria-label', n ? 'Answer the ' + (n === 1 ? 'one session' : n + ' sessions') + ' that need' + (n === 1 ? 's' : '') + ' you, one after the other' : 'No session needs you');
 }
 
@@ -73,6 +79,10 @@ function drawNow() {
   const over = Q.done.has(Q.id) ? 'You have answered this one. It gets the reply from the operator.' : !s ? 'It is no longer running. Your text stays here to copy.' : !needs(s) ? 'It no longer needs you.' : stopOf(s) ? stopLines(s, B.S.usage).join(' ') : !held && AT_PC[needOf(s)] || '';
   setText($('queue-over'), over);
   setHidden($('queue-over'), !over);
+  const aw = $('queue-away'), offer = over === AT_PC.box && B.S.canControl && !awayOn(), keep = !offer && !aw.hidden && aw.dataset.id === Q.id; // (its room stays while he is at this one: nothing under it moves)
+  setAttr(aw, 'data-id', Q.id);
+  setHidden(aw, !offer && !keep);
+  setClass(aw, 'kept', keep);
   const slow = !!s && needOf(s) === 'slow', q = s && !held && !stopOf(s) ? s.question : '';
   setHidden($('queue-question'), !q);
   setText($('queue-question-text'), q || '');
@@ -80,7 +90,7 @@ function drawNow() {
   setClass($('queue-question'), 'guess', slow);
   $('queue-send')._off = !s;
   setProp($('queue-open'), 'disabled', !s);
-  for (const b of $('queue-quick').children) b._off = !s;
+  for (const b of $('queue-quick').querySelectorAll('button')) b._off = !s;
   setProp($('queue-back'), 'disabled', !prevOf(at()));
   B.syncSend();
   const key = Q.id + '|' + (s ? s.answeredAt || '' : '');
@@ -182,7 +192,7 @@ function settle(id) {
   Q.skipped.delete(id);
 }
 async function answer(text, typed) {
-  const id = Q.id, btns = [$('queue-send'), $('queue-skip'), ...$('queue-quick').children];
+  const id = Q.id, btns = [$('queue-send'), $('queue-skip'), ...$('queue-quick').querySelectorAll('button')];
   if (Q.end || resting() || !B.S.canSend || !get(id)) return;
   if (!text) return say($('queue-status'), 'Write a reply first, or press Skip.', true);
   const name = Q.title;
@@ -196,13 +206,13 @@ async function answer(text, typed) {
     B.loadOutbox();
   }
   if (!Q.on || Q.id !== id) return;
-  if (ok) next('Queued for "' + (name.length > 60 ? name.slice(0, 59) + '…' : name) + '".'); else drawNow();
+  if (ok) next(sentWords(B.S.operator, '"' + (name.length > 60 ? name.slice(0, 59) + '…' : name) + '"')); else drawNow();
 }
 function drawQuick() {
   const list = setting('quick'), sig = JSON.stringify(list), row = $('queue-quick');
   if (sig === Q.quick) return;
   Q.quick = sig;
-  row.replaceChildren(...list.map((t) => el('button', { class: 'btn small', type: 'button', 'data-send': '', title: 'Send now and go on: ' + t, on: { click: () => answer(t, false) } }, el('span', { text: t }))));
+  row.replaceChildren(el('span', { class: 'quick-l', text: 'Sends at once:' }), ...list.map((t) => el('button', { class: 'btn small', type: 'button', 'data-send': '', title: 'Sends at once and goes on: ' + t, on: { click: () => answer(t, false) } }, el('span', { text: t }))));
   setHidden(row, !list.length);
 }
 export { drawQuick as drawQueueQuick };
@@ -229,6 +239,7 @@ export function initQueue(board) {
   for (const id of ['queue-close', 'queue-done']) $(id).addEventListener('click', close);
   $('queue-open').addEventListener('click', () => { const id = Q.id; close(); if (id) B.openPanel(id); });
   $('queue-skip').addEventListener('click', skip);
+  $('queue-away').addEventListener('click', () => { close(); openAway(); });
   $('queue-back').addEventListener('click', back);
   $('queue-again').addEventListener('click', () => { if (resting()) return; const id = left()[0]; if (id) show(id); });
   $('queue-form').addEventListener('submit', (e) => { e.preventDefault(); answer($('queue-text').value.trim(), true); });

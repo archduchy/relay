@@ -141,7 +141,7 @@ const WHY = {
   bad_model: 'Pick one of the listed models.',
   bad_text: 'That text has a hidden character (some emoji do). Remove it and try again.',
   clock_behind: CLOCK_BEHIND,
-  stopping: 'The hub is shutting down. Start it again on the PC (npm start).',
+  stopping: 'The hub is shutting down. Start it again on the PC.',
   stopped: 'The hub was stopped before that was finished. Start it again on the PC, then try again.',
   marks_unavailable: 'The hub could not save that. Try again in a moment.',
   bad_tag: 'Pick one of the listed colours.',
@@ -183,7 +183,7 @@ export function friendly(err) {
         : 'Too many requests. Wait a moment and try again.';
     case 503:
       return err.code === 'no_operator'
-        ? 'No operator is attached, so nothing can be sent right now. Start the operator session first.'
+        ? 'Nothing can be sent right now: the operator session isn\'t running. "How to start it" stands at the top of the Board.'
         : 'The hub is not ready yet. Try again in a moment.';
     default:
       return 'The hub could not do that. Try again.';

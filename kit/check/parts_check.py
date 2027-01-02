@@ -622,7 +622,7 @@ def told():
         a.js("Suite.settings(false)")
         time.sleep(0.4)
 
-        ends = lambda: a.js("[...document.querySelectorAll('.menu:not(.leaving) .more')].map(n=>n.classList.contains('on')?1:0).join('')")  # noqa: E731
+        ends = lambda: a.js("[...document.querySelectorAll('.menu:not(.leaving) .menu-edge')].map(n=>n.classList.contains('on')?1:0).join('')")  # noqa: E731
         menu = lambda n, o="{}": a.js(f"void Suite.menu({{x:20,y:60}},Array.from({{length:{n}}},(_,i)=>({{text:'Row '+i,value:i}})),{o})")  # noqa: E731
         menu(5)
         check("a short menu has no arrows", ends() == "00", ends())
@@ -631,7 +631,7 @@ def told():
         for o in ("{}", "{filter:'Find a row'}"):
             menu(80, o)
             time.sleep(0.4)
-            seen = lambda s: a.js(f"""(()=>{{const m=document.querySelector('.menu:not(.leaving)').getBoundingClientRect(),r=document.querySelector('.menu:not(.leaving) .more.{s} .ic').getBoundingClientRect(),
+            seen = lambda s: a.js(f"""(()=>{{const m=document.querySelector('.menu:not(.leaving)').getBoundingClientRect(),r=document.querySelector('.menu:not(.leaving) .menu-edge.{s} .ic').getBoundingClientRect(),
               f=document.querySelector('.menu:not(.leaving) .find');return r.top>=(f?f.getBoundingClientRect().bottom-1:m.top)&&r.bottom<=m.bottom&&r.width>10}})()""")  # noqa: E731
             check(f"a long one says there is more below {o}", ends() == "01" and seen("down"), (ends(), seen("down")))
             for _ in range(5):

@@ -1,6 +1,7 @@
 import { request, friendly, ApiError } from './api.js';
 import { rights } from './role.js';
-import { el, setText, toast } from './util.js';
+import { el, setText, toast, icon } from './util.js';
+import { sentWords } from './out-words.js';
 import { nameOf } from './marks.js';
 import { sheet } from './marks-menu.js';
 import { sessionPicker } from './pick-session.js';
@@ -25,7 +26,7 @@ const open = (i) => i.status === 'queued' || i.status === 'waiting';
 /** The button on a reply in the panel's list. Null for what is not a reply, and on a device that may only look. */
 export function passOnBtn(it) {
   if (it.type !== 'reply' || !rights().canSend) return null;
-  return el('button', { class: 'btn small pass-on', type: 'button', text: 'Send to another session…', on: { click: () => moveSheet({ from: it.targetId, name: title(it.targetId, it.targetTitle || undefined), text: String(it.text || ''), item: it }) } });
+  return el('button', { class: 'btn small pass-on', type: 'button', title: open(it) ? 'It is taken back from the first session before it goes out.' : null, on: { click: () => moveSheet({ from: it.targetId, name: title(it.targetId, it.targetTitle || undefined), text: String(it.text || ''), item: it }) } }, icon('right'), el('span', { text: 'Send to another session…' }));
 }
 /** A message that stands in a history. */
 export function passOn({ from, name, text }) {
@@ -96,7 +97,7 @@ function moveSheet({ from, name, text, item }) {
       const moved = !!undo;
       if (undo) undo();
       undo = null;
-      toast((moved ? 'Taken back from ' + called(name) + '. ' : '') + (w ? called(title(to)) + ' gets it later: it waits ' + until(w, 'that session') + '.' : 'Queued for ' + called(title(to)) + '.'), 'ok');
+      toast((moved ? 'Taken back from ' + called(name) + '. ' : '') + (w ? called(title(to)) + ' gets it later: it waits ' + until(w, 'that session') + '.' : sentWords(S.operator, called(title(to)))), 'ok');
       shut();
     } catch (e) {
       tell(friendly(e) + (undo ? ' It is taken back from ' + called(name) + ' and not sent; the text is in its reply box.' : ''), true);
@@ -150,10 +151,10 @@ export function tellSheet(q, said) {
     const tell = (t) => { if (shut.isOpen()) shut.say(t, true); else toast(t, 'error'); };
     try {
       const res = ((await request('POST', '/api/replies', { ids, text })) || {}).results || [], bad = res.filter((r) => r.error);
-      if (!bad.length) { toast('Queued for the operator: ' + count(res.length) + '.', 'ok'); return shut(); }
+      if (!bad.length) { toast(sentWords(B.S.operator, count(res.length)), 'ok'); return shut(); }
       // the ones it went to are done with; the others stay picked, so one more press tries only them
       pick.take(bad.map((r) => r.sessionId));
-      tell((res.length > bad.length ? 'Queued for ' + (res.length - bad.length) + ' of ' + res.length + '. ' : '') + notSent(bad, names));
+      tell((res.length > bad.length ? sentWords(B.S.operator, res.length - bad.length + ' of ' + res.length) + ' ' : '') + notSent(bad, names));
     } catch (e) {
       tell(friendly(e));
     } finally {

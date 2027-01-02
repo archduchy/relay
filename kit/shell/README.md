@@ -90,6 +90,8 @@ with it; `self.shell.post("html", html=...)` shows it again at any time, `self.s
   link per press, and never in a hidden window. Never pass an address to `os.startfile` or `webbrowser` yourself.
 - Answers must be plain JSON: NaN or Infinity makes that call fail in the page (and is logged).
 - `OVERARCH_SHELL` (another copy of the window program) counts in hidden windows only.
+- No sound from a test: a hidden window is always mute; `TESTS_SILENT=1` also mutes a shown one and the "still closing" message. It does not reach
+  the app's own `MessageBoxW`, a browser the test starts itself, or `speechSynthesis`. Check: `check/shell_check.py sound`.
 - A hidden window that starts maximized is shown first and made large afterwards, while it is switched off, so that it never takes the
   keyboard: wait for `IsZoomed`, don't ask once. Check: `python check/shell_check.py front`.
 - The window program is tied to the app's process: it ends when the app ends, also when either of them hangs.

@@ -8,7 +8,7 @@ Keystone's code and this kit differ, Keystone's code wins.
 |---|---|---|
 | `suite.css` | `<package>/page/` | tokens (dark, light), bars, controls, cards, table, menu, dialog, toast, Settings, reduced motion |
 | `suite.js` | `<package>/page/` | one global, `Suite`: title bar, full screen, theme, Settings, menus, dialogs, toasts, motion |
-| `icons.js` | `<package>/page/` | `SuiteIcons`: 50 Lucide icons (made by `work/icons/make-lucide.mjs`; its first comment, the licence, stays in) |
+| `icons.js` | `<package>/page/` | `SuiteIcons`: 53 Lucide icons (made by `work/icons/make-lucide.mjs`; its first comment, the licence, stays in) |
 | `shell/` | `<package>/` | the shared window (`shellwin.py`, `suitewin.py`) and the parts an app asks for: `shell/README.md` |
 | `winmotion.py` | `<package>/` | the morph of maximize, restore and full screen |
 
@@ -80,20 +80,23 @@ unless the app asks for parts (`shell/README.md`, "Parts").
 
 | Call | Does |
 |---|---|
-| `init({cards, onSettings, beforeClose, keys, back, settingsKey, search, slash})` | the last five: `shell/README.md`, "Parts". Builds the bar and Settings. `cards`: functions giving `Suite.card(...)` nodes; `beforeClose` is awaited (3 s at most) before the red button closes; when it fails or takes longer, the page says "Couldn’t save before closing" and closes |
+| `init({cards, onSettings, beforeClose, keys, back, settingsKey, search, slash, searchKeys, toastUnder})` | `keys` to `slash`: `shell/README.md`, "Parts". `toastUnder: '<selector>'`: messages begin under the lowest edge of it that is in sight and leaves them room, else under the bar. `searchKeys: 'Ctrl K'` (or a list): the keys with which the app itself opens its search; the list of keys then has one line, `Ctrl K or / or Ctrl F`, and the app leaves its own out. Builds the bar and Settings. `cards`: functions giving `Suite.card(...)` nodes; `beforeClose` is awaited (3 s at most) before the red button closes; when it fails or takes longer, the page says "Couldn’t save before closing" and closes |
 | `card(title, nodes)`, `row(label, control, hint)` | parts of a Settings page |
 | `settings(on)`, `busy()` | open or close Settings; true while a menu, a dialog or Settings is open: the app's own keys should rest then |
 | `call(name, ...args)`, `ready(run)` | the Python side; `call` gives `null` on any failure and after 15 s; `callLong(name, ...args)` has no limit. The console names the call and the kind of failure, once each |
-| `el(tag, class, text)`, `btn(text, class, run)`, `icon(name)` | nodes; text is always text |
-| `menu(at, items, {label})` | `at`: a control, or `{x, y}` for a right click. Items `{text, on, icon, count, title, danger, disabled, run, value}`, `'-'`, `{head}`; `{filter: 'Find a folder'}` puts a search field on a long one |
-| `dialog({title, body, wide, mayClose})`, `confirm({title, text, ok, cancel, danger})` | `confirm` resolves to true or false; `mayClose: () => false` holds a dialog open (Close, Esc, a press beside it) |
-| `toast(text, {kind, ms, button})` | `kind`: `ok`, `warn`, `error` |
+| `el(tag, class, text)`, `btn(text, class, run, {disabled})`, `icon(name)` | nodes; text is always text |
+| `disable(button, 'Choose two clips first')` | off, and why: the reason is its tooltip and read out, Tab still gets there, a press does nothing. `false`: on again with its own tooltip; `true`: off without a reason, as `button.disabled`. Use it for both ways, don't mix it with `button.disabled` |
+| `menu(at, items, {label})` | `at`: a control, or `{x, y}` for a right click. Items `{text, on, icon, count, title, danger, disabled, run, value, key, items}`, `'-'`, `{head}`; `disabled: 'reason'` as with `disable`, `true` is passed over; `key: 'Ctrl D'` stands grey at the right (the app handles the key itself); `items: [...]` is a list that opens beside the row (right arrow, a press, the resting mouse; left arrow goes back), its value comes out of the same promise, `filter` on the row gives it a field of its own; `{filter: 'Find a folder'}` puts a search field on a long one |
+| `dialog({title, body, foot, wide, mayClose})`, `confirm({title, text, ok, cancel, danger})` | `foot: [buttons]`: a row under the body that never scrolls away, the main one (blue, else red) at the right, a line above while the body can scroll. The keyboard starts in a field, else on the blue button, never on a red one: then on the button beside it (Cancel). `confirm` resolves to true or false; `mayClose: () => false` holds a dialog open (Close, Esc, a press beside it) |
+| `toast(text, {kind, ms, button})` | `kind`: `ok`, `warn`, `error`. The same text again within 4 s takes the place of the old one (not when one has a button) |
 | `page(swap)` | another tab or view: `swap` changes what is shown |
 | `list(box, change)` | a filter or a new order of `box`'s children |
 | `show(node, on)` | a message or notice that comes or goes (it hides 220 ms later) |
 | `outline(node, fromRect, back)` | the base of all of these: a panel opening out of a rect, or going back into it |
 | `pick(group, button)`, `seg(choices, value, run, label)`, `toggle(on, run, label)` | the lens in `.tabs` and `.seg`, a new segmented control, a switch |
-| `when(seconds)` | a date as `2026-12-22 5:31 PM` (`when(seconds, true)` with seconds) |
+| `when(seconds)` | a date as `2026-12-22 5:31 PM` (`when(seconds, true)` with seconds): tables and logs |
+| `ago(time)`, `agoNode(time)` | the same for people, seconds or a Date: `just now`, `12 min ago`, `today 5:08 AM`, `yesterday 9:30 PM`, `Dec 24, 5:31 PM`, with the year when it is another one; `''` for what is no time. `agoNode`: a `<time>` with the full date as its tooltip. The text does not count on by itself: draw it again |
+| `empty({title, text, button: {text, run, primary}})` | a place with nothing in it. Three cases, three texts: nothing yet (what to do first), nothing found (`Clear search`), couldn't be read (what happened, `Try again`) |
 | `keys()`, `keyList()`, `keep(name, value)`, `kept(name, known)`, `dragOut(node, ids)` | parts an app asks for: `shell/README.md`, "Parts" |
 | `arrow()` | the double arrow at the end of a button that opens a list of choices (`btn.append(Suite.arrow())`), as a `<select>` has it; the single `down` is only for something that folds open |
 
@@ -101,6 +104,10 @@ The bar under the title bar is 50.85 px high whatever is in it (Keystone's heigh
 nothing higher than 34 px there. While Settings is open no tab is lit, only the gear. A busy button that must keep the focus gets
 `aria-disabled="true"` instead of `disabled`; the app must ignore presses on it. The focus ring of a blue button lies outside it:
 leave 4 px of room, a clipping box would cut it (dialogs have it).
+A row of Settings with one switch or one button never breaks; with more in it, what doesn't fit beside 220 px of text goes below it, at
+the left. To aim at, every control of the kit is 24 px high, whatever its picture measures; `class="aim24"` gives the same to a small
+button, fold or link of an app that has that much room around it (two areas must never overlap; it uses `::before`). Tabs wider than
+their room fade and show a small arrow where they go on.
 
 **Blue:** `--blue` is the owner's colour, for lines, icons, rings and ticks. `--bluefill` is the same hue just dark enough for white text
 (4.5 to 1: dark theme `#3a69ff`, 4.52; light theme the blue itself, 5.17). Only the ground right behind white text takes it.
@@ -120,6 +127,8 @@ An element in motion gets a neighbour `<i class="rim">`: leave it out of `:nth-c
   without what was in it, and closing keeps its time limits
 - `python check/shell_check.py`: the shared window by itself
 - `python check/drag_check.py`: the title bar moves the window and its top edge sizes it, on a hidden desktop
+- `node check/across.mjs [kit] [kit before] [menus] [panels] [look]`: everything of 2027-01-01 (names, questions, messages, rows, room to
+  aim, times, tabs, lists beside), about a minute; with a kit before, also the same pictures
 - `node check/menus.mjs`: menus and outlines; `node check/parts.mjs <page.html>`: menu filter, held dialog and the like on an app's page
 - `node check/compare.mjs <dark.html> <light.html>`: the app's page as files (Overarch: `python tests/shots.py <folder>
   --pages`) against Keystone's real page, about 130 values per theme and kind. `check/explained.json` lists the wanted

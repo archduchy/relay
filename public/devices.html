@@ -32,7 +32,7 @@
       <span class="cmp">Devices that are signed in to this hub.</span>
       <div class="ctrls">
         <span class="badge viewonly-badge">View only</span>
-        <button id="revoke-others" class="btn" type="button" data-send>Log out all other devices</button>
+        <button id="revoke-others" class="btn" type="button" data-send>Sign out all other devices</button>
         <button id="signout" class="btn" type="button">Sign out this device</button>
       </div>
     </div>
@@ -41,10 +41,11 @@
     <p id="dev-empty" class="empty card">Loading devices…</p>
 
     <section class="danger-zone card" aria-labelledby="danger-h">
-      <div class="chead"><h3 id="danger-h">Lock hub</h3></div>
-      <p>Signs out every device, including this one, and replaces the code secret. The old code stops working at once; run <code class="nb">npm run code</code> on the PC to see the new one.</p>
-      <p class="control-note">Only a device with control can lock the hub.</p>
-      <button id="lock" class="btn danger" type="button" data-send>Lock hub</button>
+      <div class="chead"><h3 id="danger-h">Sign out everything</h3></div>
+      <p>Signs out every device, including this one, and replaces the code secret. The old code stops working at once. This command shows the new one on the PC:</p>
+      <div class="cmdbox" data-cmd="npm run code"><code>npm run code</code></div>
+      <p class="control-note">Only a device with control can do this.</p>
+      <button id="lock" class="btn danger" type="button" data-send>Sign out everything</button>
     </section>
   </main>
   <script type="module" src="/js/devices.js" blocking="render"></script>

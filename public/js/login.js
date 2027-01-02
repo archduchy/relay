@@ -1,5 +1,5 @@
 import { request, authState, setCsrf, ApiError, friendly, CLOCK_BEHIND } from './api.js';
-import { guessDevice, say as sayLine, morphSelf, openWhole } from './util.js';
+import { guessDevice, say as sayLine, morphSelf, openWhole, commandBoxes } from './util.js';
 
 // a signed-out page keeps no copy of the board (board.js CACHE) and no half-written texts (drafts.js)
 try { sessionStorage.removeItem('hub-board'); sessionStorage.removeItem('hub-drafts'); } catch (e) { /* none */ }
@@ -11,6 +11,7 @@ const card = $('card');
 // every message reshapes the card in place (its outline warps to the new height) while the line opens out of a bar
 const say = (n, m, err) => morphSelf('card', card, () => sayLine(n, m, err));
 openWhole(card);
+commandBoxes(card);
 // the hub's own window signs itself in (desktop/hub_side.py): it opens this page as /login.html#window and shows the
 // form only when that did not work. It then says so by taking the #window away; without a word from it, after 100 s
 const WINDOW = '#window';

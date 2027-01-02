@@ -1,7 +1,7 @@
 // The panel's list of messages (docs/features-build.md batch 3): reading them, the earlier ones (F13), the whole of a
 // shortened one (G19), only the answers (G20). How a text is drawn: format.js. Finding in them: find.js.
 import { request, friendly } from './api.js';
-import { el, trouble, setText, setHidden, setAttr, setClass, say, clock, toMs, toast, copyText, mode, box, flatBar, clipRun, morphSelf, swCtl, T } from './util.js';
+import { el, trouble, setText, setHidden, setAttr, setClass, say, clock, toMs, toast, copyText, mode, box, flatBar, clipRun, morphSelf, swCtl, icon, T } from './util.js';
 import { withNewLine, newLine } from './panel-bits.js';
 import { markSeen } from './row-bits.js';
 import { formatted } from './format.js';
@@ -63,7 +63,7 @@ async function wholeOf(own, key) {
 }
 // typed into the wrong session: the same words to another one, the whole of them
 function passBtn(m, text) {
-  const b = el('button', { class: 'msg-pass pass-on', type: 'button', text: 'Send to another session…' }); // (on a line of its own: in the header it would break it, and the list moves)
+  const b = el('button', { class: 'btn small msg-pass pass-on', type: 'button', title: 'Send this message to another session too: you choose which' }, icon('right'), el('span', { text: 'Send to another session…' })); // (on a line of its own: in the header it would break it, and the list moves)
   b.addEventListener('click', async () => {
     if (b._busy) return;
     b._busy = true;

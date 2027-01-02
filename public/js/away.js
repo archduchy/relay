@@ -1,7 +1,7 @@
-// The Away dialog (docs/features-build.md G33, G34): until when, the sign-in code, and below them "Ready to leave?",
-// what the hub can see of the PC. The dialog grows only at its lower end, so an answer that lands moves no field.
+// The Away dialog (docs/features-build.md G33, G34): first "Ready to leave?", what the hub can see of the PC, then until
+// when, the sign-in code and "Turn on". The check's list keeps its room from the start, so its answer moves no field.
 import { request, friendly, CLOCK_BEHIND } from './api.js';
-import { el, say, showDialog, closeDialog, wireDialog, onBeside, segCtl, setText, setHidden, setAttr, setClass, setMark } from './util.js';
+import { el, say, showDialog, closeDialog, wireDialog, onBeside, segCtl, commandBoxes, setText, setHidden, setAttr, setClass, setMark } from './util.js';
 import { at12 } from './later.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,13 +23,15 @@ function drawUntil() {
 // ---------- ready to leave? ----------
 const ITEMS = [
   ['hook', 'Hook block', 'On the PC, paste the hook block into the Claude settings (see the hub\'s notes).'],
-  ['operator', 'Operator', 'Start the operator session on the PC, so your replies reach the others.'],
+  ['operator', 'Operator', 'Start the operator session on the PC: until then messages wait.'],
   ['sleep', 'Sleep', 'Windows Settings › System › Power: set sleep while plugged in to Never.'],
   ['usage', 'Usage', 'Those sessions may stop while you are away. Move big work to an account with room.'],
   ['prompts', 'Open prompts', 'Answer it on the PC before you leave: a box already open there does not come here.'],
 ];
 // what to do when the hub could not tell
 const LOOK = { hook: 'Look in the Claude settings on the PC.', sleep: 'Look in Windows Settings › System › Power.', usage: 'Right-click an account\'s tray icon on the PC, then look at the Usage tab.', prompts: 'Look at the PC screen before you leave.', operator: 'Look at the operator session on the PC.' };
+// the longest answer of each (src/health.js): the fields under the list stand from the start where they are when it has come
+const LONGEST = { hook: 'The hook block is not in the Claude settings: prompts stay on the PC screen.', operator: 'The operator session isn\'t running: no message goes out until it does.', sleep: 'The PC sleeps on mains power after 30 min without use.', usage: 'Over 80% used: Account 1 (100%), Account 2 (100%), Account 3 (100%).', prompts: '10 sessions may be waiting on a prompt on the PC screen.' };
 const MARK = { yes: ['check', 'Yes'], no: ['!', 'No'], unknown: ['?', 'Could not tell'], wait: ['·', 'Checking'] };
 function drawItem(li, state, text, todo) {
   setAttr(li, 'data-ok', state);
@@ -39,10 +41,16 @@ function drawItem(li, state, text, todo) {
   setText(li._r.todo, todo);
   setHidden(li._r.todo, !todo);
 }
+function keepRoom(list) {
+  list.style.minHeight = '';
+  ITEMS.forEach(([id, , todo], i) => drawItem(list.children[i], 'wait', LONGEST[id], todo.length > LOOK[id].length ? todo : LOOK[id]));
+  list.style.minHeight = list.offsetHeight + 'px';
+}
 async function check() {
   const mine = ++asked, rows = $('away-items').children, sum = $('away-sum');
   setHidden($('away-ready'), false);
   setText(sum, 'Checking…');
+  keepRoom($('away-items'));
   ITEMS.forEach(([, name], i) => drawItem(rows[i], 'wait', name, ''));
   let d = null;
   try { d = await request('GET', '/api/away/check'); } catch (e) {
@@ -76,7 +84,8 @@ export function openAway() {
   timer = setInterval(drawUntil, 20000);
   showDialog($('away-dialog'));
   seg._sync();
-  $('away-code').focus();
+  $('away-code').focus({ preventScroll: true });
+  $('away-dialog').scrollTop = 0;
   check();
 }
 async function turnOn(e) {
@@ -112,6 +121,7 @@ export function initAway(onDone) {
   done = onDone;
   const dlg = $('away-dialog');
   wireDialog(dlg);
+  commandBoxes(dlg);
   onBeside(dlg, () => closeDialog(dlg));
   dlg.addEventListener('close', () => { clearInterval(timer); asked++; });
   $('away-cancel').addEventListener('click', () => closeDialog(dlg));

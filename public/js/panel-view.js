@@ -6,7 +6,7 @@ import { many, when, dayName, longText, quietLine, progress } from './read-bits.
 import { formatted } from './format.js';
 
 const readAt = () => 'Read ' + hhmm(Date.now()).replace(' ', '\u00a0'); // the time stays in one piece
-const KINDS = [['story', 'Story'], ['family', 'Family'], ['HANDOFF.md', 'HANDOFF.md'], ['CLAUDE.md', 'CLAUDE.md']];
+const KINDS = [['story', 'Story'], ['family', 'Messages'], ['HANDOFF.md', 'HANDOFF.md'], ['CLAUDE.md', 'CLAUDE.md']];
 const ASK = 2500; // a story that is still being read is asked for again
 let B = null; // the board's side: { S, onBoard, openPanel }
 const views = new WeakMap(); // panel -> its reader
@@ -147,9 +147,9 @@ const PARTS = {
     },
   },
   family: {
-    wait: 'Reading what the family wrote…', bad: 'Could not read what the family wrote',
+    wait: 'Reading what these sessions wrote to each other…', bad: 'Could not read what these sessions wrote to each other',
     ask: (v) => request('GET', '/api/family/' + encodeURIComponent(v.id) + '/messages', null, { timeoutMs: 60000 }),
-    wrong: (e) => (e.code === 'unknown_session' ? 'Only a family that is running can be read, and this session has ended.' : ''),
+    wrong: (e) => (e.code === 'unknown_session' ? 'Only sessions that are running can be read here, and this one has ended.' : ''),
     draw(v, d) {
       const l = d.messages || [], names = new Map((d.members || []).map((m) => [m.id, (B.S.byId.has(m.id) && nameOf(B.S.byId.get(m.id))) || m.title || '(untitled)']));
       const who = (id) => (id === v.id ? el('b', { text: 'This session' }) : goTo(id, names.get(id) || 'Another session'));
@@ -197,7 +197,7 @@ export function initPanelView(board) {
   addEventListener('resize', () => requestAnimationFrame(() => { const v = now(); if (v) lens(v); }));
   const open = (kind) => ({ run: () => openView(panel, B.S.openId, kind), when: () => !!B.S.openId, view: 'board' });
   command({ title: 'Story of this session', ...open('story') });
-  command({ title: 'Family messages', ...open('family'), when: () => !!B.S.openId && inFamily(B.S.openId) });
+  command({ title: 'Messages between the main and side sessions', ...open('family'), when: () => !!B.S.openId && inFamily(B.S.openId) });
   command({ title: 'Read HANDOFF.md', ...open('HANDOFF.md') });
   command({ title: 'Read CLAUDE.md', ...open('CLAUDE.md') });
 }

@@ -45,6 +45,7 @@ async function awayOff() {
   await poll(true);
 }
 
+export const awayOn = () => !!P.away.on;
 function awayIsOn(d) {
   P.seq++;
   if (d && d.away) P.away = d.away;

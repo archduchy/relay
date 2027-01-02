@@ -20,27 +20,49 @@ export function twoPart(b, open, first, rest) {
 function words(short) {
   const on = (id) => !$(id).hidden, first = (n) => (short && n.querySelector('.pt')) || n, text = (id) => first($(id)).textContent;
   const stop = $('panel-stopped').firstElementChild.textContent, waits = $('panel-outbox').querySelectorAll('.take').length;
+  // [words, the button of the list they stand for]
   return [on('panel-stopped') && (short ? stop.split(' ')[0] : stop),
     on('panel-full') && (/\d+% full/.exec($('panel-full-text').textContent) || [''])[0],
     on('panel-marks') && (short ? 'Note' : 'Your note'),
-    on('panel-steps') && (/\d+\/\d+/.exec($('steps-toggle').textContent) || [''])[0] + ' steps',
-    ...['agents-toggle', 'files-toggle'].map((id) => !$('panel-work').hidden && on(id) && text(id).replace(' · ', ' ')),
-    on('panel-links') && $('panel-links').children.length + ' in its way',
+    on('panel-steps') && [(/\d+\/\d+/.exec($('steps-toggle').textContent) || [''])[0] + ' steps', 'steps-toggle'],
+    ...['agents-toggle', 'files-toggle'].map((id) => !$('panel-work').hidden && on(id) && [text(id).replace(' · ', ' '), id]),
+    ...(on('panel-links') ? linkWords(short) : []),
     waits && (waits === 1 ? '1 reply waits' : waits + ' replies wait'),
-    onlyAnswers() && 'only the answers'].filter(Boolean);
+    onlyAnswers() && 'only the answers'].filter(Boolean).map((x) => (Array.isArray(x) ? x : [x, '']));
+}
+/** "2 sessions change the same file", and what else another session shares with it. */
+function linkWords(short) {
+  const n = (k) => $('panel-links').querySelectorAll('[data-k="' + k + '"]').length, clash = n('clash'), shared = n('shared'), double = n('double');
+  return [clash && (short ? 'Same file' : clash === 1 ? '1 session changes the same file' : clash + ' sessions change the same file'),
+    shared && (short ? 'Shared app' : shared === 1 ? '1 session uses the same app' : shared + ' sessions use the same app'),
+    double && 'Same task twice?'];
+}
+/** Each part as a small button of its own look; between them, for readers and copies, the " · " of a line. */
+function pills(b, list) {
+  foldText(b, open, list.map(([t]) => t).join(' · '));
+  b.lastElementChild.replaceChildren(...list.flatMap(([t, go, rest], i) => [i ? el('span', { class: 'sr', text: ' · ' }) : null, el('span', { class: 'pc', 'data-go': go || null }, t, rest ? el('span', { class: 'sr', text: rest }) : null)]).filter(Boolean));
 }
 export function roomWords(fit = false) {
   const p = $('panel'), b = $('about-toggle');
   if (!p.classList.contains('tight')) return;
-  const w = words(false), t = w.join(' · ') || 'More', sig = [open, t, fit ? Math.random() : ''].join('|');
+  const line = (l) => l.map(([x]) => x).join(' · '), some = (l) => (l.length ? l : [['More', '']]);
+  const w = words(false), t = line(some(w)), sig = [open, t, fit ? Math.random() : ''].join('|');
   if (sig === said) return;
   said = [open, t, ''].join('|');
-  const say = (x) => foldText(b, open, x), cut = () => b.scrollWidth > b.clientWidth + 1;
+  const say = (l) => pills(b, l), cut = () => b.scrollWidth > b.clientWidth + 1;
   if (fit) { two = false; setClass(b, 'two', false); }
-  say(t);
+  say(some(w));
   // opened, its parts stand right under it: it names the first only, and leaves them the room of a second line
-  if (!two && cut()) say((open ? words(true)[0] : words(true).join(' · ')) || 'More');
+  let less = some(words(true));
+  if (!two && cut()) say(open ? less.slice(0, 1) : less);
   if (fit && !open && cut()) { two = true; setClass(b, 'two', true); }
+  // two lines are the most in every size: shorter words first, then the steps are their figures (read aloud with the word), then the last parts are a number, and all of it in the tooltip
+  // (one line goes the same way: a poll can bring it more words than it had when it was fitted, and it stays one line)
+  const over = () => (two ? b.scrollHeight > b.clientHeight + 1 : !open && cut());
+  if (two && over()) say(less);
+  if (over()) { less = less.map(([x, go]) => (go === 'steps-toggle' ? [x.replace(' steps', ''), go, ' steps'] : [x, go])); say(less); }
+  for (let n = less.length - 1; n > 0 && over(); n--) say([...less.slice(0, n), ['+' + (less.length - n), '']]);
+  if (!two && over()) say([['More', '']]);
   setProp(b, 'title', t);
   setAttr(b, 'aria-expanded', open);
   setAttr(b, 'data-k', $('panel-stopped').hidden ? (w.length && !$('panel-full').hidden ? 'full' : '') : 'stopped');
@@ -110,7 +132,18 @@ function leave() {
   }, 60);
 }
 export function initRoom() {
-  $('about-toggle').addEventListener('click', () => { open = !open; fitPanel(); });
+  $('about-toggle').addEventListener('click', (e) => {
+    // a press on Steps, Agents or Files opens that list at once
+    const go = !open && e.target instanceof Element && e.target.closest('.pc[data-go]');
+    if (go) {
+      const list = $(go.dataset.go);
+      list.click();
+      if (!list.getClientRects().length) { open = true; fitPanel(); } // (in a low panel the lists are shown only with the rest)
+      return;
+    }
+    open = !open;
+    fitPanel();
+  });
   $('reply-text').addEventListener('focus', () => { clearTimeout(ends); const p = $('panel'); if (!p.classList.contains('writing')) holdMsgs(() => p.classList.add('writing')); });
   for (const id of ['reply-form', 'quick']) $(id).addEventListener('focusout', leave);
   addEventListener('pointerdown', () => { down = true; }, true);

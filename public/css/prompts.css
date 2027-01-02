@@ -4,16 +4,20 @@
 .away.on{color:var(--warnfg)}
 .away .sw:disabled{opacity:.45;cursor:default}
 
-/* turning it on (js/away.js): until when, the code, and under the buttons what the hub could check of the PC */
+/* turning it on (js/away.js): what the hub could check of the PC, until when, the code */
 .away-until{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:32px;margin-top:12px}
 .away-until select{width:auto}
 #away-says{min-height:1.45em;margin-top:6px}
-.away-ready{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.away-ready{margin-top:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.away-h{margin:14px 0 0;font-size:14px;font-weight:600;color:var(--ink);text-transform:none;letter-spacing:-.01em}
+#away-dialog .away-until{margin-top:8px}
+#away-code-from{margin:0 0 6px}
+#away-dialog .cmdbox{margin-bottom:8px}
 .away-ready-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px}
 .away-ready-h h3{margin:0;font-size:14px;font-weight:600;color:var(--ink);text-transform:none;letter-spacing:-.01em}
 #away-sum{font-size:12.5px;color:var(--mute)}
 #away-sum.bad{color:var(--warnfg)}
-#away-items{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;font-size:13px}
+#away-items{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:7px;font-size:13px}
 #away-items li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:9px;color:var(--ink);overflow-wrap:anywhere}
 #away-items p{margin:0;line-height:18px}
 #away-items .todo{font-size:12.5px;color:var(--mute)}

@@ -3,6 +3,8 @@
 import { request, friendly } from './api.js';
 import { changeAside } from './lock.js';
 import { el, trouble, reconcile, setText, setHidden, setAttr, setProp, foldOpen, foldClose, clearClosing, fmtK, toMs, toast, setting, edgeFade } from './util.js';
+import { sentWords } from './out-words.js';
+import { syncAsk } from './ask-bar.js';
 import { hasPlan, planCount } from './row-bits.js';
 import { readDetail } from './panel-work.js';
 import { fitPanel, twoPart } from './panel-room.js';
@@ -80,8 +82,8 @@ async function sendNow(text, btn) {
   if (key === lastTap && Date.now() - lastTapAt < 1500) return; // a double click is one message
   lastTap = key;
   lastTapAt = Date.now();
-  const btns = [...$('quick').children, $('panel-full-btn')];
-  if (await B.send(btns, '/api/sessions/' + encodeURIComponent(id) + '/reply', { text }, 'Queued for the operator.')) B.loadOutbox();
+  const btns = [...$('quick').querySelectorAll('button'), $('panel-full-btn')];
+  if (await B.send(btns, '/api/sessions/' + encodeURIComponent(id) + '/reply', { text }, sentWords(S.operator))) B.loadOutbox();
   else lastTap = '';
   if (btn.isConnected && !btn.disabled && document.activeElement === document.body) btn.focus({ preventScroll: true });
 }
@@ -90,7 +92,7 @@ export function renderQuick() {
   const list = setting('quick'), sig = JSON.stringify(list), row = $('quick');
   if (sig === quickSig) return;
   quickSig = sig;
-  row.replaceChildren(...list.map((t) => el('button', { class: 'btn small', type: 'button', 'data-send': '', title: 'Send now: ' + t, on: { click: (e) => sendNow(t, e.currentTarget) } }, el('span', { text: t }))));
+  row.replaceChildren(el('span', { class: 'quick-l', text: 'Sends at once:' }), ...list.map((t) => el('button', { class: 'btn small', type: 'button', 'data-send': '', title: 'Sends at once: ' + t, on: { click: (e) => sendNow(t, e.currentTarget) } }, el('span', { text: t }))));
   setHidden(row, !list.length);
   B.syncSend();
 }
@@ -174,6 +176,7 @@ function putBack(it, text) {
     }
   } else if (it.type === 'ask' && !$('ask-text').value.trim()) {
     $('ask-text').value = text;
+    syncAsk();
     $('ask-text').focus({ preventScroll: true });
     B.keepDrafts();
     return;

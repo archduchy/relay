@@ -3,8 +3,10 @@ import ctypes
 import os
 import subprocess
 import sys
+import threading
 import time
 import unittest
+from ctypes import wintypes as W
 from unittest import mock
 from pathlib import Path
 
@@ -190,6 +192,39 @@ class Close(unittest.TestCase):
             self.assertFalse(sh.thread.is_alive(), i)
             self.assertFalse(fake.icon_there)
             self.assertEqual(len(fake.of("delete")), 1)
+
+
+class Closing(unittest.TestCase):
+    """close() returns when Windows has ended the tray's thread, not when Python has: a window of its own that is still there
+    while Python shuts down calls code that was freed (the program ends with 0xC000041D)."""
+
+    def test_the_thread_has_ended(self):
+        k = ctypes.WinDLL("kernel32")
+        k.OpenThread.argtypes, k.OpenThread.restype = [W.DWORD, W.BOOL, W.DWORD], W.HANDLE
+        k.WaitForSingleObject.argtypes, k.CloseHandle.argtypes = [W.HANDLE, W.DWORD], [W.HANDLE]
+        early = 0
+        for _ in range(150):
+            s = ws.Shell(0, "", lambda *a: None, calls=ws.FakeCalls())
+            h = k.OpenThread(0x00100000, False, s.thread.native_id)
+            s.close()
+            early += k.WaitForSingleObject(h, 0) != 0
+            k.CloseHandle(h)
+            self.assertIsNone(s.handle)
+        self.assertEqual(early, 0)
+
+    def test_a_stuck_thread_loses_its_icon(self):
+        calls, hold, said = ws.FakeCalls(), threading.Event(), []
+        s = ws.Shell(0, "", lambda *a: None, calls=calls, log=said.append)
+        self.assertTrue(s.ready.wait(10))
+        s._do(hold.wait)
+        with mock.patch.object(s, "_delete") as gone:
+            s.close(0.05)
+            gone.assert_called_once()
+            self.assertRegex("".join(said), r"^the tray's thread has not ended after 0\.05 s, it is in: .*_jobs:\d+ > wait:\d+")
+            hold.set()
+            s.close(10)
+        self.assertIsNone(s.handle)
+        self.assertFalse(s.thread.is_alive())
 
 
 class Leftovers(unittest.TestCase):

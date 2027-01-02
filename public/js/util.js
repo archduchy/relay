@@ -3,7 +3,6 @@ import { mountQuick } from './quick-card.js';
 import { alertRow, quietRows, sizesCard } from './set-more.js';
 import { accentRow } from './accent.js';
 import { deskCard } from './desk-set.js';
-import { aloudRow } from './aloud.js';
 import { stuckRows } from './stuck.js';
 import { fault, works, noStore } from './fault.js';
 
@@ -220,6 +219,7 @@ function cleanSettings(o) {
     refresh: REFRESH.includes(x.refresh) ? x.refresh : 3,
     startFilter: x.startFilter === 'last' || FILTERS.includes(x.startFilter) ? x.startFilter : 'last',
     compact: x.compact === true,
+    rowsAll: x.rowsAll === true, // everything about a session in its row (board.js lay)
     titleCount: x.titleCount !== false,
     chime: x.chime === true,
     quick: Array.isArray(x.quick) ? x.quick.map(oneLine).filter(Boolean).slice(0, QUICK_MAX) : QUICK.slice(),
@@ -923,7 +923,7 @@ function parkRows(sizes) {
   parkKey = sizes.key;
   for (const { el, w, h } of sizes.rows) {
     parked.set(el, el.hasAttribute('style'));
-    el.style.setProperty('contain-intrinsic-size', Math.max(0, w).toFixed(3) + 'px ' + Math.max(0, h).toFixed(3) + 'px');
+    el.style.setProperty('contain-intrinsic-size', Math.max(0, w).toFixed(6) + 'px ' + Math.max(0, h).toFixed(6) + 'px');
     el.style.setProperty('content-visibility', 'hidden');
   }
 }
@@ -1804,7 +1804,7 @@ export function confirmBox({ title, text, ok = 'OK', cancel: no = 'Cancel', dang
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(false); });
     onBeside(dlg, () => finish(false));
     showDialog(dlg);
-    yes.focus();
+    (danger ? nope : yes).focus();
   });
 }
 
@@ -1836,6 +1836,10 @@ export const ICONS = {
   warn: ['M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0', 'M12 8v4m0 4h.01'],
   alert: ['M13.73 4a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z'],
   swap: ['M8 3L4 7l4 4M4 7h16m-4 14l4-4l-4-4m4 4H4'],
+  file: ['M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z', 'M14 2v5a1 1 0 0 0 1 1h5'],
+  split: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z', 'M12 3v18'],
+  grid: ['M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z', 'M15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z', 'M15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z', 'M4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z'],
+  monitor: ['M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z', 'M8 21h8m-4-4v4'],
 };
 export function icon(name) {
   const s = svg('0 0 24 24', ICONS[name].map((d) => [d]));
@@ -2018,8 +2022,8 @@ if (HAS_DOC) {
 export const pageScroller = () => (HAS_DOC ? document.getElementById('scroller') || document.scrollingElement : null);
 
 // ---------- toasts (00-core.js toast, 00-core.css .oatoast, 95-motion.js toastSeen) ----------
-// A column at the top right, 16 px from the edge and 12 px under the bar (css #toasts). They let every press through, so
-// they never block what is under them (placeToasts: with a dialog open). Each opens out of a thin bar at its right end and squeezes back into it by itself:
+// A column at the top right, 16 px from the edge and 12 px under the page's title row with its buttons (placeToasts), or
+// under the bar where that is out of sight. They let every press through but the one on their own button. Each opens out of a thin bar at its right end and squeezes back into it by itself:
 // after 3.4 s, an error after 6.5 s. The same words are never there twice. kind: '', 'ok', 'warn' or 'error'.
 let TID = 0;
 function toastBox() {
@@ -2037,13 +2041,21 @@ function raiseToasts(fresh = false) {
   placeToasts();
 }
 // Never over an open dialog's title and its buttons: beside the dialog where there is room for one, else below it, else
-// above it; a dialog that fills the window gets them over its text, right under the title.
+// above it; a dialog that fills the window gets them over its text, right under the title. Without a dialog they begin
+// under the buttons at the top: the title row with its two lines, and an open panel's head.
+const TOPS = '.titlerow,.titlerow .health,.titlerow .since,.panel-head';
 function placeToasts() {
   const b = document.getElementById('toasts'), d = [...document.querySelectorAll('dialog[open]:not(.mini)')].at(-1);
   if (!b) return;
   b.style.removeProperty('top');
   b.style.removeProperty('--toast-w');
-  if (!d || !b.children.length) return;
+  if (!b.children.length) return;
+  if (!d) {
+    const high = b.getBoundingClientRect().height, fits = [...document.querySelectorAll(TOPS)].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility === 'visible')
+      .map((n) => n.getBoundingClientRect().bottom).filter((y) => y > b.getBoundingClientRect().top - 12 && y + 12 + high + 8 <= innerHeight);
+    if (fits.length) b.style.top = Math.max(...fits) + 12 + 'px';
+    return;
+  }
   const r = d.getBoundingClientRect(), beside = innerWidth - r.right - 32;
   if (beside >= 220) return void b.style.setProperty('--toast-w', beside + 'px');
   const q = b.getBoundingClientRect();
@@ -2061,27 +2073,28 @@ function toastGo(t) {
   if (mode() !== 'full' || !q.width) return void run('toast-' + id, t, [{ opacity: 1 }, { opacity: 0 }], { duration: T.fade, exit: true, onEnd: () => t.remove() });
   clipRun('toast-' + id, t, toastBar(q), { back: true, r0: 3, pad: 30, duration: T.exit, exit: true, onEnd: () => t.remove() });
 }
-export function toast(text, kind = '') {
+/** button: { text, run }: one thing to press in it; it then stays as long as an error. */
+export function toast(text, kind = '', button = null) {
   if (!HAS_DOC) return null;
   const b = toastBox(), said = String(text);
-  for (const n of [...b.children]) if (n.textContent === said) n.remove();
+  for (const n of [...b.children]) if (n._said === said) n.remove();
   raiseToasts(true);
-  const id = ++TID, t = el('div', { class: 'toast' + (kind ? ' ' + kind : ''), 'data-t': String(id), role: kind === 'error' ? 'alert' : null, text: said });
+  const id = ++TID, t = el('div', { class: 'toast' + (kind ? ' ' + kind : '') + (button ? ' has-btn' : ''), 'data-t': String(id), role: kind === 'error' ? 'alert' : null, text: said });
+  t._said = said;
+  if (button) t.append(el('button', { class: 'btn small', type: 'button', text: button.text, on: { click: () => { toastGo(t); button.run(); } } }));
   b.appendChild(t);
   placeToasts();
   const r = box(t);
   if (mode() === 'full' && r.width) clipRun('toast-' + id, t, toastBar(r), { r0: 3, pad: 30, duration: T.warp, still: true });
   else run('toast-' + id, t, [{ opacity: 0 }, { opacity: 1 }], { duration: T.fade });
-  setTimeout(() => toastGo(t), kind === 'error' ? 6500 : 3400);
+  setTimeout(() => toastGo(t), kind === 'error' || button ? 6500 : 3400);
   return t;
 }
 
 // ---------- copy (60-publish.js, 86-phone.js; the textarea fallback of 20-reading.js) ----------
-export async function copyText(text, what = 'Copied') {
-  const s = String(text == null ? '' : text);
+async function putText(s) {
   try {
     await navigator.clipboard.writeText(s);
-    toast(what, 'ok');
     return true;
   } catch (e) {
     const ta = el('textarea', { class: 'sr', 'aria-hidden': 'true', tabindex: '-1' });
@@ -2091,10 +2104,28 @@ export async function copyText(text, what = 'Copied') {
     let ok = false;
     try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
     ta.remove();
-    toast(ok ? what : 'Could not copy', ok ? 'ok' : 'error');
     return ok;
   }
 }
+export async function copyText(text, what = 'Copied') {
+  const ok = await putText(String(text == null ? '' : text));
+  toast(ok ? what : 'Could not copy', ok ? 'ok' : 'error');
+  return ok;
+}
+/** A command to type on the PC, in a box with Copy. What became of it stands on the button: the locked page has no toasts. */
+export function commandBox(cmd) {
+  let back = 0;
+  const b = el('button', { class: 'btn small', type: 'button', text: 'Copy', 'aria-label': 'Copy the command', on: { click: async () => {
+    const ok = await putText(cmd);
+    clearTimeout(back);
+    setText(b, ok ? 'Copied' : 'Not copied');
+    setAttr(b, 'aria-label', ok ? 'Copied' : 'Not copied');
+    back = setTimeout(() => { setText(b, 'Copy'); setAttr(b, 'aria-label', 'Copy the command'); }, 2000);
+  } } });
+  return el('div', { class: 'cmdbox' }, el('code', { text: cmd }), b);
+}
+/** The same for the boxes that stand in the html. */
+export function commandBoxes(root) { for (const n of root.querySelectorAll('.cmdbox[data-cmd]')) n.replaceWith(commandBox(n.dataset.cmd)); }
 
 // ---------- a soft chime (80-extras.js focus timer beep: 660, 880, 660 Hz) ----------
 let AC = null;
@@ -2250,6 +2281,7 @@ export const KEYS = [
   ['P', 'Pin or unpin it'],
   ['N', 'Next session that needs you'],
   ['A', 'Answer the ones that need you, one after the other'],
+  ['O', 'Ask the operator'],
   ['Alt ↓ ↑', 'The next or the one before, while answering'],
   ['X', 'Choose it for a reply to several'],
   ['Ctrl F', 'Find in the open conversation'],
@@ -2301,6 +2333,7 @@ function buildSettings() {
   start.addEventListener('change', () => saveSetting('startFilter', start.value));
   start._sync = () => { start.value = SET.startFilter; };
   add(start);
+  const rowsAll = add(swCtl('Show everything in rows', () => SET.rowsAll, (v) => saveSetting('rowsAll', v)));
   const compact = add(swCtl('Compact rows', () => SET.compact, (v) => saveSetting('compact', v)));
   const count = add(swCtl('Count in the tab title', () => SET.titleCount, (v) => saveSetting('titleCount', v)));
   const ding = add(swCtl('Chime', () => SET.chime, (v) => { saveSetting('chime', v); if (v) chime(); }));
@@ -2330,9 +2363,10 @@ function buildSettings() {
         setRow('Refresh every', 'How often the board asks the hub for news.', refresh),
         setRow('Filter at start', 'Which pill is on when the board opens.', start),
         setRow('Compact rows', 'Tighter session rows with one line of activity.', compact),
+        setRow('Show everything in rows', 'Model, context and every mark, also when there is nothing unusual about them.', rowsAll),
         setRow('Count in the tab title', 'Shows "(2) Relay" while sessions need you.', count),
         setRow('Chime', 'A soft sound when a session starts needing you, while the board is open.', ding),
-        alertRow(add), ...quietRows(add), ...stuckRows(add), aloudRow(add)),
+        alertRow(add), ...quietRows(add), ...stuckRows(add)),
       deskCard(add, card),
       card('Keys', el('div', { class: 'set-keys' }, ...KEYS.map(([k, t]) => el('div', { class: 'set-key' }, el('kbd', { text: k }), el('span', { text: t }))))),
       quick,

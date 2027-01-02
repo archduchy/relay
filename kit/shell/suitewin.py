@@ -17,6 +17,7 @@ from __future__ import annotations
 import collections
 import ctypes
 import os
+import struct
 import threading
 import time
 import traceback
@@ -55,6 +56,7 @@ for _n, _a, _r in (
         ("GetWindowPlacement", [W.HWND, _vp], W.BOOL), ("MonitorFromRect", [_rc, W.DWORD], W.HMONITOR),
         ("MonitorFromWindow", [W.HWND, W.DWORD], W.HMONITOR), ("GetMonitorInfoW", [W.HMONITOR, _vp], W.BOOL),
         ("EnumThreadWindows", [W.DWORD, _vp, W.LPARAM], W.BOOL), ("MessageBoxW", [W.HWND, W.LPCWSTR, W.LPCWSTR, W.UINT], _int),
+        ("DialogBoxIndirectParamW", [W.HINSTANCE, _vp, W.HWND, _vp, W.LPARAM], ctypes.c_ssize_t), ("EndDialog", [W.HWND, ctypes.c_ssize_t], W.BOOL),
         ("GetWindowLongW", [W.HWND, _int], W.LONG), ("SetWindowLongW", [W.HWND, _int, W.LONG], W.LONG),
         ("SetPropW", [W.HWND, W.LPCWSTR, W.HANDLE], W.BOOL), ("RemovePropW", [W.HWND, W.LPCWSTR], W.HANDLE)):
     _f = getattr(_u, _n)
@@ -83,6 +85,23 @@ def passing_size(h: int) -> bool:
         return False
     w = mi.rcWork
     return 2 in (c[0] - w.left, c[1] - w.top, w.right - c[2], w.bottom - c[3])
+
+
+def _soundless(title: str, text: str) -> None:
+    """The same box for a check: Windows plays a sound with every message box, and with a dialog of one's own never."""
+    def wide(s: str) -> bytes:
+        return s.encode("utf-16-le") + b"\0\0"
+
+    def proc(h, msg, _w, _l) -> int:
+        if msg in (0x0010, 0x0111):  # WM_CLOSE, WM_COMMAND
+            _u.EndDialog(h, 0)
+        return int(msg == 0x0110)  # WM_INITDIALOG
+    head = struct.pack("<IIHhhhh", 0x90C80800, 0, 1, 0, 0, 220, 70) + b"\0" * 4 + wide(title)  # a caption and its X, in the middle
+    head += b"\0" * (-len(head) % 4)
+    words = struct.pack("<IIhhhhH", 0x50000000, 0, 8, 8, 204, 54, 1) + b"\xff\xff\x82\0" + wide(text) + b"\0\0"
+    back = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, W.HWND, W.UINT, W.WPARAM, W.LPARAM)(proc)
+    if _u.DialogBoxIndirectParamW(None, ctypes.create_string_buffer(head + words), None, ctypes.cast(back, _vp), 0) == -1:
+        raise ctypes.WinError(ctypes.get_last_error())
 
 
 def _closing_name(app_id: str) -> str:
@@ -125,6 +144,8 @@ class StillClosing:
             self.box.start()
 
     def _show(self) -> None:
+        if os.environ.get("TESTS_SILENT") == "1":
+            return _soundless(self.title, self.text())
         _u.MessageBoxW(None, self.text(), self.title, 0x10040)  # information, in front
 
     def close(self) -> None:
@@ -186,7 +207,7 @@ class _SignOut:
     CLASS = "Overarch.SignOut"
 
     def __init__(self, fn, log):
-        self.fn, self.log, self.hwnd, self.up = fn, log, 0, threading.Event()
+        self.fn, self.log, self.hwnd, self.thread, self.up = fn, log, 0, None, threading.Event()
         threading.Thread(target=self._run, name="sign-out", daemon=True).start()
         if not self.up.wait(5):
             log("the sign-out window was not there after 5 s")
@@ -199,6 +220,8 @@ class _SignOut:
         k.GetModuleHandleW.argtypes, k.GetModuleHandleW.restype = [W.LPCWSTR], W.HMODULE
         u.CreateWindowExW.argtypes = [W.DWORD, W.LPCWSTR, W.LPCWSTR, W.DWORD, _int, _int, _int, _int, W.HWND, W.HMENU, W.HINSTANCE, _vp]
         u.CreateWindowExW.restype = W.HWND
+        k.OpenThread.argtypes, k.OpenThread.restype = [W.DWORD, W.BOOL, W.DWORD], W.HANDLE
+        self.thread = k.OpenThread(0x00100000, False, k.GetCurrentThreadId())  # SYNCHRONIZE, for gone()
         me = k.GetModuleHandleW(None)
         u.RegisterClassW(ctypes.byref(Class(proc=_out_proc, inst=me, name=self.CLASS)))  # there already for a second window
         self.hwnd = u.CreateWindowExW(0x08000080, self.CLASS, "", 0x80000000, 0, 0, 0, 0, None, None, me, None) or 0
@@ -215,6 +238,16 @@ class _SignOut:
     def close(self) -> None:
         if self.hwnd:
             _u.PostMessageW(self.hwnd, 0x0010, 0, 0)  # WM_CLOSE
+
+    def gone(self) -> None:
+        """After close(): returns when Windows has ended the thread (why: winmotion.Stage.close)."""
+        k = ctypes.WinDLL("kernel32")
+        k.WaitForSingleObject.argtypes, k.CloseHandle.argtypes = [W.HANDLE, W.DWORD], [W.HANDLE]
+        thread, self.thread = self.thread, None
+        if thread:
+            if k.WaitForSingleObject(thread, int(winmotion.THREAD_LIMIT * 1000)):
+                self.log(f"the sign-out window had not gone after {winmotion.THREAD_LIMIT} s")
+            k.CloseHandle(thread)
 
 
 def _attr(h: int, attr: int, value: int) -> int:
@@ -391,9 +424,7 @@ class Window:
         try:
             sh.wait()
         finally:
-            stage, self.full.stage = self.full.stage, None
-            if stage:
-                stage.close()
+            self._stage_over()
             try:
                 if not (sh.closed or self._end_done or _u.GetSystemMetrics(0x2000)):  # SM_SHUTTINGDOWN
                     self.lost = f"its program ended (exit code {sh.proc.poll()})"
@@ -402,6 +433,7 @@ class Window:
                 sh.finish()
                 with self._end_lock:  # a sign-out's clean-up that has begun ends first
                     out.close()
+                out.gone()  # outside the lock: its thread may be waiting for that
                 if self.ending:
                     _k.CloseHandle(self.ending)
                     self.ending = None
@@ -424,7 +456,8 @@ class Window:
             _u.SetPropW(self.hwnd, self.app_id, 1)  # a second start finds this window by it
             _u.SetPropW(self.hwnd, "Overarch.App", os.getpid())  # Overarch counts it as this program's window
             self.tint()
-            threading.Thread(target=self._make_stage, name="make-stage", daemon=True).start()
+            self.making = threading.Thread(target=self._make_stage, name="make-stage", daemon=True)
+            self.making.start()
         elif ev == "shown" and self.max_after:
             self.max_after = False  # a check's window that starts maximized: only now, switched off as it is, so it never gets the focus
             threading.Thread(target=_u.ShowWindow, args=(self.hwnd, 3), name="max-after", daemon=True).start()
@@ -522,6 +555,18 @@ class Window:
         if not self.hidden or self.more:
             self.shell.post("forward")
 
+    making = None  # the thread that makes the stage
+
+    def _stage_over(self) -> None:
+        """The window is gone: the stage goes too, also one that is only just being made."""
+        if self.making:
+            self.making.join(winmotion.THREAD_LIMIT)
+            if self.making.is_alive():
+                self.log(f"the morph's stage was still being made {winmotion.THREAD_LIMIT} s after the window closed")
+        stage, self.full.stage = self.full.stage, None
+        if stage:
+            stage.close()
+
     def _make_stage(self) -> None:
         if not winmotion.enabled():
             return
@@ -533,6 +578,7 @@ class Window:
                 self.full.stage = stage
             else:
                 self.log(f"no morph, the plain switch instead: {stage.error}")
+                stage.close()  # its thread and the windows it made so far
         except Exception:
             self.log(traceback.format_exc())
 

@@ -49,9 +49,9 @@ export function linksOf(s, live) {
 export function linkNote(links, name) {
   if (!links.length) return null;
   const kinds = ['clash', 'shared', 'double'].filter((k) => links.some((l) => l.kind === k)), first = links[0];
-  const word = first.kind === 'clash' ? 'Same file' : first.kind === 'shared' ? 'Shared ' + APP[first.tool.kind][1] : 'Doubled?';
+  const word = first.kind === 'clash' ? 'Same file' : first.kind === 'shared' ? 'Shared ' + APP[first.tool.kind][1] : 'Same task?';
   const say = (l) => (l.kind === 'clash' ? 'Same file as "' + name(l.id) + '": ' + l.files.join(', ')
-    : l.kind === 'shared' ? 'Same ' + APP[l.tool.kind][0] + ' as "' + name(l.id) + '"' : 'Perhaps the same job as "' + name(l.id) + '"');
+    : l.kind === 'shared' ? 'Same ' + APP[l.tool.kind][0] + ' as "' + name(l.id) + '"' : 'Perhaps the same task as "' + name(l.id) + '"');
   return { kind: first.kind, word: word + (kinds.length > 1 ? ' +' + (kinds.length - 1) : ''), tip: links.map(say).join('\n') };
 }
 
@@ -61,6 +61,12 @@ export const modelName = (m) => {
   for (const n of ['opus', 'sonnet', 'haiku', 'fable']) if (x.includes(n)) return n[0].toUpperCase() + n.slice(1);
   return m || '';
 };
+/** The model most of these sessions run on: a row names its own only when it is another one. */
+export function usualModel(list) {
+  const n = new Map();
+  for (const s of list) { const m = modelName(s.model); if (m) n.set(m, (n.get(m) || 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([m]) => m)[0] || '';
+}
 export function modelNote(s) {
   const m = String(s.model || '').toLowerCase(), out = [];
   if (s.parentId && m.includes('fable')) out.push('A worker on Fable: workers should run on Opus or Sonnet.');

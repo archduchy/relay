@@ -11,7 +11,7 @@ const CHROME = ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', pa
 export async function startBrowser() {
   const port = await freePort(9410 + (Number(process.env.HUB_UI_OFFSET) || 0) + 3 * (Number(process.env.HUB_UI_LANE) || 0), 9429);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-ui-chrome-'));
-  const proc = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = spawn(CHROME, ['--headless=new', '--mute-audio', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   // read the websocket address from our own process's stderr, so we can never attach to someone else's browser
   const wsUrl = await new Promise((res, rej) => {
     let buf = ''; const t = setTimeout(() => rej(new Error('no devtools line')), 20000);
@@ -82,7 +82,9 @@ export async function openPage(br, hub, { width = 1280, height = 900, theme = 'd
     async shot(file) { fs.writeFileSync(file, Buffer.from((await s('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
   };
   await page.viewport(width, height);
-  const boot = `try{if(!sessionStorage.getItem('h-init')){sessionStorage.setItem('h-init','1');localStorage.setItem('hub-theme',${JSON.stringify(theme)});localStorage.setItem('hub-settings',${JSON.stringify(JSON.stringify(settings))});}}catch(e){console.error('boot settings: '+e)}` + init;
+  // --mute-audio does not reach the voice of Windows: a check that reads aloud brings its own stand-in (VOICES), any other throws here
+  const mute = `if(window.SpeechSynthesis)SpeechSynthesis.prototype.speak=()=>{throw new Error('a check must not speak')};`;
+  const boot = mute + `try{if(!sessionStorage.getItem('h-init')){sessionStorage.setItem('h-init','1');localStorage.setItem('hub-theme',${JSON.stringify(theme)});localStorage.setItem('hub-settings',${JSON.stringify(JSON.stringify(settings))});}}catch(e){console.error('boot settings: '+e)}` + init;
   await s('Page.addScriptToEvaluateOnNewDocument', { source: boot });
   return page;
 }

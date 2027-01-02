@@ -11,8 +11,11 @@ import { initQueue, syncQueue, drawQueueQuick, closeQueue } from './queue.js';
 import { initSeveral, selecting, isTicked, toggle, setSelecting, drawSeveral, drawSeveralQuick } from './several.js';
 import { initLater, laterList, clockEl, rowWait, drawWait, noteWaits, noteFailed, waitText } from './later.js';
 import { initTemplates, forgetTyped } from './templates.js';
-import { NEED, needOf, stopOf, asksYou, countStopped, linksOf, linkNote, modelName, hasPlan, planLine, modelNote, seenAt, isUnread, markSeen, syncSeen } from './row-bits.js';
+import { NEED, needOf, stopOf, asksYou, countStopped, linksOf, linkNote, modelName, usualModel, hasPlan, planLine, modelNote, seenAt, isUnread, markSeen, syncSeen } from './row-bits.js';
 import { waitsLine, NONE } from './family.js';
+import { goesOut, sentWords, stepWord } from './out-words.js';
+import { initAsk, keepAsk, syncAsk } from './ask-bar.js';
+import { operatorHow } from './operator-how.js';
 import { initWork, showWork, stopNote } from './panel-work.js';
 import { initRoom, resetRoom, roomWords } from './panel-room.js';
 import { initPanelBits, showSteps, showFull, renderQuick, takeBtn, taken } from './panel-bits.js';
@@ -20,7 +23,7 @@ import { passOnBtn, initPassOn } from './pass-on.js';
 import { readDrafts, startDrafts, keepDrafts, draftsText } from './drafts.js';
 import { marksOf, initMarks, layMarks, nameOf, isDue, isHidden, markEls, drawMarks, showMarks } from './marks.js';
 import { initMenu, sessionMenu, checkDue, notesList } from './marks-menu.js';
-import { O, bySort, byFolder, cardsOf, foldCard, initOrder, placeSeg } from './order.js';
+import { O, NEEDS, bySort, byFolder, cardsOf, foldCard, initOrder } from './order.js';
 import { initKeys, keepFocus } from './board-keys.js';
 import { initMessages, resetMsgs, holdMsgs, loadMsgs, keepMsgs, openNew, copyBtn, loadErr, clearLoadErr } from './messages.js';
 import { initFind, closeFind } from './find.js';
@@ -84,10 +87,18 @@ const catOf = (s) => (asksYou(s) ? 'needs' : CAT[s.flag]); // (a stopped one is 
 const inFilter = (s) => S.filter === 'all' || (S.filter === 'near' ? s.flag === 'near_full' : catOf(s) === S.filter);
 const matches = (s) => inFilter(s) && matchQ(s);
 const kidsOf = (s) => S.kids.get(s.id) || [];
-const asks = (s) => asksYou(s) || kidsOf(s).some(asks);
-const away = (s) => isHidden(s) && !kidsOf(s).some(asks);
-const visible = (s, show) => (show || !away(s)) && (matches(s) || kidsOf(s).some((k) => visible(k, show)));
-const hiddenIn = (list) => list.reduce((n, s) => n + (away(s) ? Number(visible(s, true)) : hiddenIn(kidsOf(s))), 0);
+const asks = (s) => asksYou(s) || under(s).some(asks);
+const away = (s) => isHidden(s) && !under(s).some(asks);
+const visible = (s, show) => (show || !away(s)) && (matches(s) || under(s).some((k) => visible(k, show)));
+const hiddenIn = (list) => list.reduce((n, s) => n + (away(s) ? Number(visible(s, true)) : hiddenIn(under(s))), 0);
+// every session that needs him stands in the first card, "Needs you", and is left out everywhere below it, also as a worker;
+// by family the trees stay whole: there the one that needs him already lifts its family (family.js)
+let lifted = new Set();
+const under = (s) => kidsOf(s).filter((k) => !lifted.has(k.id));
+function cards() {
+  lifted = new Set(inTree() ? [] : S.all.filter(asksYou).map((s) => s.id));
+  return cardsOf(S, lifted);
+}
 const pct = (v) => { const n = Math.max(0, Math.min(100, Number(v) || 0)); return Math.round(n).toLocaleString() + '%'; };
 const level = (v) => (v >= 95 ? 'danger' : v >= 80 ? 'warn' : 'ok');
 
@@ -115,14 +126,23 @@ function makeSession() {
     toggle: el('button', { class: 'fold-toggle', type: 'button', 'aria-expanded': 'false' }),
     list: el('ul', { class: 'children' }),
   };
-  const main = el('button', { class: 'row-main', type: 'button' },
-    el('span', { class: 'l1' }, el('span', { class: 'flagw' }, r.flag, r.dot, r.wait), r.due, r.tag, r.pin, r.note, r.title),
-    el('span', { class: 'l2' }, r.acct, r.model, r.warn, r.link, r.ctxnum, r.bar, r.ago, r.steps), r.waits, r.act);
+  r.flagw = el('span', { class: 'flagw' }, r.flag, r.dot, r.wait);
+  r.side = el('span', { class: 'rside' });
+  r.kidic = el('span', { class: 'fold-i', 'aria-hidden': 'true' }, icon('grid'));
+  r.l1 = el('span', { class: 'l1' });
+  r.l2 = el('span', { class: 'l2' });
+  const main = el('button', { class: 'row-main', type: 'button' }, r.l1, r.l2, r.waits, r.act);
   r.fold = el('div', { class: 'fold' }, r.toggle, r.list);
   const li = el('li', { class: 'session' }, main, r.more, r.fold);
   li._r = r;
   main.addEventListener('click', (e) => (selecting() ? toggle(li.dataset.key) : (e.ctrlKey || e.metaKey) && canBeside(li.dataset.key) ? openBeside(li.dataset.key) : openPanel(li.dataset.key)));
   r.more.addEventListener('click', () => sessionMenu(r.more, li.dataset.key, besideItems(li.dataset.key)));
+  // a right click on the row: the same menu (a long press on a phone is the browser's own)
+  main.addEventListener('contextmenu', (e) => {
+    if (selecting() || r.more.hidden || !S.canSend || ddIsOpen(r.more)) return;
+    e.preventDefault();
+    sessionMenu(r.more, li.dataset.key, besideItems(li.dataset.key));
+  });
   r.toggle.addEventListener('click', () => {
     const s = S.byId.get(li.dataset.key);
     if (!s) return;
@@ -132,14 +152,36 @@ function makeSession() {
   return li;
 }
 
+/** Where a row's pieces stand. Calm: state, name, how long ago, what it does, and the unusual as small pictures at the right;
+ *  full ("Show everything in rows"): every figure and mark in words. */
+function lay(li, r, full) {
+  if (r.full === full) return;
+  r.full = full;
+  setClass(li, 'calm', !full);
+  setClass(r.ctxnum, 'sr', !full);
+  if (full) {
+    r.side.remove();
+    r.l1.append(r.flagw, r.due, r.tag, r.pin, r.note, r.title);
+    r.l2.append(r.acct, r.model, r.warn, r.link, r.ctxnum, r.bar, r.ago, r.steps);
+  } else {
+    r.side.append(r.link, r.tag, r.pin, r.note, r.ago);
+    r.l1.append(r.flagw, r.due, r.title, r.side);
+    r.l2.append(r.acct, r.model, r.warn, r.ctxnum, r.bar, r.steps);
+  }
+}
+const LINKIC = { clash: 'file', shared: 'monitor', double: 'split' };
+const BAR_FROM = 0.6; // of its context: under it the bar says nothing anyone has to act on
+let usual = new Map(); // session -> the usual model of its account, with every drawing
 let cmp = bySort(), showing = false; // the order of this drawing; whether the card being drawn has its hidden sessions in view
 function updateSession(li, s) {
   const r = li._r;
-  const need = needOf(s), steps = hasPlan(s) ? planLine(s.plan) : '', note = modelNote(s), acct = O.view === 'accounts' ? '' : s.accountLabel || '';
+  const need = needOf(s), steps = hasPlan(s) ? planLine(s.plan) : '', note = modelNote(s), full = setting('rowsAll');
+  const acct = lifted.has(s.id) ? [s.accountLabel, s.project || s.cwd].filter(Boolean).join(' · ') : O.view === 'accounts' ? '' : s.accountLabel || '';
   const link = linkNote(linksOf(s, (id) => S.byId.has(id)), (id) => nameOf(S.byId.get(id))), reset = stopNote(s, S.usage), waits = inTree() ? waitsLine(S, s) : '';
-  const sig = [s.title, acct, JSON.stringify(s.marks), isDue(s), s.flag, need, s.model, note, s.contextTokens, s.contextLimit, s.activity, steps, link && link.kind + link.word + link.tip, reset, waits].join('\u0001');
+  const sig = [s.title, acct, JSON.stringify(s.marks), isDue(s), s.flag, need, s.model, note, s.contextTokens, s.contextLimit, s.activity, steps, link && link.kind + link.word + link.tip, reset, waits, full, usual.get(s.id)].join('\u0001');
   if (r.sig !== sig) {
     r.sig = sig;
+    lay(li, r, full);
     setFlag(r.flag, s.flag, need);
     drawMarks(r, s);
     setHidden(r.more, s.marks === undefined); // an older hub keeps no marks
@@ -147,17 +189,18 @@ function updateSession(li, s) {
     setHidden(r.acct, !acct);
     setText(r.acct, acct);
     setText(r.model, modelName(s.model));
+    setHidden(r.model, !full && !note && (!s.model || modelName(s.model) === usual.get(s.id)));
     setHidden(r.warn, !note);
     setProp(r.warn, 'title', note);
     setText(r.warn.lastChild, note);
-    setHidden(r.steps, !steps);
+    setHidden(r.steps, !steps || !full);
     setText(r.steps, steps);
     setProp(r.steps, 'title', steps);
     setHidden(r.link, !link);
     if (link) {
       setAttr(r.link, 'data-k', link.kind);
       setProp(r.link, 'title', link.tip);
-      setText(r.link.firstChild, link.word);
+      setMark(r.link.firstChild, full ? link.word : LINKIC[link.kind]);
       setText(r.link.lastChild, link.tip + '. ');
     }
     setHidden(r.waits, !waits);
@@ -165,13 +208,18 @@ function updateSession(li, s) {
     setProp(r.waits, 'title', waits);
     mark(li, 'data-need', need);
     const lim = s.contextLimit || 240000;
-    setText(r.ctxnum, fmtK(s.contextTokens) + '/' + fmtK(lim));
+    const nums = fmtK(s.contextTokens) + '/' + fmtK(lim), much = full || (s.contextTokens || 0) / lim >= BAR_FROM;
+    setText(r.ctxnum, full ? nums : 'Context ' + nums + '. ');
+    setHidden(r.ctxnum, !much);
+    setHidden(r.bar, !much);
+    setProp(r.bar, 'title', full ? '' : 'Context: ' + nums);
     r.bar.max = lim;
     r.bar.value = s.contextTokens || 0;
     setClass(r.bar, 'hot', (s.contextTokens || 0) / lim > 0.8);
-    const act = [reset, s.activity].filter(Boolean).join(' · ');
+    const act = [reset, s.activity || (full ? '' : steps)].filter(Boolean).join(' · ');
     setText(r.act, act);
     setHidden(r.act, !act);
+    setHidden(r.l2, [...r.l2.children].every((n) => n.hidden));
   }
   setAttr(li, 'data-flag', s.flag || 'idle');
   setText(r.ago, ago(s.lastActivityAt));
@@ -182,8 +230,9 @@ function updateSession(li, s) {
   mark(li.firstChild, 'aria-pressed', selecting() ? String(isTicked(s.id)) : null);
   setClass(li, 'selected', s.id === S.openId || s.id === S.sideId);
   setClass(li, 'dim', away(s));
-  const kids = S.kids.get(s.id) || [];
+  const kids = under(s), up = kidsOf(s).length - kids.length;
   setHidden(r.fold, kids.length === 0);
+  setClass(li, 'haskids', kids.length > 0);
   if (!kids.length) return;
   const open = foldIsOpen(s);
   // with a filter or search on, the fold counts what it shows: "1 of 3 workers"
@@ -191,7 +240,13 @@ function updateSession(li, s) {
   const n = (c) => shown.filter((k) => catOf(k) === c).length;
   const parts = [[n('working'), 'working'], [n('needs'), n('needs') === 1 ? 'needs you' : 'need you'], [n('stuck'), 'stuck'], [n('idle'), 'done']]
     .filter((p) => p[0]).map((p) => p[0] + ' ' + p[1]);
-  foldText(r.toggle, open, (shown.length < kids.length ? shown.length + ' of ' : '') + kids.length + (kids.length === 1 ? ' worker' : ' workers') + (parts.length ? ' (' + parts.join(', ') + ')' : ''));
+  const words = (shown.length < kids.length ? shown.length + ' of ' : '') + kids.length + (kids.length === 1 ? ' worker' : ' workers') + (parts.length ? ' (' + parts.join(', ') + ')' : '') + (up ? ', ' + up + ' more above' : '');
+  foldText(r.toggle, open, full ? words : String(shown.length));
+  if (r.kidic.parentNode !== r.toggle) r.toggle.firstChild.after(r.kidic);
+  setHidden(r.kidic, full);
+  setProp(r.toggle, 'title', full ? '' : words);
+  mark(r.toggle, 'aria-label', full ? '' : words);
+  setClass(r.toggle, 'bad', !full && n('stuck') > 0);
   setAttr(r.toggle, 'aria-expanded', String(open));
   setHidden(r.list, !open);
   if (open) reconcile(r.list, shown.sort(cmp), (k) => k.id, makeSession, updateSession);
@@ -211,6 +266,7 @@ function makeGroup(cls) {
   // uppercase labels over rows of sessions. Its usage is on the Usage tab; the card keeps one
   // quiet pointer there: its fullest limit.
   const none = el('p', { class: 'acct-empty muted', text: 'No live sessions in this account.' });
+  const abv = el('p', { class: 'abv', hidden: true }); // the ones of it that stand under "Needs you"
   const up = el('a', { class: 'upoint', href: '/usage.html', hidden: true });
   up.addEventListener('click', (e) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -225,8 +281,8 @@ function makeGroup(cls) {
   // a family's card (family.js): what its sessions wrote to each other (panel-view.js)
   const talk = el('button', { class: 'btn small talk-btn', type: 'button', text: 'Messages', title: 'What these sessions wrote to each other', hidden: true });
   talk.addEventListener('click', () => { const id = n.dataset.key.slice(2); openPanel(id); openView($('panel'), id, 'family'); });
-  const n = el('section', { class: cls + ' card span6 m12' }, el('div', { class: 'acct-head chead' }, chev, h, sum, up, talk), body, none, hid);
-  n._r = { h, body, none, up, chev, sum, hid, talk };
+  const n = el('section', { class: cls + ' card span6 m12' }, el('div', { class: 'acct-head chead' }, chev, h, sum, up, talk), body, none, abv, hid);
+  n._r = { h, body, none, abv, up, chev, sum, hid, talk };
   return n;
 }
 
@@ -274,29 +330,34 @@ const refreshBoard = () => renderBoard(null, true);
 function drawBoard() {
   const back = keepFocus();
   cmp = bySort();
-  const cards = cardsOf(S).map((c) => {
+  usual = new Map(S.accounts.flatMap((a) => { const m = usualModel(a.sessions || []); return (a.sessions || []).map((s) => [s.id, m]); }));
+  const list = !S.all.length ? [] : cards().map((c) => {
     const hid = hiddenIn(c.tops), show = hid > 0 && O.show.has(c.key);
     if (!hid) O.show.delete(c.key);
     return { ...c, hid, show, roots: c.tops.filter((s) => visible(s, show)).sort(cmp) };
-  }).filter((c) => c.roots.length || c.hid || (c.account && !sifting() && S.usage));
+  }).filter((c) => c.roots.length || c.hid || (!sifting() && (c.above || (c.account && S.usage))));
   const empty = $('empty');
-  setHidden(empty, cards.some((c) => c.roots.length || c.hid));
-  setText(empty, S.all.length === 0
-    ? 'No live Claude sessions found on this PC. Start one, or use ＋ New session.'
+  setHidden(empty, list.some((c) => c.roots.length || c.hid));
+  setHidden($('empty-new'), S.all.length > 0);
+  setText(empty.firstElementChild, S.all.length === 0
+    ? 'No Claude session is running.'
     : S.q ? 'No sessions match "' + S.q + '"' + (S.filter === 'all' ? '.' : ' in this filter.') : 'No sessions match this filter.');
-  reconcile($('accounts'), cards, (c) => c.key, () => makeGroup('account'), (sec, c) => {
+  reconcile($('accounts'), list, (c) => c.key, () => makeGroup('account'), (sec, c) => {
     const r = sec._r, open = cardOpen(c.key);
     projectHead(r.h, c.label, c.key.startsWith('p:') && c.key !== NONE ? projectOf(c.tops) : '', openProject);
     setProp(r.h, 'title', c.tip || '');
     setClass(sec, 'folded', !open);
+    setClass(sec, 'needs', c.key === NEEDS);
     setAttr(r.chev, 'aria-expanded', open);
     setAttr(r.chev, 'aria-label', (open ? 'Fold ' : 'Open ') + c.label);
-    const all = open ? [] : withKids(c.tops), need = all.filter(asksYou).length;
+    const all = open ? [] : withKids(c.tops), need = all.filter(asksYou).length, above = sifting() ? 0 : c.above || 0;
     setHidden(r.sum, open);
-    setText(r.sum, (c.more ? c.more + ' · ' : '') + all.length + ' live' + (need ? ' · ' + need + (need === 1 ? ' needs you' : ' need you') : ''));
+    setText(r.sum, (c.more ? c.more + ' · ' : '') + (all.length + above) + ' live' + (need ? ' · ' + need + (need === 1 ? ' needs you' : ' need you') : '') + (above ? ' · ' + above + ' above' : ''));
     renderPointer(r.up, c.account);
     setHidden(r.talk, !open || !c.key.startsWith('f:') || c.key === NONE);
-    setHidden(r.none, !open || c.roots.length > 0 || c.hid > 0);
+    setHidden(r.none, !open || c.roots.length > 0 || c.hid > 0 || c.above > 0);
+    setHidden(r.abv, !open || !c.above || sifting());
+    setText(r.abv, c.roots.length || c.hid ? c.above + ' more above' : c.above + ' above, under "Needs you"');
     setHidden(r.hid, !open || !c.hid);
     setText(r.hid, c.hid + ' hidden · ' + (c.show ? 'Hide' : 'Show'));
     setAttr(r.hid, 'aria-expanded', c.show);
@@ -313,22 +374,22 @@ function drawBoard() {
   });
   back();
 }
-const withKids = (list) => list.flatMap((s) => [s, ...withKids(kidsOf(s))]);
+const withKids = (list) => list.flatMap((s) => [s, ...withKids(under(s))]);
 /** The sessions of the board in the order they are drawn in, the ones in closed folds too. */
 function order() {
   cmp = bySort();
-  const walk = (list, show) => list.filter((s) => visible(s, show)).sort(cmp).flatMap((s) => [s.id, ...walk(kidsOf(s), show)]);
-  return cardsOf(S).flatMap((c) => {
+  const walk = (list, show) => list.filter((s) => visible(s, show)).sort(cmp).flatMap((s) => [s.id, ...walk(under(s), show)]);
+  return cards().flatMap((c) => {
     const roots = c.tops.filter((s) => visible(s, O.show.has(c.key))).sort(cmp);
     return (c.folders ? byFolder(roots) : [{ items: roots }]).flatMap((p) => walk(p.items, O.show.has(c.key)));
   });
 }
 /** Opens what a session is folded away in: its card and the worker lists above it. */
 function reveal(id) {
-  const c = cardsOf(S).find((x) => withKids(x.tops).some((s) => s.id === id));
+  const c = cards().find((x) => withKids(x.tops).some((s) => s.id === id));
   if (!c) return;
   if (!cardOpen(c.key)) setCard(c.key, true);
-  for (let p = S.byId.get((S.byId.get(id) || {}).parentId); p; p = S.byId.get(p.parentId)) if (!foldIsOpen(p)) setFold(p, true);
+  for (let s = S.byId.get(id); s && !lifted.has(s.id);) { s = S.byId.get(s.parentId); if (s && !foldIsOpen(s)) setFold(s, true); }
   renderBoard();
 }
 
@@ -338,7 +399,6 @@ function renderTitle() {
 }
 function renderHeader() {
   const c = S.counts || { live: S.all.length, needsYou: 0 };
-  setText($('counts'), c.live + ' live · ' + c.needsYou + (c.needsYou === 1 ? ' needs you' : ' need you'));
   renderTitle();
   const byFilter = { all: c.live, needs: c.needsYou, working: c.working, idle: c.idle, stuck: c.stuck, near: c.nearFull };
   let on = null;
@@ -346,6 +406,7 @@ function renderHeader() {
     const v = byFilter[b.dataset.filter];
     if (b.dataset.filter === 'near') setHidden(b, v === undefined && S.filter !== 'near'); // an older hub does not count them
     setText(b, b.dataset.label + (v === undefined ? '' : ' ' + v));
+    mark(b, 'data-none', v === 0 ? '1' : ''); // with little room those give way (app.css)
     setAttr(b, 'aria-pressed', String(b.dataset.filter === S.filter));
     if (b.dataset.filter === S.filter) on = b;
   }
@@ -355,9 +416,10 @@ function renderHeader() {
   const op = S.operator || {};
   const o = $('operator-status');
   setAttr(o, 'data-state', op.attached ? 'on' : 'off');
-  if (o.children.length !== 2) o.replaceChildren(el('span'), el('span')); // the second one gives way whole on a narrow screen
-  setText(o.children[0], op.attached ? '● Operator attached' : '○ Operator not attached');
-  setText(o.children[1], op.attached && op.lastSeenAt ? ' · seen ' + ago(op.lastSeenAt) : '');
+  const w = goesOut(op);
+  setText(o.children[0], (w.on ? '● ' : '○ ') + w.first);
+  setText(o.children[1], w.rest); // gives way whole on a narrow screen
+  setHidden($('op-how'), w.on || !S.canControl);
   drawHealth(lastData || undefined);
 }
 
@@ -432,9 +494,14 @@ function renderPanelHead() {
   showMarks(s);
   if (!S.sideId || !S.openTitle) setText($('panel-title'), S.openTitle || 'Session ended'); // (two open: drawSide, side.js)
   setProp($('panel-title'), 'title', S.openTitle || '');
-  setText($('panel-sub'), s
-    ? [s.accountLabel, s.project || s.cwd, modelName(s.model), fmtK(s.contextTokens) + '/' + fmtK(s.contextLimit || 240000)].filter(Boolean).join(' · ')
-    : endedLine(S.openId) || 'Session ended: it is no longer running.');
+  // two lines, each with its important word first; what an ended one says is one line
+  const sub = s ? [[s.project || s.cwd, s.accountLabel], [modelName(s.model), fmtK(s.contextTokens) + '/' + fmtK(s.contextLimit || 240000)]].map((l) => l.filter(Boolean).join(' · '))
+    : [endedLine(S.openId) || 'Session ended: it is no longer running.', ''];
+  const subs = $('panel-sub').children;
+  setText(subs[0], sub[0]);
+  setText(subs[2], sub[1]);
+  setHidden(subs[1], !sub[1]);
+  setProp($('panel-sub'), 'title', s ? sub.join(' · ') : '');
   setFlag($('panel-flag'), s ? s.flag : 'idle', s ? needOf(s) : null);
   const q = $('panel-question');
   const show = !!(s && s.question && !stopOf(s));
@@ -494,7 +561,7 @@ function renderOutbox(box, items, emptyText, key) {
         el('ol', { class: 'track' }, steps.map((st, i) => el('li', {
           class: i < cur || (i === cur && st === 'delivered') ? 'done' : i === cur ? 'cur' : '',
           'data-status': st, 'aria-current': i === cur ? 'step' : null,
-        }, i < cur || (i === cur && st === 'delivered') ? icon('check') : null, st[0].toUpperCase() + st.slice(1)))),
+        }, i < cur || (i === cur && st === 'delivered') ? icon('check') : null, stepWord(st, it.type)))),
         waitText(it) ? el('p', { class: 'out-detail out-wait', text: waitText(it) }) : null,
         it.detail ? el('p', { class: 'out-detail', text: String(it.detail) }) : null, takeBtn(it), passOnBtn(it)));
     }
@@ -558,7 +625,7 @@ async function loadChat() {
     stickScroll($('chat-log'), () => {
       const box = $('chat-log');
       keepMsgs(box, list, chatNode);
-      if (!(S.operator && S.operator.attached)) box.prepend(el('p', { class: 'empty', text: 'Operator not attached. Start the operator session; until then messages cannot be sent.' }));
+      if (!(S.operator && S.operator.attached)) box.prepend(el('p', { class: 'empty' }, 'Messages wait: the operator session isn\'t running. ', S.canControl ? el('button', { class: 'btn small', type: 'button', text: 'How to start it', on: { click: operatorHow } }) : null));
       else if (!list.length) box.append(el('p', { class: 'muted', text: 'No messages yet. Ask the operator something below.' }));
     }, !S.sig.chatDone);
     if (S.sig.chatDone) openNew($('chat-log'), before);
@@ -575,12 +642,14 @@ function setChat(open) {
   if (open) {
     clearClosing('chat', chat);
     setHidden(chat, false);
+    syncAsk();
     S.sig.chat = S.sig.cout = null; S.sig.chatDone = false;
     foldOpen('chat', chat);
     loadChat(); loadOutbox();
   } else {
     clearLoadErr($('ask-status'));
     foldClose('chat', chat, () => { if (!S.chatOpen) chat.hidden = true; });
+    keepAsk();
   }
 }
 
@@ -723,6 +792,7 @@ function wire() {
   wireSearch();
   wireCommands();
   onSettings((set, k) => {
+    if (k === 'rowsAll' || k == null) refreshBoard();
     if (k === 'refresh' || k == null) { clearTimeout(tickT); if (!ticking) tickT = setTimeout(tick, 300); }
     renderHeader();
     renderQuick();
@@ -734,7 +804,6 @@ function wire() {
   const relens = () => {
     const lens = document.querySelector('.chips .lens');
     if (lens) { lens._at = null; placeLens(lens, document.querySelector('.chip[aria-pressed=true]')); }
-    placeSeg();
   };
   window.addEventListener('resize', relens);
   onSettingsClosed(relens);
@@ -750,8 +819,10 @@ function wire() {
   $('reply-text').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.repeat) $('reply-form').requestSubmit();
   });
-  $('reply-form').addEventListener('submit', (e) => { e.preventDefault(); sendReply(S.openId, null, 'Queued for the operator.'); });
+  $('reply-form').addEventListener('submit', (e) => { e.preventDefault(); sendReply(S.openId, null, sentWords(S.operator)); });
   $('ask-text').addEventListener('input', keepDrafts);
+  $('op-how').addEventListener('click', operatorHow);
+  initAsk({ S, setChat });
   $('chat-toggle').addEventListener('click', () => setChat(!S.chatOpen));
   $('ask-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -773,6 +844,7 @@ function wire() {
     showDialog(dlg);
     $('new-cwd').focus();
   });
+  $('empty-new').addEventListener('click', () => $('new-btn').click());
   $('new-cwd').addEventListener('input', suggestCwd);
   $('new-cwd').addEventListener('click', suggestCwd);
   $('new-cwd').addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !ddIsOpen($('new-cwd'))) suggestCwd(); });
@@ -786,7 +858,7 @@ function wire() {
       closeDialog(dlg);
       $('new-prompt').value = '';
       forgetTyped();
-      toast('New session requested. Progress shows under Operator chat › Requests.', 'ok');
+      toast('New session requested. How far it is stands under Ask the operator › Chat › Requests.', 'ok');
       showChat();
     }
   });
@@ -962,7 +1034,7 @@ async function tick() {
   back = takeBack();
   const kept = readDrafts();
   S.drafts = kept.replies;
-  if (kept.ask && !$('ask-text').value) $('ask-text').value = kept.ask;
+  if (kept.ask && !$('ask-text').value) { $('ask-text').value = kept.ask; syncAsk(); }
   S.answers = kept.answers;
   startDrafts(() => ({ replies: S.drafts, ask: $('ask-text').value, answers: S.answers }));
   onLockKeep(() => { deskLocked(); return placeNow(); });
@@ -980,7 +1052,7 @@ async function tick() {
   initPanelBits({ S, send, syncSend, loadOutbox, loadChat, updateCount, keepDrafts: keepAll });
   initPassOn({ S, loadOutbox });
   initWork({ S, openPanel });
-  initPast({ S, onBoard, openPanel, shown: () => { renderHeader(); placeSeg(); } });
+  initPast({ S, onBoard, openPanel, shown: renderHeader });
   projectCommands(S, openProject);
   initPanelView({ S, onBoard, openPanel });
   initSince({ S, onBoard, openPanel });

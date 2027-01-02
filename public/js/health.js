@@ -1,8 +1,9 @@
 // The hub's own state on the board (docs/features-build.md G30, G31, G32, G37): one quiet line under the title that is
 // not there while all is well. The most important thing is the line; a press shows all of them, each with what to do.
 // Its room is always kept (app.css .health), so nothing moves when it comes or goes.
-import { el, ago, setText, setHidden, setProp, setAttr, setClass, goView, setWide } from './util.js';
+import { el, ago, setText, setHidden, setProp, setAttr, setClass, goView, setWide, commandBox } from './util.js';
 import { rights } from './role.js';
+import { goesOut } from './out-words.js';
 import { sheet } from './marks-menu.js';
 import { at12 } from './later.js';
 import { usageNotes, dismissNote } from './usage-alert.js';
@@ -23,14 +24,14 @@ const pctOf = (o) => (o && o.contextLimit > 0 && typeof o.contextTokens === 'num
 function signinEntry(s) {
   if (!s) return [];
   const out = [];
-  if (s.logBroken) out.push({ id: 'log', bad: true, line: 'The security log does not add up', what: 'A line of it was changed or is missing.', todo: 'Look at the Security log tab. If it was not you, lock the hub on the Devices tab and get a new code at the PC.', log: true });
+  if (s.logBroken) out.push({ id: 'log', bad: true, line: 'The security log does not add up', what: 'A line of it was changed or is missing.', todo: 'Look at the Security log tab. If it was not you, press Sign out everything on the Devices tab and get a new code at the PC.', log: true });
   const wrong = s.wrongCodes || 0, desktop = s.desktop || 0, other = Math.max(0, (s.newDevices || 0) - desktop);
   if (!(s.lastAt > seenAt()) || !(wrong || other || desktop)) return out;
   if (wrong || other) {
     out.push({
       id: 'signin', line: and([wrong && many(wrong, 'wrong code', 'wrong codes'), other && many(other, 'new sign-in', 'new sign-ins')].filter(Boolean)) + ' in the last 24 hours',
       what: 'The newest was ' + at12(s.lastAt) + '.' + (desktop ? ' The hub\'s own window signed itself in ' + many(desktop, 'time', 'times') + ' as well.' : ''),
-      todo: 'If all of that was you, dismiss it. If not, log the device out on the Devices tab, or lock the hub there.', log: true, dismiss: s.lastAt,
+      todo: 'If all of that was you, dismiss it. If not, sign the device out on the Devices tab, or press Sign out everything there.', log: true, dismiss: s.lastAt,
     });
   // the hub's own window signs itself in each time it starts: no warning, and not a word in that window itself
   } else if (!(window.pywebview || rights().desktop)) {
@@ -61,7 +62,7 @@ function restartEntry(r) {
   const f = r.files || [];
   return [{
     id: 'restart', line: 'The hub needs a restart', what: 'Its code changed after it started' + (f.length ? ': ' + f.slice(0, 4).join(', ') + (f.length > 4 ? ' and ' + (f.length - 4) + ' more' : '') : '') + '.',
-    todo: 'On the PC, in the hub\'s folder, run npm stop, then npm start. Messages that still wait are dropped by it.',
+    todo: 'Stop it on the PC and start it again. Messages that still wait are dropped by it. These two commands do it, typed in the hub\'s folder:', cmd: 'npm stop\nnpm start',
   }];
 }
 function readingsEntry(l) {
@@ -89,6 +90,7 @@ function drawLine(box, l) {
   setText(box.querySelector('.h-more'), l.length > 1 ? l.length - 1 + ' more' : '');
   setClass(box, 'bad', !!l[0].bad);
   setClass(box, 'soft', !!l[0].quiet);
+  setClass(box, 'alert', l[0].id === 'signin');
 }
 /** With every poll, and when something was dismissed. */
 export function drawHealth(d = last) {
@@ -100,7 +102,7 @@ export function drawHealth(d = last) {
   if (!$('health')) return;
   // how the operator itself does, also while all is well: on its pill, and as the first line of its chat
   const words = h.operator ? operatorWords(h.operator, op) : '';
-  setProp($('operator-status'), 'title', words);
+  setProp($('operator-status'), 'title', [goesOut(op, op && op.lastSeenAt ? ago(op.lastSeenAt) : '').tip, words].filter(Boolean).join('\n'));
   setText($('op-health'), words);
 }
 
@@ -111,7 +113,7 @@ function openList(items) {
     body: [list],
   });
   const nodes = items.map((e) => el('li', { 'data-id': e.id },
-    el('b', { text: e.line }), el('p', { text: e.what }), el('p', { class: 'todo', text: e.todo }),
+    el('b', { text: e.line }), el('p', { text: e.what }), el('p', { class: 'todo', text: e.todo }), e.cmd ? commandBox(e.cmd) : null,
     e.log && rights().canControl || e.dismiss || e.gone ? el('div', { class: 'health-b' },
       e.log && rights().canControl ? el('button', { class: 'btn small', type: 'button', text: 'Security log', on: { click: () => { shut(); goView('/audit.html'); } } }) : null,
       e.dismiss || e.gone ? el('button', { class: 'btn small', type: 'button', text: 'Dismiss', on: { click: (ev) => dismiss(e, ev.target, shut) } }) : null) : null));

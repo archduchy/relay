@@ -8,7 +8,7 @@
 // reloaded or closed loses them.
 // Only functions at the top level: api.js and this file import each other.
 import { request, authState, setCsrf, forget, toLogin, friendly, CLOCK_BEHIND } from './api.js';
-import { el, say, morphSelf, openWhole, command, toast, logo } from './util.js';
+import { el, say, morphSelf, openWhole, command, toast, logo, commandBox } from './util.js';
 import { fault, works, noStore } from './fault.js';
 
 let on = false;
@@ -156,12 +156,12 @@ function lockCard() {
   const code = el('input', { id: 'unlock-code', class: 'code-input', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '40', placeholder: '0000000', 'aria-describedby': 'unlock-msg' });
   const go = el('button', { class: 'btn primary wide', type: 'submit', text: 'Unlock', disabled: true });
   const msg = el('p', { id: 'unlock-msg', class: 'status', role: 'status', 'aria-live': 'polite' });
-  const out = el('button', { class: 'btn wide', type: 'button', text: 'Log out' });
+  const out = el('button', { class: 'btn wide', type: 'button', text: 'Sign out' });
   const form = el('form', { novalidate: true, autocomplete: 'off' }, el('label', { for: 'unlock-code', text: '7-digit code' }), code, go, msg);
   const card = el('main', { class: 'login-card', id: 'card' },
     el('h1', {}, logo()),
     el('p', { class: 'lock-line', text: 'This screen is locked' }), form, out,
-    el('p', { class: 'hint' }, 'The code is shown on the PC: run ', el('code', { class: 'nb', text: 'npm run code' }), '. It changes every 30 seconds.'));
+    el('p', { class: 'hint', text: 'The code is shown on the PC, with this command. It changes every 30 seconds.' }), commandBox('npm run code'));
   const tellHim = (t, bad) => morphSelf('card', card, () => say(msg, t, bad));
   let until = 0, timer = 0, busy = false;
   const sync = () => {
@@ -209,7 +209,7 @@ function lockCard() {
   out.addEventListener('click', async () => {
     out.disabled = true;
     try { await request('POST', '/api/auth/logout', {}, { noRedirect: true }); } catch (e) {
-      if (e.status !== 401) { out.disabled = false; return void tellHim('Not logged out. ' + friendly(e), true); }
+      if (e.status !== 401) { out.disabled = false; return void tellHim('Not signed out. ' + friendly(e), true); }
     }
     aside = null;
     setCsrf(null);

@@ -46,7 +46,7 @@ function estimateWords(e, w) {
     : 'Estimate from the average pace since this limit started, ' + whenText(e.sinceAt) + ' (' + pct(e.perHour) + ' an hour).';
   switch (e.state) {
     case 'projected': return { big: until(e.hitAt) ? 'in ' + until(e.hitAt) : 'Any moment', small: 'around ' + whenText(e.hitAt), basis, kind: Date.parse(e.hitAt) - Date.now() < 3 * 3600000 ? 'soon' : 'later' };
-    case 'likely_full': return { big: 'Probably full now', small: 'At that pace it got there around ' + whenText(e.hitAt) + '. The newest figure is from ' + old + '.', basis, kind: 'soon' };
+    case 'likely_full': return { big: 'Likely full now', small: 'At that pace it got there around ' + whenText(e.hitAt) + '. The newest figure is from ' + old + '.', basis, kind: 'soon' };
     case 'resets_first': return { big: 'Not before it resets', small: 'At this pace it gets to about ' + pct(e.atReset) + ' by the reset.', basis, kind: 'safe' };
     case 'not_rising': return { big: 'Not going up', small: 'No use since ' + whenText(e.sinceAt) + ', so it is not running out.', basis: '', kind: 'safe' };
     case 'full': return { big: 'Now', small: w.resetsAt ? 'It is full until it resets.' : 'It is full.', basis: '', kind: 'soon' };
@@ -156,7 +156,7 @@ function updateMeter(row, x) {
   setProp(r.reset, 'title', x.none ? tipNone : w.resetsAt ? (left ? 'Resets ' : 'It reset after this figure was taken, ') + whenText(w.resetsAt) : "The Claude app's record does not say when this limit resets.");
   // a figure older than the tile's others says so itself
   const old = !x.none && x.readAt ? ago(x.readAt) : '';
-  setText(r.old, old && 'from ' + old);
+  if (r.old.textContent !== (old && 'from ' + old)) r.old.replaceChildren(...(old ? [el('i', { text: 'from ' }), old] : [])); // ("from" goes where a tile is narrow: app.css .mold i)
   setProp(r.old, 'title', old ? 'This figure is from ' + whenText(x.readAt) + ", the last time it was read. The newer figures on this tile do not include this limit." : '');
   setAttr(row, 'data-level', x.none ? 'none' : level(v));
   setAttr(row._m, 'aria-valuenow', String(v));
@@ -267,9 +267,11 @@ function renderSoonest(list) {
   if (!best) return;
   const name = (best.a.label || best.a.id) + ', ' + limitWords(best.w.label).name.toLowerCase();
   setAttr(p, 'data-kind', best.t - Date.now() < 3 * 3600000 ? 'soon' : 'later');
-  setText(p, best.e.state === 'full' ? 'Full now: ' + name
-    : best.e.state === 'likely_full' ? 'Probably full now: ' + name
-      : 'First to run out: ' + name + ', in ' + (until(best.e.hitAt) || 'a moment') + ' (estimate)');
+  const text = best.e.state === 'full' ? 'Full now: ' + name
+    : best.e.state === 'likely_full' ? 'Likely full now: ' + name
+      : 'First to run out: ' + name + ', in ' + (until(best.e.hitAt) || 'a moment') + ' (estimate)';
+  // (a last "limit" goes where the title row is narrow: app.css .soonest i)
+  if (p.textContent !== text) p.replaceChildren(...(text.endsWith(' limit') ? [text.slice(0, -6), el('i', { text: ' limit' })] : [text]));
 }
 
 // ---------- the whole page ----------

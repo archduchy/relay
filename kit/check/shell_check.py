@@ -20,10 +20,12 @@ ROOT = Path(__file__).resolve().parent.parent
 RUNTIME = Path(os.environ["OVERARCH_SHELL"]) if sys.argv[1:2] == ["app"] else ROOT / f".runtime-shell-{os.getpid()}"  # the shared program with this kit's shell/app in it: made at the start, gone at the end
 SHARED = Path("D:/claude/overarch/shell/runtime")
 os.environ["OVERARCH_SHELL"] = str(RUNTIME)
+os.environ["TESTS_SILENT"] = "1"
 pkg = types.ModuleType("kitwin")
 pkg.__path__ = [str(ROOT / "shell"), str(ROOT)]
 sys.modules["kitwin"] = pkg
 from kitwin import shellwin, suitewin  # noqa: E402
+import sound_check  # noqa: E402
 
 u, nt = ctypes.WinDLL("user32"), ctypes.WinDLL("ntdll")
 u.PostMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
@@ -736,16 +738,18 @@ def plain():
     os.environ["OVERARCH_SHELL"] = str(RUNTIME)
 
     real, shellwin.runtime = shellwin.runtime, lambda test=False: Path(os.environ["SystemRoot"]) / "System32" / "where.exe"
-    pipes = lambda: {n for n in os.listdir("\\\\.\\pipe\\") if n.startswith("overarch-shell-")}
-    was, err = pipes(), ""
+    made, err = [], ""  # its own pipe only: other apps' windows make pipes too
+    token = shellwin.secrets.token_hex
+    shellwin.secrets.token_hex = lambda n: made.append(token(n)) or made[-1]
     try:
         shellwin.Shell(log=lambda t: None).open({"hidden": True}, fake / "p")
     except shellwin.ShellError as e:
         err = str(e)
     finally:
-        shellwin.runtime = real
-    check("a start that fails leaves no pipe and no thread", "did not start" in err and not pipes() - was
-          and "accept" not in [t.name for t in threading.enumerate()], f"{err} {pipes() - was}")
+        shellwin.runtime, shellwin.secrets.token_hex = real, token
+    left = [n for n in os.listdir("\\\\.\\pipe\\") if n.startswith("overarch-shell-") and n[15:] in made]
+    check("a start that fails leaves no pipe and no thread", "did not start" in err and len(made) == 1 and not left
+          and "accept" not in [t.name for t in threading.enumerate()], f"{err} {made} {left}")
     env = {**os.environ, "OVERARCH_SHELL_PIPE": "\\\\.\\pipe\\overarch-shell-" + "0" * 32}
     for s in ("--inspect-port=0", "--remote-allow-origins=*"):
         code = subprocess.run([str(RUNTIME / "electron.exe"), f"--user-data-dir={fake / 'q'}", s], env=env, timeout=40, creationflags=0x08000000,
@@ -807,6 +811,11 @@ def through():
         clean(d)
 
 
+def sound():
+    'Details left out.'
+    sound_check.run(App, shellwin, folder, clean, check)
+
+
 def main(names):
     done = threading.Event()
 
@@ -817,7 +826,7 @@ def main(names):
                 print("FAIL  took the focus, stopped at once after:", last[0], flush=True)
                 os._exit(1)
     threading.Thread(target=watch, daemon=True).start()
-    parts = {"plain": plain, "talk": talk, "signout": signout, "guard": guard, "killed": killed, "ending": ending, "ways": ways, "local": local, "front": front, "through": through, "notes": notes, "low": low}
+    parts = {"plain": plain, "sound": sound, "talk": talk, "signout": signout, "guard": guard, "killed": killed, "ending": ending, "ways": ways, "local": local, "front": front, "through": through, "notes": notes, "low": low}
     for n in names or [n for n in parts if n != "low"]:
         t = time.monotonic()
         parts[n]()

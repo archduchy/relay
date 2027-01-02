@@ -5,8 +5,10 @@ import collections
 import ctypes
 import itertools
 import re
+import sys
 import threading
 import time
+import traceback
 import unicodedata
 from ctypes import wintypes as W
 
@@ -173,6 +175,9 @@ def _api():
             (u, "MonitorFromPoint", [W.POINT, W.DWORD], vp),
             (u, "SetThreadDpiAwarenessContext", [vp], vp),
             (k, "GetModuleHandleW", [W.LPCWSTR], vp),
+            (k, "OpenThread", [W.DWORD, W.BOOL, W.DWORD], W.HANDLE),
+            (k, "WaitForSingleObject", [W.HANDLE, W.DWORD], W.DWORD),
+            (k, "CloseHandle", [W.HANDLE], W.BOOL),
             (s, "Shell_NotifyIconW", [W.DWORD, vp], W.BOOL)):
         f = getattr(lib, name)
         f.argtypes, f.restype = args, res
@@ -422,6 +427,8 @@ class Shell:
         self.created = message("TaskbarCreated")
         self.thread = threading.Thread(target=self._run, name="hub-shell", daemon=True)
         self.thread.start()
+        self.handle = _api().k.OpenThread(0x00100000, False, self.thread.native_id)  # SYNCHRONIZE, for close() alone
+        self.ending = threading.Lock()
 
     # any thread
     def badge(self, n: int) -> None:
@@ -449,15 +456,28 @@ class Shell:
             self.notices.pending = None
 
     def close(self, wait: float = 2.0) -> None:
-        """The icon and the badge go, then the thread; returns when it has ended, so the program may end too. The icon is taken
-        down from here if the thread is stuck."""
+        """The icon and the badge go, then the thread; returns when Windows has ended it, so the program may end too (Python's
+        own join returns a moment too early for that: kit/suitewin.py and winmotion.py wait the same way). The icon is taken down
+        from here if the thread is stuck."""
         if not self.closed:
             self.closed = True
             self._do(self._end, last=True)
-        if threading.current_thread() is not self.thread:
-            self.thread.join(wait)
-            if self.thread.is_alive():
-                self._delete()
+        if threading.current_thread() is self.thread:
+            return
+        k = _api().k
+        with self.ending:
+            if self.handle:
+                if k.WaitForSingleObject(self.handle, int(wait * 1000)):
+                    self._delete()
+                    self.log(f"the tray's thread has not ended after {wait:g} s, it is in: {self._where()}")
+                    return  # the handle stays: a later call can wait for it again
+                k.CloseHandle(self.handle)
+                self.handle = None
+
+    def _where(self) -> str:
+        """The functions the thread is in, the innermost last."""
+        f = sys._current_frames().get(self.thread.ident)
+        return " > ".join(f"{x.name}:{x.lineno}" for x in traceback.extract_stack(f)[-4:]) if f else "Windows, its Python part is over"
 
     def _do(self, fn, last: bool = False) -> None:
         if self.closed and not last:

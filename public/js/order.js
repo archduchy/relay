@@ -1,13 +1,16 @@
-import { segCtl, setText, setAttr, toast, el } from './util.js';
+import { setAttr, toast, el } from './util.js';
 import { needOf, asksYou, stopOf } from './row-bits.js';
 import { familyCards } from './family.js';
 import { marksOf, nameOf } from './marks.js';
-import { menu, sheet } from './marks-menu.js';
+import { menu, sheet, notesList, notesCount } from './marks-menu.js';
+import { laterList, laterCount } from './later.js';
+import { selecting, setSelecting } from './several.js';
+import { rights } from './role.js';
 import { noStore } from './fault.js';
 
 const $ = (id) => document.getElementById(id);
 export const SORTS = [['needs', 'Needs you first'], ['last', 'Last activity'], ['full', 'Fullest context'], ['wait', 'Longest wait'], ['old', 'Oldest']];
-export const VIEWS = [['accounts', 'Accounts'], ['projects', 'Projects'], ['families', 'Families']];
+export const VIEWS = [['accounts', 'Accounts'], ['projects', 'Projects'], ['families', 'Main and side sessions']];
 const MAX = 8, LEN = 40;
 const known = (list, v) => (list.some(([k]) => k === v) ? v : list[0][0]);
 const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { noStore(e); return null; } };
@@ -57,22 +60,26 @@ export function byFolder(list) {
   for (const p of out) p.label = p.name + (p.in ? ' · in ' + p.in : '');
   return out;
 }
-/** [{ key, label, tops, account | tip, folders, more }]: accounts in the Usage tab's order; projects by name, the ones with a
- *  pin first; families by the sort. folders: its sessions stand under their projects; more: what its folded line starts with. */
-export function cardsOf(S) {
-  const top = (list) => list.filter((s) => !(s.parentId && S.byId.has(s.parentId)));
+export const NEEDS = 'needs';
+/** [{ key, label, tops, account | tip, folders, more, above }]: accounts in the Usage tab's order; projects by name, the ones
+ *  with a pin first; families by the sort. folders: its sessions stand under their projects; more: what its folded line starts
+ *  with. lifted: the ids that stand in the first card, "Needs you", and nowhere else; above: how many of a card's those are. */
+export function cardsOf(S, lifted = new Set()) {
+  const up = S.all.filter((s) => lifted.has(s.id)), first = up.length ? [{ key: NEEDS, label: 'Needs you', tops: up }] : [];
+  const top = (list) => list.filter((s) => !lifted.has(s.id) && !(s.parentId && S.byId.has(s.parentId)));
   if (O.view === 'projects') {
     const pinned = (p) => p.items.some((s) => marksOf(s).pin);
-    return byFolder(top(S.all)).sort((a, b) => pinned(b) - pinned(a) || a.label.localeCompare(b.label)).map((p) => ({ key: 'p:' + p.key, label: p.label, tip: p.cwd, tops: p.items }));
+    return [...first, ...byFolder(top(S.all)).sort((a, b) => pinned(b) - pinned(a) || a.label.localeCompare(b.label))
+      .map((p) => ({ key: 'p:' + p.key, label: p.label, tip: p.cwd, tops: p.items, above: up.filter((s) => folderKey(s) === p.key).length }))];
   }
   if (O.view === 'families') return familyCards(S, top(S.all), bySort());
   const byId = new Map(S.accounts.map((a) => [a.id, a])), known = (S.usage && S.usage.accounts) || [];
   const order = [...known.map((u) => byId.get(u.id) || { id: u.id, label: u.label, sessions: [] }), ...S.accounts.filter((a) => !known.some((u) => u.id === a.id))];
-  return order.map((a) => ({ key: a.id, account: a.id, folders: true, label: a.label || (known.find((u) => u.id === a.id) || {}).label || a.id, tops: top(a.sessions || []) }));
+  return [...first, ...order.map((a) => ({ key: a.id, account: a.id, folders: true, label: a.label || (known.find((u) => u.id === a.id) || {}).label || a.id, tops: top(a.sessions || []), above: (a.sessions || []).filter((s) => lifted.has(s.id)).length }))];
 }
 
-// ---------- the controls in the filter row ----------
-let B = null, seg = null; // B: { look() -> { filter, q }, apply({ filter, q }), redraw() }
+// ---------- the View menu in the filter row ----------
+let B = null; // B: { look() -> { filter, q }, apply({ filter, q }), redraw() }
 const now = () => ({ ...B.look(), view: O.view, sort: O.sort });
 const same = (a, b) => ['filter', 'q', 'view', 'sort'].every((k) => a[k] === b[k]);
 function set(o) {
@@ -81,20 +88,20 @@ function set(o) {
 }
 function pick(o) { if (Object.entries(o).every(([k, v]) => O[k] === v)) return; set(o); B.redraw(); }
 export function drawOrder() {
-  seg._sync();
-  const t = SORTS.find(([k]) => k === O.sort)[1];
-  setText($('sort-btn').querySelector('.sl'), t);
-  setAttr($('sort-btn'), 'aria-label', 'Sort and saved views. Sorted by: ' + t);
+  setAttr($('sort-btn'), 'aria-label', 'View. Sorted by: ' + SORTS.find(([k]) => k === O.sort)[1] + '. Cards: ' + VIEWS.find(([k]) => k === O.view)[1]);
 }
-/** The lens of "Accounts | Projects | Families", placed again after the row was out of sight. */
-export function placeSeg() { seg.querySelector('.lens')._at = null; seg._sync(); }
+const counted = (text, n) => text + (n ? ' (' + n + ')' : '');
 function sortMenu() {
   const btn = $('sort-btn'), cur = now(), full = O.saved.length >= MAX;
   menu(btn, [
     { head: true, text: 'Sort by' },
     ...SORTS.map(([k, text]) => ({ text, selected: O.sort === k, run: () => pick({ sort: k }) })),
-    // a phone has no room for the pill beside the filters: the choice is here then
-    ...(seg.offsetWidth ? [] : [{ head: true, text: 'Cards' }, ...VIEWS.map(([k, text]) => ({ text, selected: O.view === k, run: () => pick({ view: k }) }))]),
+    { head: true, text: 'Cards' },
+    ...VIEWS.map(([k, text]) => ({ text, selected: O.view === k, run: () => pick({ view: k }) })),
+    { head: true, text: 'Sessions' },
+    ...(rights().canSend ? [{ text: selecting() ? 'Stop selecting' : 'Select several…', run: () => setSelecting(!selecting()) }] : []),
+    { text: counted('Replies for later', laterCount()), run: laterList },
+    { text: counted('Notes and reminders', notesCount()), run: notesList },
     { head: true, text: 'Saved views' },
     ...O.saved.map((v) => ({ text: v.name, selected: same(v, cur), run: () => { set(v); B.apply(v); } })),
     { text: full ? 'Save this view… (' + MAX + ' is the most)' : 'Save this view…', disabled: full, run: saveView },
@@ -114,7 +121,7 @@ function saveView() {
       const v = cleanView({ ...c, name });
       if (i >= 0) O.saved[i] = v; else O.saved.push(v);
       store('hub-views', O.saved);
-      toast('View saved. It is in the sort menu.', 'ok');
+      toast('View saved. It is in the View menu.', 'ok');
     },
   });
 }
@@ -125,9 +132,6 @@ function dropView(v) {
 }
 export function initOrder(board) {
   B = board;
-  seg = segCtl('Cards', VIEWS, () => O.view, (v) => pick({ view: v }));
-  seg.id = 'view-seg';
-  $('sort-btn').before(seg);
   $('sort-btn').addEventListener('click', sortMenu);
   drawOrder();
 }

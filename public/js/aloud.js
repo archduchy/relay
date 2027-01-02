@@ -1,8 +1,8 @@
 // Read aloud (G49): one message of the open session, read by a voice that is on this device. Only voices that say
 // `localService === true` are ever used: the others send the text to a service outside this PC. Without one there is no
-// button, and Settings says why. It starts by a press only, one message at a time, and stops with the panel, another
+// button and nothing in Settings. It starts by a press only, one message at a time, and stops with the panel, another
 // session, another tab of the hub, Settings, the mini window, or the lock.
-import { el, toast, setText, setHidden, setClass, setAttr, setRow, currentView } from './util.js';
+import { el, toast, setText, setHidden, setClass, setAttr, currentView } from './util.js';
 import { isLocked } from './lock.js';
 
 const synth = () => window.speechSynthesis || null;
@@ -98,24 +98,4 @@ function start() {
   synth().addEventListener('voiceschanged', show); // (the list comes a moment after the page)
   window.addEventListener('hub-locked', stopAloud);
   window.addEventListener('pagehide', stopAloud);
-}
-
-/** The row in Settings: which voice reads, or why none does. */
-const READS = 'The Listen button of a message reads it with this voice, the one on this device that fits its language. There is nothing to choose here.';
-const NOVOICE = 'No voice on this device, so messages have no Listen button. Online voices are not used: they would send the text away.';
-export function aloudRow(add) {
-  const row = setRow('Read aloud', ' ', el('span', { class: 'set-val aloud-v' })), room = row.querySelector('.set-hint'), hint = el('span'), val = row.querySelector('.aloud-v');
-  // the list of voices can come while Settings opens: the longer of the two texts keeps its room, so nothing gets higher then
-  room.classList.add('aloud-h');
-  room.replaceChildren(hint);
-  setAttr(room, 'data-room', READS.length > NOVOICE.length ? READS : NOVOICE);
-  const sync = () => {
-    const v = voice();
-    setText(val, v ? String(v.name).replace(/^Microsoft /, '').replace(/ - .*$/, '') : 'Off');
-    setText(hint, v ? READS : NOVOICE);
-  };
-  if (synth()) synth().addEventListener('voiceschanged', sync);
-  add({ _sync: sync });
-  sync();
-  return row;
 }

@@ -1,5 +1,7 @@
 import { request, requireAuth, friendly } from './api.js';
-import { el, clock, toMs, morphSelf, sameNodes, openWhole, command, viewMain, onView, currentView, afterScreen, screenRest, viewDrawn, setText, setHidden, setAttr, setMark } from './util.js';
+import { el, clock, toMs, morphSelf, sameNodes, openWhole, command, viewMain, onView, currentView, afterScreen, screenRest, viewDrawn, setText, setHidden, setAttr, setMark, commandBox } from './util.js';
+import { nameOf } from './marks.js';
+import { detailWords } from './audit-words.js';
 import { fault } from './fault.js';
 
 // this page's nodes, looked up inside its own view: the board and the devices may share this document (util.js views)
@@ -9,22 +11,25 @@ const LIMIT = 200;
 let entries = [];
 let dev = new Map();
 let past = new Map(); // names of devices that are gone, from the log's own entries
+let sess = new Map(); // names of the sessions that are open now
 let loaded = false;
 
-/** mark: the icon before the words, or none. */
-function banner(state, text, mark = '') {
+/** mark: the icon before the words, or none; cmd: a command that helps, under them. */
+function banner(state, text, mark = '', cmd = '') {
   const b = $('chain');
   setAttr(b, 'data-state', state);
   if (!b.firstElementChild) b.replaceChildren(el('span', { class: 'ban-i', 'aria-hidden': 'true' }), el('span'));
   setMark(b.firstElementChild, mark);
-  setText(b.lastElementChild, text);
+  setText(b.children[1], text);
+  const box = b.children[2];
+  if (!!box !== !!cmd) { if (box) box.remove(); else b.append(commandBox(cmd)); }
 }
 
 // the hub's event codes in words; an event not named here shows its code
 const EVENTS = {
   start: 'Hub started', stop: 'Hub stopped', login_ok: 'Signed in', login_fail: 'Sign-in refused', lockout: 'Sign-in locked for a while',
-  lock: 'Hub locked', device_pending: 'Device waits for approval', device_approved: 'Device approved', device_renamed: 'Device renamed',
-  device_role: 'Role changed', device_revoked: 'Device logged out', revoke_others: 'Other devices logged out',
+  lock: 'Everything signed out', device_pending: 'Device waits for approval', device_approved: 'Device approved', device_renamed: 'Device renamed',
+  device_role: 'Role changed', device_revoked: 'Device signed out', revoke_others: 'Other devices signed out',
   reply_queued: 'Reply queued', reply_waiting: 'Reply kept for later', reply_due: 'Kept reply queued', reply_expired: 'Kept reply expired', outbox_cancelled: 'Queued message taken back', ask_queued: 'Question queued', new_session_queued: 'New session requested', op_result: 'Operator reported back',
   away_on: 'Away mode on', away_off: 'Away mode off', away_fail: 'Away mode refused', prompt_held: 'Prompt waits for an answer', prompt_decided: 'Prompt answered', prompt_released: 'Prompt sent back to the PC',
   screen_locked: 'Screen locked', screen_unlocked: 'Screen unlocked', screen_unlock_fail: 'Unlocking refused', screen_lock_set: 'Screen lock changed',
@@ -36,14 +41,8 @@ const EVENTS = {
 };
 const eventText = (e) => (Object.hasOwn(EVENTS, String(e.event)) ? EVENTS[e.event] : String(e.event || ''));
 const rawText = (d) => (d === null || d === undefined ? '' : typeof d === 'string' ? d : JSON.stringify(d));
-/** {"itemId":"x","chars":5,"preview":"hi"} as "length: 5 · text: hi" (the raw line, ids too, is the tooltip; the search finds it). */
-const WORDS = { chars: 'length', preview: 'text', cwd: 'folder', targetId: 'session' }, HUSH = ['itemId'];
-function detailText(d) {
-  if (d === null || typeof d !== 'object' || Array.isArray(d)) return rawText(d);
-  const word = (k) => Object.hasOwn(WORDS, k) ? WORDS[k] : k.replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase()).replace(/_/g, ' ');
-  return Object.entries(d).filter(([k, v]) => v !== null && v !== undefined && v !== '' && !HUSH.includes(k))
-    .map(([k, v]) => word(k) + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v === true ? 'yes' : v === false ? 'no' : String(v))).join(' · ');
-}
+const sessionIds = (d) => (d && typeof d === 'object' ? [d.targetId, d.sessionId, d.session, d.when && d.when.after].filter(Boolean) : []);
+const detailText = (d) => detailWords(d, { device: (id) => dev.get(id) || past.get(id) || '', session: (id) => sess.get(id) || '', time: clock });
 
 async function names() {
   try {
@@ -55,8 +54,18 @@ async function names() {
   }
 }
 
+/** Asked for only when the log speaks of a session whose name is not known yet; the table is drawn again when they come. */
+async function sessionNames() {
+  if (!entries.some((e) => sessionIds(e.detail).some((id) => !sess.has(id)))) return;
+  try {
+    const d = await request('GET', '/api/sessions');
+    sess = new Map((d.sessions || []).map((s) => [s.id, nameOf(s)]));
+    afterScreen(render);
+  } catch (e) { fault('session names', e); }
+}
+
 // the search box (Overarch's Explore bar, Ctrl+K or /): every word must appear somewhere in the row
-const cells = (e) => [clock(e.at), eventText(e), e.deviceId ? dev.get(e.deviceId) || past.get(e.deviceId) || String(e.deviceId).slice(0, 8) : '—', e.ip || '—', detailText(e.detail)];
+const cells = (e) => [clock(e.at), eventText(e), e.deviceId ? dev.get(e.deviceId) || past.get(e.deviceId) || 'One that is gone' : '—', e.ip || '—', detailText(e.detail)];
 const hay = (e) => [...cells(e), String(e.event || ''), rawText(e.detail)].join(' ').toLowerCase(); // the codes are found too
 function render() {
   const q = $('audit-search').value.trim();
@@ -65,7 +74,7 @@ function render() {
   // the table reshapes in place to its new height; nothing slides in from outside
   const rows = shown.map((e) => {
     const [t, ev, d, ip, det] = cells(e);
-    return el('tr', {},
+    return el('tr', { title: JSON.stringify({ event: e.event, deviceId: e.deviceId, ip: e.ip, detail: e.detail }) },
       el('td', { 'data-label': 'Time', text: t }),
       el('td', { 'data-label': 'Event', class: 'ev', title: String(e.event || ''), text: ev }),
       el('td', { 'data-label': 'Device', text: d }),
@@ -96,7 +105,7 @@ async function load(quiet = false) {
     dev = names_;
     banner(d.chainOk ? 'ok' : 'broken', d.chainOk
       ? 'Log checks out: every entry follows on from the one before, and the log ends where the hub last wrote.'
-      : 'Log BROKEN: entries were changed, removed or cut off, or the record of where the log ends is gone. Treat the hub as compromised and run npm run lock on the PC.', d.chainOk ? 'check' : 'x');
+      : 'Log BROKEN: entries were changed, removed or cut off, or the record of where the log ends is gone. Treat the hub as compromised and sign out everything on the PC, with this command:', d.chainOk ? 'check' : 'x', d.chainOk ? '' : 'npm run lock');
     entries = (d.entries || []).slice().sort((a, b) => (toMs(b.at) || 0) - (toMs(a.at) || 0));
     past = new Map();
     for (const e of entries.slice().reverse()) {
@@ -107,6 +116,7 @@ async function load(quiet = false) {
     }
     loaded = true;
     render();
+    sessionNames();
   } catch (e) {
     // not the red "chain broken" look: nothing is known about the log, it just could not be read. What is on screen
     // stays when only the hub is away for a moment
